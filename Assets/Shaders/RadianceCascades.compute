@@ -1,0 +1,259 @@
+#pragma kernel CSTraceCascade
+#pragma kernel CSResolve
+
+#define TAU 6.28318530718
+
+Texture2D<float4> _RC_EmissionMap;
+Texture2D<float4> _RC_TransmittanceMap;
+SamplerState sampler_LinearClamp;
+
+Texture2D<float4> _UpperCascadeRad;
+Texture2D<float4> _UpperCascadeTrans;
+RWTexture2D<float4> _LowerCascadeRad;
+RWTexture2D<float4> _LowerCascadeTrans;
+RWTexture2D<float4> _RC_LightMap;
+
+int2 _GBufferSize;
+int2 _CascadeSize;
+int _CascadeIndex;
+int _NumCascades;
+float _BaseInterval;
+
+void TraceSegment(
+    float2 startPx,
+    float2 endPx,
+    float stepSize,
+    out float3 outRadiance,
+    out float3 outTransmittance)
+{
+    float2 delta = endPx - startPx;
+    float segLen = length(delta);
+    if (segLen < 0.0001)
+    {
+        outRadiance = float3(0.0, 0.0, 0.0);
+        outTransmittance = float3(1.0, 1.0, 1.0);
+        return;
+    }
+
+    float2 rayDir = delta / segLen;
+    float2 invGBufferSize = 1.0 / (float2)_GBufferSize;
+
+    float3 radiance = float3(0.0, 0.0, 0.0);
+    float3 transmittance = float3(1.0, 1.0, 1.0);
+
+    // Step uniformly from 0 to segLen
+    int numSteps = max(1, (int)ceil(segLen / stepSize));
+    float dt = segLen / (float)numSteps;
+
+    [loop]
+    for (int i = 0; i < numSteps; i++)
+    {
+        float t = ((float)i + 0.5) * dt;
+        float2 pos = startPx + rayDir * t;
+
+        if (pos.x < 0.0 || pos.y < 0.0 ||
+            pos.x >= (float)_GBufferSize.x || pos.y >= (float)_GBufferSize.y)
+        {
+            break;
+        }
+
+        int2 pix = (int2)pos;
+        float2 uv = pos * invGBufferSize;
+
+        // 1. Sample RGB transmittance (1,1,1 = clear; (1,0.1,0.1) = red filter; (0,0,0) = opaque wall)
+        float3 cellTrans = _RC_TransmittanceMap.Load(int3(pix, 0)).rgb;
+
+        // Apply optical density proportional to step length (reference thickness = 6 px)
+        // If cellTrans is ~0 (opaque black wall), kill transmittance immediately
+        float maxT = max(cellTrans.r, max(cellTrans.g, cellTrans.b));
+        if (maxT < 0.01)
+        {
+            transmittance = float3(0.0, 0.0, 0.0);
+            break;
+        }
+
+        float minT = min(cellTrans.r, min(cellTrans.g, cellTrans.b));
+        if (minT < 0.995)
+        {
+            // Smooth, step-size-independent colored glass attenuation
+            float3 safeTrans = max(cellTrans, float3(0.001, 0.001, 0.001));
+            float3 absorption = -log(safeTrans) * (dt / 12.0);
+            transmittance *= exp(-absorption);
+        }
+
+        // 2. Sample HDR emission
+        float4 emit = _RC_EmissionMap.SampleLevel(sampler_LinearClamp, uv, 0);
+        float emitLum = max(emit.r, max(emit.g, emit.b));
+
+        if (emitLum > 0.005)
+        {
+            // Integrate volumetric/surface emission smoothly across the emitter without ring aliasing
+            float opacity = saturate(max(emit.a, saturate(emitLum)) * (dt / 2.0));
+            radiance += transmittance * emit.rgb * opacity;
+            transmittance *= (1.0 - opacity);
+
+            if (max(transmittance.r, max(transmittance.g, transmittance.b)) < 0.002)
+            {
+                transmittance = float3(0.0, 0.0, 0.0);
+                break;
+            }
+        }
+    }
+
+    outRadiance = radiance;
+    outTransmittance = transmittance;
+}
+
+// Kernel 1: Trace and merge one cascade level top-down (c = NumCascades - 1 down to 0)
+[numthreads(8, 8, 1)]
+void CSTraceCascade(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _CascadeSize.x || (int)id.y >= _CascadeSize.y)
+        return;
+
+    int c = _CascadeIndex;
+    bool isTopCascade = (c >= _NumCascades - 1);
+
+    int blockSize = 1 << (c + 1); // 2, 4, 8, 16, 32, 64
+    int nextBlockSize = blockSize << 1;
+
+    int2 probeCoord = (int2)id.xy / blockSize;
+    int2 localDir = (int2)id.xy % blockSize;
+    int dirIndex = localDir.y * blockSize + localDir.x;
+    int numDirs = blockSize * blockSize;
+
+    float probeSpacing = (float)(1 << c);
+    float2 probeCenterPx = ((float2)probeCoord + 0.5) * probeSpacing;
+
+    if (probeCenterPx.x > (float)_GBufferSize.x + probeSpacing ||
+        probeCenterPx.y > (float)_GBufferSize.y + probeSpacing)
+    {
+        _LowerCascadeRad[id.xy] = float4(0.0, 0.0, 0.0, 1.0);
+        _LowerCascadeTrans[id.xy] = float4(1.0, 1.0, 1.0, 1.0);
+        return;
+    }
+
+    // Exact non-overlapping geometric intervals (4x length per cascade)
+    float tStart = (c == 0) ? 0.0 : _BaseInterval * (pow(4.0, (float)c) - 1.0) / 3.0;
+    float tEnd   = _BaseInterval * (pow(4.0, (float)(c + 1)) - 1.0) / 3.0;
+
+    // 1px steps on Cascades 0-1, scaling gently on distant cascades (1, 1, 2, 4, 8, 16)
+    float stepSize = max(1.0, (float)(1 << max(0, c - 1)));
+
+    // 4 stratified sub-rays on Cascade 0 (16 angles per probe) for smooth close-range gradients
+    int subRays = (c == 0) ? 4 : 1;
+    float invSub = 1.0 / (float)subRays;
+
+    float3 nearRad = float3(0.0, 0.0, 0.0);
+    float3 nearTrans = float3(0.0, 0.0, 0.0);
+
+    float maxScreenDist = length((float2)_GBufferSize);
+    float segEnd = isTopCascade ? max(tEnd, maxScreenDist) : tEnd;
+
+    for (int s = 0; s < subRays; s++)
+    {
+        float subOffset = ((float)s + 0.5) * invSub;
+        float angle = ((float)dirIndex + subOffset) / (float)numDirs * TAU;
+        float2 rayDir = float2(cos(angle), sin(angle));
+
+        float3 segRad;
+        float3 segTrans;
+        TraceSegment(
+            probeCenterPx + rayDir * tStart,
+            probeCenterPx + rayDir * segEnd,
+            stepSize,
+            segRad,
+            segTrans);
+
+        nearRad += segRad;
+        nearTrans += segTrans;
+    }
+    nearRad *= invSub;
+    nearTrans *= invSub;
+
+    if (isTopCascade)
+    {
+        _LowerCascadeRad[id.xy]   = float4(nearRad, 1.0);
+        _LowerCascadeTrans[id.xy] = float4(nearTrans, 1.0);
+        return;
+    }
+
+    int2 nextGridSize = _CascadeSize / nextBlockSize;
+    float nextProbeSpacing = probeSpacing * 2.0;
+
+    float2 nextProbeFloat = (probeCenterPx / nextProbeSpacing) - 0.5;
+    int2 baseNextProbe = (int2)floor(nextProbeFloat);
+    float2 f = frac(nextProbeFloat);
+
+    float3 farRad = float3(0.0, 0.0, 0.0);
+    float3 farTrans = float3(0.0, 0.0, 0.0);
+
+    [unroll]
+    for (int oy = 0; oy <= 1; oy++)
+    {
+        [unroll]
+        for (int ox = 0; ox <= 1; ox++)
+        {
+            float wx = (ox == 0) ? (1.0 - f.x) : f.x;
+            float wy = (oy == 0) ? (1.0 - f.y) : f.y;
+            float w = wx * wy;
+
+            int2 neighborProbe = clamp(baseNextProbe + int2(ox, oy), int2(0, 0), nextGridSize - 1);
+
+            float3 angularRad = float3(0.0, 0.0, 0.0);
+            float3 angularTrans = float3(0.0, 0.0, 0.0);
+
+            [unroll]
+            for (int k = 0; k < 4; k++)
+            {
+                int childDir = dirIndex * 4 + k;
+                int2 childLocal = int2(childDir % nextBlockSize, childDir / nextBlockSize);
+                int2 sampleCoord = neighborProbe * nextBlockSize + childLocal;
+
+                angularRad   += _UpperCascadeRad.Load(int3(sampleCoord, 0)).rgb;
+                angularTrans += _UpperCascadeTrans.Load(int3(sampleCoord, 0)).rgb;
+            }
+
+            farRad   += (angularRad * 0.25) * w;
+            farTrans += (angularTrans * 0.25) * w;
+        }
+    }
+
+    _LowerCascadeRad[id.xy]   = float4(nearRad + nearTrans * farRad, 1.0);
+    _LowerCascadeTrans[id.xy] = float4(nearTrans * farTrans, 1.0);
+}
+
+// Kernel 2: Integrate 2x2 Cascade 0 probes into _RC_LightMap
+[numthreads(8, 8, 1)]
+void CSResolve(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _GBufferSize.x || (int)id.y >= _GBufferSize.y)
+        return;
+
+    int2 maxProbe = (_CascadeSize / 2) - 1;
+    int2 p0 = (int2)id.xy;
+    int2 p1 = min(p0 + int2(1, 1), maxProbe);
+
+    int2 b00 = int2(p0.x, p0.y) * 2;
+    int2 b10 = int2(p1.x, p0.y) * 2;
+    int2 b01 = int2(p0.x, p1.y) * 2;
+    int2 b11 = int2(p1.x, p1.y) * 2;
+
+    float3 sum = float3(0.0, 0.0, 0.0);
+
+    [unroll]
+    for (int dy = 0; dy < 2; dy++)
+    {
+        [unroll]
+        for (int dx = 0; dx < 2; dx++)
+        {
+            int2 d = int2(dx, dy);
+            sum += _UpperCascadeRad.Load(int3(b00 + d, 0)).rgb;
+            sum += _UpperCascadeRad.Load(int3(b10 + d, 0)).rgb;
+            sum += _UpperCascadeRad.Load(int3(b01 + d, 0)).rgb;
+            sum += _UpperCascadeRad.Load(int3(b11 + d, 0)).rgb;
+        }
+    }
+
+    _RC_LightMap[id.xy] = float4(sum * 0.0625, 1.0);
+}
