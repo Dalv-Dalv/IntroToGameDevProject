@@ -47,6 +47,7 @@ public class Projectile : MonoBehaviour {
             transform.rotation = Quaternion.Euler(0f, 0f, angle);
             rb.rotation = angle;
         }
+        AnyLaunched?.Invoke(this);
     }
 
     void FixedUpdate() {
@@ -54,6 +55,7 @@ public class Projectile : MonoBehaviour {
 
         age += Time.fixedDeltaTime;
         if (age >= lifetime) {
+            AnyExpired?.Invoke(this);
             Destroy(gameObject);
             return;
         }
@@ -86,6 +88,30 @@ public class Projectile : MonoBehaviour {
     private void Impact(Collider2D other) {
         spent = true;
         OnImpact?.Invoke(this, other);
+        AnyImpact?.Invoke(this, other);
         Destroy(gameObject);
+    }
+
+    // --- Shield + juice hooks ---
+    public static event Action<Projectile> AnyLaunched;
+    public static event Action<Projectile, Collider2D> AnyImpact;  // hit, wall, or blocked
+    public static event Action<Projectile, Collider2D> AnyBlocked; // stopped by a shield (also raises the impact events)
+    public static event Action<Projectile> AnyExpired;             // lifetime ran out
+
+    public bool IsSpent => spent;
+
+    // A shield (or anything else) stops this shot without it dealing damage
+    public void Block(Collider2D by) {
+        if (spent) return;
+        AnyBlocked?.Invoke(this, by);
+        Impact(by);
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJuiceHooks() {
+        AnyLaunched = null;
+        AnyImpact = null;
+        AnyBlocked = null;
+        AnyExpired = null;
     }
 }

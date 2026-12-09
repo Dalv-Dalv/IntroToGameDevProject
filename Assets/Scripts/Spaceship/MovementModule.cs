@@ -15,4 +15,7 @@ public class MovementModule : SpaceshipModule {
         Vector2 forceNeeded = currentMoveInput * (maxSpeed * rb.mass * Time.fixedDeltaTime);
         rb.AddForce(forceNeeded, ForceMode2D.Force);
     }
+
+    // Juice hook: the current steering input (0..1 per axis), polled by thruster effects
+    public Vector2 Thrust => currentMoveInput;
 }

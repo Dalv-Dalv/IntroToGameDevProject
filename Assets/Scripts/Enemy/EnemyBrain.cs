@@ -123,6 +123,7 @@ public class EnemyBrain : MonoBehaviour {
         if (prev == next) return;
         if (logStateChanges) Debug.Log($"[EnemyBrain] {name}: {prev} -> {next}", this);
         OnStateChanged?.Invoke(prev, next);
+        AnyStateChanged?.Invoke(this, prev, next);
     }
 
     private bool CanSeeShip() {
@@ -187,5 +188,13 @@ public class EnemyBrain : MonoBehaviour {
             case State.Engaged: return Color.red;
             default: return Color.gray;
         }
+    }
+
+    // --- Juice hook ---
+    public static event Action<EnemyBrain, State, State> AnyStateChanged; // brain, from, to
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJuiceHooks() {
+        AnyStateChanged = null;
     }
 }

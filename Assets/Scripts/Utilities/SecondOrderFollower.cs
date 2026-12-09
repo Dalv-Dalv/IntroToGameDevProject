@@ -19,6 +19,7 @@ public class SecondOrderFollower : MonoBehaviour {
 
     void LateUpdate() {
         if (!target) return;
+        if (Time.deltaTime <= 0f) return; // hitstop (timeScale 0) would divide by zero -> NaN camera
 
         Vector3 targetPos = GetTargetPositionWithCurrentZ();
         Vector3 targetVelocity = (targetPos - previousTargetPosition) / Time.deltaTime;

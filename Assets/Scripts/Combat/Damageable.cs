@@ -40,6 +40,7 @@ public class Damageable : MonoBehaviour, IDamageable {
 
         if (!Accepts(hit.type) || Time.time < invulnerableUntil) {
             OnDamageBlocked?.Invoke(hit);
+            AnyBlocked?.Invoke(this, hit);
             return;
         }
 
@@ -48,6 +49,7 @@ public class Damageable : MonoBehaviour, IDamageable {
 
         OnHealthChanged?.Invoke(Health, maxHealth);
         OnDamaged?.Invoke(hit);
+        AnyDamaged?.Invoke(this, hit);
         if (IsDead) Die();
     }
 
@@ -67,6 +69,19 @@ public class Damageable : MonoBehaviour, IDamageable {
 
     private void Die() {
         OnDied?.Invoke();
+        AnyDied?.Invoke(this);
         if (destroyOnDeath) Destroy(gameObject);
+    }
+
+    // --- Juice hooks (static, fire for every Damageable; listeners check the layer) ---
+    public static event Action<Damageable, DamageInfo> AnyDamaged;
+    public static event Action<Damageable, DamageInfo> AnyBlocked;
+    public static event Action<Damageable> AnyDied; // before Destroy: read position/color here
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJuiceHooks() {
+        AnyDamaged = null;
+        AnyBlocked = null;
+        AnyDied = null;
     }
 }

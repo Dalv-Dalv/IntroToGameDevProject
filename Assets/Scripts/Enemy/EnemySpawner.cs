@@ -95,6 +95,7 @@ public class EnemySpawner : MonoBehaviour {
             alive.Add(go);
             SpawnedTotal++;
             OnSpawned?.Invoke(go);
+            AnySpawned?.Invoke(this, go);
             return true;
         }
         return false;
@@ -152,5 +153,13 @@ public class EnemySpawner : MonoBehaviour {
             Gizmos.color = new Color(1f, 0.6f, 0.1f, 0.2f);
             Gizmos.DrawWireSphere(pos, activationDistance); // approx: measured to the hull at runtime
         }
+    }
+
+    // --- Juice hook ---
+    public static event System.Action<EnemySpawner, GameObject> AnySpawned;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJuiceHooks() {
+        AnySpawned = null;
     }
 }

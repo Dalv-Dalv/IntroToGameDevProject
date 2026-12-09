@@ -24,9 +24,13 @@ public class WeaponFire : SpaceshipModule {
     void Update() {
         currentTime += Time.deltaTime;
         if (currentTime > cooldown && currentInteractInput) {
-            GameObject spawnedBullet = Object.Instantiate(bullet, centerPoint.position, Quaternion.identity);
-            Rigidbody2D rb = spawnedBullet.GetComponent<Rigidbody2D>();
-            rb.AddForce(-centerPoint.transform.right * force, ForceMode2D.Impulse);
+            if (bullet != null && bullet.TryGetComponent(out Projectile shotPrefab)) {
+                FireProjectile(shotPrefab);
+            } else {
+                GameObject spawnedBullet = Object.Instantiate(bullet, centerPoint.position, Quaternion.identity);
+                Rigidbody2D rb = spawnedBullet.GetComponent<Rigidbody2D>();
+                rb.AddForce(-centerPoint.transform.right * force, ForceMode2D.Impulse);
+            }
             currentTime = 0;
         }
 
@@ -73,5 +77,27 @@ public class WeaponFire : SpaceshipModule {
             Gizmos.color = Color.red;
             Gizmos.DrawLine(origin, origin + -centerPoint.right * (gizmoRadius * 1.15f));
         }
+    }
+
+    // --- Projectile firing + juice hooks ---
+    [Tooltip("Projectile bullets spawn this far along the barrel (clear of the hull)")]
+    [SerializeField] float muzzleDistance = 2.8f;
+
+    public static event System.Action<WeaponFire, Projectile> AnyFired;
+
+    public Transform Muzzle => centerPoint;
+    public Vector2 AimDirection => -(Vector2)centerPoint.right;
+    public Vector2 MuzzlePosition => (Vector2)centerPoint.position + AimDirection * muzzleDistance;
+
+    void FireProjectile(Projectile shotPrefab) {
+        Projectile shot = Object.Instantiate(shotPrefab, MuzzlePosition, Quaternion.identity);
+        Rigidbody2D shipBody = GetComponentInParent<Rigidbody2D>();
+        shot.Launch(AimDirection, shipBody != null ? shipBody.gameObject : gameObject);
+        AnyFired?.Invoke(this, shot);
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJuiceHooks() {
+        AnyFired = null;
     }
 }

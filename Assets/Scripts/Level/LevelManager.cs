@@ -43,10 +43,12 @@ public class LevelManager : MonoBehaviour {
         ship.simulated = false;
 
         StartCoroutine(FinishAfterDelay());
+        AnyStateChanged?.Invoke(result);
     }
 
     private IEnumerator FinishAfterDelay() {
         yield return new WaitForSecondsRealtime(resultDelay);
+        if (sandboxMode) yield break; // test scenes handle their own restart
 
         if (State == LevelState.Won) RunManager.CompletePendingNode();
         else RunManager.FailRun();
@@ -54,8 +56,22 @@ public class LevelManager : MonoBehaviour {
 
     void OnGUI() {
         if (State == LevelState.Playing) return;
+        if (!ShowResultText) return;
 
         bool won = State == LevelState.Won;
         DebugText.Draw(won ? "LEVEL COMPLETE" : "SHIP DESTROYED", 48, won ? Color.green : Color.red, TextAnchor.MiddleCenter);
+    }
+
+    // --- Juice / sandbox hooks ---
+    [Tooltip("Test scenes: don't report the result to RunManager (no scene change)")]
+    [SerializeField] private bool sandboxMode = false;
+
+    public static event System.Action<LevelState> AnyStateChanged; // Won or Lost
+    public static bool ShowResultText = true;                       // the juice HUD draws its own banners
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJuiceHooks() {
+        AnyStateChanged = null;
+        ShowResultText = true;
     }
 }
