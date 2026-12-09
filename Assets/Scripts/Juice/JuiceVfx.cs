@@ -1,0 +1,598 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+// Pooled deep-sea / bioluminescent visual effects, all built in code on JuiceRoot (no Light2D anywhere:
+// glow comes from HDR colors + additive layers + URP Bloom).
+// - Soft procedural textures: glow halo, bubble (bright rim, clear center, highlight), soft ring, wispy murk,
+//   capsule, soft line profile.
+// - Persistent ParticleSystems fired with Emit (no Instantiate per burst): water-dragged sparks, drifting
+//   plankton motes, rising wobbling bubbles, debris chunks, murk puffs; plus a ship-space emitter for dust
+//   inside the moving hull.
+// - Pooled rings (thin LineRenderer + soft glow sprite), flashes, and "!" alerts.
+// - Composites (Explosion, Impact) layer everything automatically.
+// Particle/line vertex colors are LDR, so their glow comes from the material intensity; sprite tints can be HDR.
+public class JuiceVfx : MonoBehaviour {
+    // Bioluminescent palette
+    public static readonly Color Turquoise = new(0.15f, 1f, 0.85f);
+    public static readonly Color Aqua = new(0.3f, 0.8f, 1f);
+    public static readonly Color Violet = new(0.7f, 0.35f, 1f);
+    public static readonly Color Jelly = new(1f, 0.35f, 0.75f);
+    public static readonly Color Amber = new(1f, 0.75f, 0.25f);
+    public static readonly Color Abyss = new(0.03f, 0.07f, 0.13f);
+
+    [SerializeField] Material glowMaterial;   // Art/Juice/Glow_Additive (Particles/Unlit, additive, HDR base x4)
+    [SerializeField] Material alphaMaterial;  // Art/Juice/Particle_Alpha (Particles/Unlit, alpha blended)
+    [SerializeField] Material spriteMaterial; // URP Sprite-Unlit-Default (HDR tints bloom)
+    [SerializeField] Sprite circleSprite;     // kept as slots; the soft generated sprites are used for effects
+    [SerializeField] Sprite squareSprite;
+    [SerializeField] int sortingOrder = 50;
+    [SerializeField] int shipSortingOrder = 5;
+
+    [Header("Glow intensity per layer (bloom threshold is 1.24)")]
+    [SerializeField] float sparkGlow = 2.6f;
+    [SerializeField] float moteGlow = 2f;
+    [SerializeField] float bubbleGlow = 1.8f;
+
+    class RingFx { public LineRenderer line; public Vector3 pos; public float r0, r1, width, t, dur; public Color color; }
+    class SpriteFx { public SpriteRenderer sprite; public float s0, s1, t, dur, fadePow; public Color color; public bool expoFade; }
+    class AlertFx { public Transform root; public SpriteRenderer halo, bar, dot; public Transform target; public float height, t, dur; public Color color; }
+
+    static JuiceVfx instance;
+    static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+    const int RingSegments = 64;
+
+    readonly List<Object> owned = new();
+    Sprite haloSprite, bubbleSprite, softRingSprite, capsuleSprite;
+    Texture2D haloTex, bubbleTex, murkTex, lineTex;
+    Material lineMat, shipDustMat;
+    ParticleSystem sparks, motes, bubbles, debris, murk;
+    ParticleSystem shipDust;
+    Transform shipDustOwner;
+
+    readonly List<RingFx> rings = new();
+    readonly List<SpriteFx> sprites = new();
+    readonly List<AlertFx> alerts = new();
+    readonly Vector3[] ringPoints = new Vector3[RingSegments];
+    MaterialPropertyBlock block;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => instance = null;
+
+    public static Color Hdr(Color c, float intensity) => new(c.r * intensity, c.g * intensity, c.b * intensity, c.a);
+
+    // Shared with other juice scripts (null without JuiceRoot)
+    public static Material SpriteMaterial => instance != null ? instance.spriteMaterial : null;
+    public static Sprite HaloSprite => instance != null ? instance.haloSprite : null;
+    public static Sprite BubbleSprite => instance != null ? instance.bubbleSprite : null;
+
+    static bool On => instance != null && JuiceCoordinator.Enabled;
+
+    // ------------------------------------------------------------------------------------------------
+    // Composites
+    // ------------------------------------------------------------------------------------------------
+
+    // Full layered underwater explosion: hot core + colored bloom, fast thin pressure ring + slow soft glow ring,
+    // water-dragged sparks, drifting plankton motes, rising bubbles, murk, and optional debris chunks.
+    public static void Explosion(Vector2 pos, Color color, float scale = 1f, Color? debrisColor = null) {
+        if (!On) return;
+        float s = Mathf.Max(0.1f, scale);
+        Flash(pos, 3.4f * s, Hdr(Color.white, 6f), 0.2f);
+        Flash(pos, 8f * s, Hdr(color, 2.6f), 0.45f);
+        Ring(pos, 0.4f * s, 6f * s, Hdr(Color.Lerp(color, Color.white, 0.6f), 4f), 0.28f, 0.22f * s);
+        GlowRing(pos, 1f * s, 10f * s, Hdr(color, 2.2f), 0.75f);
+        Burst(pos, Vector2.zero, 360f, Mathf.RoundToInt(34 * s), 42f * s, color, 0.5f * s, 0.6f);
+        Burst(pos, Vector2.zero, 360f, Mathf.RoundToInt(12 * s), 55f * s, Color.Lerp(color, Color.white, 0.75f), 0.35f * s, 0.32f);
+        Motes(pos, Mathf.RoundToInt(10 * s), color, 2.5f * s);
+        Bubbles(pos, Mathf.RoundToInt(18 * s), 2.5f * s, 1.15f * s);
+        Smoke(pos, Mathf.RoundToInt(4 * s), new Color(Abyss.r * 2f, Abyss.g * 2f, Abyss.b * 2.5f, 0.7f), 4.5f * s, 1.6f, 4f * s);
+        if (debrisColor.HasValue) Debris(pos, Vector2.zero, 360f, Mathf.RoundToInt(10 * s), 26f * s, debrisColor.Value, 0.55f * s, 0.9f);
+    }
+
+    // Small directional hit: core flash, a quick thin ripple, sparks along the normal, a few bubbles
+    public static void Impact(Vector2 pos, Vector2 normal, Color color, float scale = 1f) {
+        if (!On) return;
+        float s = Mathf.Max(0.1f, scale);
+        Flash(pos, 1.8f * s, Hdr(Color.white, 5f), 0.12f);
+        Flash(pos, 4f * s, Hdr(color, 2.2f), 0.25f);
+        Ring(pos, 0.2f * s, 3f * s, Hdr(color, 3f), 0.22f, 0.15f * s);
+        Burst(pos, normal, 80f, Mathf.RoundToInt(14 * s), 30f * s, color, 0.4f * s, 0.4f);
+        Bubbles(pos, Mathf.RoundToInt(5 * s), 1f * s, 0.8f * s);
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Primitives
+    // ------------------------------------------------------------------------------------------------
+
+    // Glowing sparks that decelerate like they're moving through water. dir = zero means all around.
+    public static void Burst(Vector2 pos, Vector2 dir, float spreadDeg, int count, float speed, Color color, float size = 0.4f, float life = 0.5f) {
+        if (On) instance.EmitCone(instance.sparks, pos, dir, spreadDeg, count, speed, color, size, life, false);
+    }
+
+    // Slow drifting bioluminescent plankton that twinkle out
+    public static void Motes(Vector2 pos, int count, Color color, float radius = 2f) {
+        if (!On) return;
+        for (int i = 0; i < count; i++) {
+            Vector2 p = pos + Random.insideUnitCircle * radius;
+            instance.EmitCone(instance.motes, p, Vector2.zero, 360f, 1, 3f, color, Random.Range(0.5f, 0.95f), Random.Range(1.2f, 2.2f), false);
+        }
+    }
+
+    // Translucent bubbles that rise, wobble, grow a little and pop
+    public static void Bubbles(Vector2 pos, int count, float radius = 1f, float size = 0.9f) {
+        if (!On) return;
+        var tint = new Color(0.75f, 0.95f, 1f, 1f);
+        for (int i = 0; i < count; i++) {
+            Vector2 p = pos + Random.insideUnitCircle * radius;
+            instance.EmitCone(instance.bubbles, p, Vector2.up, 120f, 1, 5f, tint, size * Random.Range(0.4f, 1.1f), Random.Range(1.4f, 2.6f), false);
+        }
+    }
+
+    // Tumbling chunks (alpha), e.g. in the enemy's sprite color
+    public static void Debris(Vector2 pos, Vector2 dir, float spreadDeg, int count, float speed, Color color, float size = 0.5f, float life = 0.8f) {
+        if (On) instance.EmitCone(instance.debris, pos, dir, spreadDeg, count, speed, color, size, life, true);
+    }
+
+    // Soft wispy murk that swells and fades
+    public static void Smoke(Vector2 pos, int count, Color color, float size = 3f, float life = 1.4f, float speed = 2f) {
+        if (On) instance.EmitCone(instance.murk, pos, Vector2.zero, 360f, count, speed, color, size, life, true);
+    }
+
+    // Like Burst, but in the ship's local space, so dust inside the hull moves with it (pos/dir are world space)
+    public static void ShipBurst(Vector2 pos, Vector2 dir, float spreadDeg, int count, float speed, Color color, float size = 0.35f, float life = 0.45f, Transform ship = null) {
+        if (!On) return;
+        if (ship == null && LevelManager.Instance != null && LevelManager.Instance.Ship != null) ship = LevelManager.Instance.Ship.transform;
+        if (ship == null) return;
+        var ps = instance.ShipEmitter(ship);
+        instance.EmitCone(ps, ship.InverseTransformPoint(pos), ship.InverseTransformDirection(dir), spreadDeg, count, speed, color, size, life, false);
+    }
+
+    // Thin expanding pressure ring, r0 -> r1 with an exponential ease-out. HDR color sets the glow.
+    public static void Ring(Vector2 pos, float r0, float r1, Color hdr, float duration = 0.35f, float width = 0.3f) {
+        if (!On) return;
+        var ring = instance.GetRing();
+        ring.pos = pos; ring.r0 = r0; ring.r1 = r1; ring.width = width; ring.t = 0f; ring.dur = Mathf.Max(0.01f, duration); ring.color = hdr;
+        ring.line.gameObject.SetActive(true);
+        instance.UpdateRing(ring);
+    }
+
+    // Wide soft glowing ripple (sprite), slower than Ring
+    public static void GlowRing(Vector2 pos, float r0, float r1, Color hdr, float duration = 0.6f) {
+        if (!On) return;
+        // The ring in the texture sits at 0.78 of its radius, so scale the diameter accordingly
+        instance.SpawnSprite(instance.softRingSprite, pos, 2f * r0 / 0.78f, 2f * r1 / 0.78f, hdr, duration, 1.6f, false);
+    }
+
+    // Glowing blob: grows with an expo ease-out while its brightness decays exponentially
+    public static void Flash(Vector2 pos, float size, Color hdr, float duration = 0.15f) {
+        if (On) instance.SpawnSprite(instance.haloSprite, pos, size * 0.55f, size, hdr, duration, 0f, true);
+    }
+
+    // A glowing "!" that pops above `target`, bobs gently, and follows it
+    public static void Alert(Transform target, float duration = 0.8f, Color? color = null) {
+        if (!On || target == null) return;
+        var a = instance.GetAlert();
+        a.target = target; a.t = 0f; a.dur = Mathf.Max(0.2f, duration);
+        a.color = color ?? Hdr(Amber, 2.5f);
+        a.height = 1.2f;
+        foreach (var r in target.GetComponentsInChildren<Renderer>()) {
+            if (r is ParticleSystemRenderer || r is LineRenderer) continue;
+            a.height = Mathf.Max(a.height, r.bounds.max.y - target.position.y + 1.6f);
+        }
+        a.root.gameObject.SetActive(true);
+        instance.UpdateAlert(a);
+    }
+
+    public static void ClearAll() {
+        if (instance != null) instance.Clear();
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Setup
+    // ------------------------------------------------------------------------------------------------
+
+    void Awake() {
+        instance = this;
+        block = new MaterialPropertyBlock();
+        BuildTextures();
+
+        if (glowMaterial == null) glowMaterial = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+        if (alphaMaterial == null) alphaMaterial = glowMaterial;
+
+        lineMat = Mat(glowMaterial, lineTex, 1f);
+        sparks = BuildSystem("Sparks", Mat(glowMaterial, haloTex, sparkGlow), stretched: true, drag: 7f, noise: 0.6f, order: sortingOrder + 1,
+            size: Curve((0f, 1f), (0.5f, 0.75f), (1f, 0f)), alpha: Fade((0f, 1f), (0.6f, 0.9f), (1f, 0f)));
+        motes = BuildSystem("Motes", Mat(glowMaterial, haloTex, moteGlow), stretched: false, drag: 3f, noise: 1.2f, order: sortingOrder + 1,
+            size: Curve((0f, 0.3f), (0.2f, 1f), (1f, 0.4f)), alpha: Fade((0f, 0f), (0.15f, 1f), (0.5f, 0.6f), (0.7f, 1f), (1f, 0f)), rise: 0.6f);
+        bubbles = BuildSystem("Bubbles", Mat(glowMaterial, bubbleTex, bubbleGlow), stretched: false, drag: 2f, noise: 1.4f, order: sortingOrder - 1,
+            size: Curve((0f, 0.6f), (0.85f, 1.1f), (1f, 0.1f)), alpha: Fade((0f, 0f), (0.08f, 1f), (0.85f, 0.9f), (1f, 0f)), rise: 6f);
+        debris = BuildSystem("Debris", alphaMaterial, stretched: false, drag: 4f, noise: 0.3f, order: sortingOrder,
+            size: Curve((0f, 1f), (1f, 0.3f)), alpha: Fade((0f, 1f), (0.7f, 1f), (1f, 0f)));
+        murk = BuildSystem("Murk", Mat(alphaMaterial, murkTex, 1f), stretched: false, drag: 2f, noise: 0.8f, order: sortingOrder - 2,
+            size: Curve((0f, 0.5f), (1f, 1.8f)), alpha: Fade((0f, 0f), (0.15f, 1f), (1f, 0f)));
+        shipDustMat = Mat(alphaMaterial, haloTex, 1f);
+
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    void OnDestroy() {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        if (instance == this) instance = null;
+        foreach (var o in owned) if (o != null) Destroy(o);
+    }
+
+    void OnSceneLoaded(Scene scene, LoadSceneMode mode) => Clear();
+
+    void Clear() {
+        foreach (var ps in new[] { sparks, motes, bubbles, debris, murk }) ps.Clear();
+        foreach (var r in rings) r.line.gameObject.SetActive(false);
+        foreach (var s in sprites) s.sprite.gameObject.SetActive(false);
+        foreach (var a in alerts) a.root.gameObject.SetActive(false);
+    }
+
+    Material Mat(Material source, Texture tex, float intensity) {
+        var m = new Material(source) { name = source.name + " (runtime)" };
+        m.SetTexture(BaseMapId, tex);
+        m.SetColor(BaseColorId, new Color(intensity, intensity, intensity, 1f));
+        owned.Add(m);
+        return m;
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Procedural textures (white RGB, shape in alpha, so every effect is tinted per emit)
+    // ------------------------------------------------------------------------------------------------
+
+    void BuildTextures() {
+        haloTex = Tex("JuiceHalo", 128, (u, v) => {
+            float r2 = u * u + v * v;
+            return Mathf.Clamp01(Mathf.Exp(-r2 * 9f) * 0.75f + Mathf.Exp(-r2 * 3.2f) * 0.3f) * Edge(r2);
+        });
+        bubbleTex = Tex("JuiceBubble", 128, (u, v) => {
+            float r = Mathf.Sqrt(u * u + v * v);
+            float rim = Mathf.Exp(-Sq((r - 0.8f) / 0.075f));
+            float body = 0.12f * Mathf.SmoothStep(0.8f, 0.2f, r);
+            float spec = 0.95f * Mathf.Exp(-(Sq(u + 0.32f) + Sq(v - 0.34f)) / 0.012f);
+            float spec2 = 0.35f * Mathf.Exp(-(Sq(u - 0.3f) + Sq(v + 0.38f)) / 0.006f);
+            return Mathf.Clamp01(rim + body + spec + spec2) * Edge(r * r);
+        });
+        var ringTex = Tex("JuiceSoftRing", 256, (u, v) => {
+            float r = Mathf.Sqrt(u * u + v * v);
+            return Mathf.Clamp01(Mathf.Exp(-Sq((r - 0.78f) / 0.05f)) * 0.85f + Mathf.Exp(-Sq((r - 0.74f) / 0.16f)) * 0.3f) * Edge(r * r);
+        });
+        murkTex = Tex("JuiceMurk", 128, (u, v) => {
+            float r = Mathf.Sqrt(u * u + v * v);
+            float n = Fbm(u * 2.2f + 7.3f, v * 2.2f + 1.9f);
+            return Mathf.Clamp01(Mathf.Pow(Mathf.Clamp01(1f - r), 1.6f) * (0.35f + 0.9f * n));
+        });
+        var capsuleTex = Tex("JuiceCapsule", 64, (u, v) => {
+            // Rounded vertical bar with a soft edge (signed distance to a rounded box)
+            float dx = Mathf.Abs(u) - 0.25f, dy = Mathf.Abs(v) - 0.7f;
+            float d = Mathf.Sqrt(Sq(Mathf.Max(dx, 0f)) + Sq(Mathf.Max(dy, 0f))) + Mathf.Min(Mathf.Max(dx, dy), 0f) - 0.2f;
+            return Mathf.Clamp01(0.5f - d * 12f);
+        });
+        lineTex = new Texture2D(4, 64, TextureFormat.RGBA32, false) { name = "JuiceLineProfile", wrapMode = TextureWrapMode.Clamp };
+        var px = new Color32[4 * 64];
+        for (int y = 0; y < 64; y++) {
+            float v = (y + 0.5f) / 64f * 2f - 1f;
+            byte a = (byte)(Mathf.Clamp01(Mathf.Exp(-v * v * 6f) * 1.1f) * Edge(v * v) * 255f);
+            for (int x = 0; x < 4; x++) px[y * 4 + x] = new Color32(255, 255, 255, a);
+        }
+        lineTex.SetPixels32(px);
+        lineTex.Apply(false, true);
+        owned.Add(lineTex);
+
+        haloSprite = MakeSprite(haloTex);
+        bubbleSprite = MakeSprite(bubbleTex);
+        softRingSprite = MakeSprite(ringTex);
+        capsuleSprite = MakeSprite(capsuleTex);
+    }
+
+    static float Sq(float x) => x * x;
+    static float Edge(float r2) => Mathf.Clamp01((1f - r2) * 8f); // guarantees fully transparent texture borders
+
+    Texture2D Tex(string name, int n, System.Func<float, float, float> alpha) {
+        var tex = new Texture2D(n, n, TextureFormat.RGBA32, true) { name = name, wrapMode = TextureWrapMode.Clamp };
+        var px = new Color32[n * n];
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(alpha(u, v)) * 255f));
+            }
+        }
+        tex.SetPixels32(px);
+        tex.Apply(true, true);
+        owned.Add(tex);
+        return tex;
+    }
+
+    Sprite MakeSprite(Texture2D tex) {
+        var s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width);
+        s.name = tex.name;
+        owned.Add(s);
+        return s;
+    }
+
+    static float Fbm(float x, float y) {
+        float sum = 0f, amp = 0.5f;
+        for (int o = 0; o < 4; o++) {
+            sum += amp * Mathf.PerlinNoise(x, y);
+            x *= 2.03f; y *= 2.03f; amp *= 0.5f;
+        }
+        return sum;
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Particle systems
+    // ------------------------------------------------------------------------------------------------
+
+    static ParticleSystem.MinMaxCurve Curve(params (float t, float v)[] keys) {
+        var c = new AnimationCurve();
+        foreach (var k in keys) c.AddKey(new Keyframe(k.t, k.v));
+        for (int i = 0; i < c.length; i++) c.SmoothTangents(i, 0f);
+        return new ParticleSystem.MinMaxCurve(1f, c);
+    }
+
+    static Gradient Fade(params (float t, float a)[] keys) {
+        var g = new Gradient();
+        var alphas = new GradientAlphaKey[keys.Length];
+        for (int i = 0; i < keys.Length; i++) alphas[i] = new GradientAlphaKey(keys[i].a, keys[i].t);
+        g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) }, alphas);
+        return g;
+    }
+
+    ParticleSystem BuildSystem(string name, Material mat, bool stretched, float drag, float noise, int order,
+                               ParticleSystem.MinMaxCurve size, Gradient alpha, float rise = 0f,
+                               Transform parent = null, ParticleSystemSimulationSpace space = ParticleSystemSimulationSpace.World) {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent != null ? parent : transform, false);
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = ps.main;
+        main.loop = true;
+        main.playOnAwake = true;
+        main.duration = 1f;
+        main.maxParticles = 2000;
+        main.simulationSpace = space;
+        main.startSpeed = 0f;
+        main.gravityModifier = 0f;
+        var emission = ps.emission;
+        emission.enabled = false;
+        var shape = ps.shape;
+        shape.enabled = false;
+
+        // Water drag: everything decelerates smoothly instead of flying at constant speed
+        var limit = ps.limitVelocityOverLifetime;
+        limit.enabled = true;
+        limit.limit = 1000f;
+        limit.drag = drag;
+        limit.multiplyDragByParticleSize = false;
+        limit.multiplyDragByParticleVelocity = false;
+
+        // Buoyancy for bubbles / plankton
+        if (rise > 0f) {
+            var force = ps.forceOverLifetime;
+            force.enabled = true;
+            force.space = ParticleSystemSimulationSpace.World;
+            force.x = 0f;
+            force.y = rise;
+            force.z = 0f;
+        }
+
+        // Gentle current turbulence, so paths curve organically
+        if (noise > 0f) {
+            var n = ps.noise;
+            n.enabled = true;
+            n.separateAxes = true;
+            n.strengthX = noise;
+            n.strengthY = noise;
+            n.strengthZ = 0f;
+            n.frequency = 0.5f;
+            n.scrollSpeed = 0.4f;
+            n.damping = true;
+            n.quality = ParticleSystemNoiseQuality.Medium;
+        }
+
+        var sizeOverLife = ps.sizeOverLifetime;
+        sizeOverLife.enabled = true;
+        sizeOverLife.size = size;
+
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        col.color = alpha;
+
+        var r = go.GetComponent<ParticleSystemRenderer>();
+        r.sharedMaterial = mat;
+        r.sortingOrder = order;
+        r.renderMode = stretched ? ParticleSystemRenderMode.Stretch : ParticleSystemRenderMode.Billboard;
+        if (stretched) {
+            r.velocityScale = 0.045f;
+            r.lengthScale = 1.4f;
+        }
+        r.alignment = ParticleSystemRenderSpace.View;
+
+        ps.Play();
+        return ps;
+    }
+
+    ParticleSystem ShipEmitter(Transform ship) {
+        if (shipDust == null || shipDustOwner != ship) {
+            if (shipDust != null) Destroy(shipDust.gameObject);
+            shipDust = BuildSystem("JuiceShipDust", shipDustMat, stretched: false, drag: 4f, noise: 0.4f, order: shipSortingOrder,
+                size: Curve((0f, 0.6f), (1f, 1.4f)), alpha: Fade((0f, 0f), (0.1f, 1f), (1f, 0f)),
+                parent: ship, space: ParticleSystemSimulationSpace.Local);
+            shipDustOwner = ship;
+        }
+        return shipDust;
+    }
+
+    void EmitCone(ParticleSystem ps, Vector2 pos, Vector2 dir, float spreadDeg, int count, float speed, Color color, float size, float life, bool spin) {
+        if (ps == null || count <= 0) return;
+        bool omni = dir.sqrMagnitude < 1e-6f;
+        float baseAngle = omni ? 0f : Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+        float spread = omni ? 360f : spreadDeg;
+        Color c = color.maxColorComponent > 1f ? color / color.maxColorComponent : color; // vertex colors are LDR
+        c.a = color.a;
+
+        var ep = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+        for (int i = 0; i < count; i++) {
+            float a = (baseAngle + Random.Range(-0.5f, 0.5f) * spread) * Mathf.Deg2Rad;
+            float sp = speed * Random.Range(0.3f, 1f);
+            ep.position = new Vector3(pos.x, pos.y, 0f);
+            ep.velocity = new Vector3(Mathf.Cos(a) * sp, Mathf.Sin(a) * sp, 0f);
+            ep.startSize = size * Random.Range(0.6f, 1f);
+            ep.startLifetime = life * Random.Range(0.7f, 1f);
+            ep.startColor = c;
+            ep.rotation = spin ? Random.Range(0f, 360f) : 0f;
+            ep.angularVelocity = spin ? Random.Range(-120f, 120f) : 0f;
+            ps.Emit(ep, 1);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Pools
+    // ------------------------------------------------------------------------------------------------
+
+    RingFx GetRing() {
+        foreach (var r in rings) if (!r.line.gameObject.activeSelf) return r;
+        var go = new GameObject("Ring");
+        go.transform.SetParent(transform, false);
+        var line = go.AddComponent<LineRenderer>();
+        line.sharedMaterial = lineMat;
+        line.textureMode = LineTextureMode.Stretch;
+        line.useWorldSpace = true;
+        line.loop = true;
+        line.positionCount = RingSegments;
+        line.numCapVertices = 0;
+        line.sortingOrder = sortingOrder + 2;
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        var ring = new RingFx { line = line };
+        rings.Add(ring);
+        return ring;
+    }
+
+    void SpawnSprite(Sprite sprite, Vector2 pos, float s0, float s1, Color hdr, float duration, float fadePow, bool expoFade) {
+        SpriteFx fx = null;
+        foreach (var s in sprites) if (!s.sprite.gameObject.activeSelf) { fx = s; break; }
+        if (fx == null) {
+            var go = new GameObject("GlowSprite");
+            go.transform.SetParent(transform, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            if (spriteMaterial != null) sr.sharedMaterial = spriteMaterial;
+            sr.sortingOrder = sortingOrder + 3;
+            fx = new SpriteFx { sprite = sr };
+            sprites.Add(fx);
+        }
+        fx.sprite.sprite = sprite;
+        fx.s0 = s0; fx.s1 = s1; fx.t = 0f; fx.dur = Mathf.Max(0.01f, duration);
+        fx.color = hdr; fx.fadePow = fadePow; fx.expoFade = expoFade;
+        fx.sprite.transform.position = new Vector3(pos.x, pos.y, 0f);
+        fx.sprite.gameObject.SetActive(true);
+        UpdateSprite(fx);
+    }
+
+    AlertFx GetAlert() {
+        foreach (var a in alerts) if (!a.root.gameObject.activeSelf) return a;
+        var root = new GameObject("Alert").transform;
+        root.SetParent(transform, false);
+        SpriteRenderer Part(string n, Sprite s, Vector3 local, Vector3 scale, int order) {
+            var go = new GameObject(n);
+            go.transform.SetParent(root, false);
+            go.transform.localPosition = local;
+            go.transform.localScale = scale;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = s;
+            if (spriteMaterial != null) sr.sharedMaterial = spriteMaterial;
+            sr.sortingOrder = sortingOrder + order;
+            return sr;
+        }
+        var alert = new AlertFx {
+            root = root,
+            halo = Part("Halo", haloSprite, Vector3.zero, new Vector3(2.6f, 3.2f, 1f), 4),
+            bar = Part("Bar", capsuleSprite, new Vector3(0f, 0.3f, 0f), new Vector3(0.75f, 1.25f, 1f), 5),
+            dot = Part("Dot", haloSprite, new Vector3(0f, -0.72f, 0f), new Vector3(0.75f, 0.75f, 1f), 5),
+        };
+        alerts.Add(alert);
+        return alert;
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Animation (scaled time: effects hold during hitstop, the classic freeze-frame look)
+    // ------------------------------------------------------------------------------------------------
+
+    void LateUpdate() {
+        float dt = Time.deltaTime;
+        foreach (var r in rings) {
+            if (!r.line.gameObject.activeSelf) continue;
+            r.t += dt;
+            if (r.t >= r.dur) { r.line.gameObject.SetActive(false); continue; }
+            UpdateRing(r);
+        }
+        foreach (var s in sprites) {
+            if (!s.sprite.gameObject.activeSelf) continue;
+            s.t += dt;
+            if (s.t >= s.dur) { s.sprite.gameObject.SetActive(false); continue; }
+            UpdateSprite(s);
+        }
+        foreach (var a in alerts) {
+            if (!a.root.gameObject.activeSelf) continue;
+            a.t += dt;
+            if (a.t >= a.dur || a.target == null) { a.root.gameObject.SetActive(false); continue; }
+            UpdateAlert(a);
+        }
+    }
+
+    static float ExpoOut(float k) => k >= 1f ? 1f : 1f - Mathf.Pow(2f, -10f * k);
+
+    void UpdateRing(RingFx r) {
+        float k = Mathf.Clamp01(r.t / r.dur);
+        float radius = Mathf.Lerp(r.r0, r.r1, ExpoOut(k));
+        for (int i = 0; i < RingSegments; i++) {
+            float a = i / (float)RingSegments * Mathf.PI * 2f;
+            ringPoints[i] = r.pos + new Vector3(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius, 0f);
+        }
+        r.line.SetPositions(ringPoints);
+        r.line.widthMultiplier = r.width * (1f - 0.6f * k);
+
+        float intensity = Mathf.Max(1f, r.color.maxColorComponent);
+        Color ldr = r.color / intensity;
+        ldr.a = r.color.a * (1f - k) * (1f - k);
+        r.line.startColor = r.line.endColor = ldr;
+        block.Clear();
+        block.SetColor(BaseColorId, new Color(intensity, intensity, intensity, 1f));
+        r.line.SetPropertyBlock(block);
+    }
+
+    void UpdateSprite(SpriteFx s) {
+        float k = Mathf.Clamp01(s.t / s.dur);
+        float size = Mathf.Lerp(s.s0, s.s1, ExpoOut(k));
+        s.sprite.transform.localScale = new Vector3(size, size, 1f);
+        Color c = s.color;
+        if (s.expoFade) {
+            // Brightness decays exponentially (hot -> gone), alpha eases out at the very end
+            float e = Mathf.Exp(-4.5f * k);
+            c = new Color(c.r * e, c.g * e, c.b * e, c.a * (1f - k * k));
+        } else {
+            c.a *= Mathf.Pow(1f - k, s.fadePow);
+        }
+        s.sprite.color = c;
+    }
+
+    void UpdateAlert(AlertFx a) {
+        float k = a.t / a.dur;
+        // Pop in with an overshoot (easeOutBack over 0.18 s), bob gently, shrink + fade over the last 25 %
+        float pop = Mathf.Clamp01(a.t / 0.18f);
+        const float c1 = 2.4f, c3 = c1 + 1f;
+        float back = 1f + c3 * Mathf.Pow(pop - 1f, 3f) + c1 * Mathf.Pow(pop - 1f, 2f);
+        float fade = k > 0.75f ? 1f - (k - 0.75f) / 0.25f : 1f;
+        float bob = Mathf.Sin(a.t * 7f) * 0.15f;
+        a.root.position = a.target.position + Vector3.up * (a.height + bob);
+        a.root.localScale = Vector3.one * (1.3f * Mathf.Lerp(0.3f, 1f, back) * Mathf.Lerp(0.6f, 1f, fade));
+        Color c = a.color;
+        c.a *= fade;
+        a.bar.color = c;
+        a.dot.color = c;
+        a.halo.color = new Color(c.r * 0.35f, c.g * 0.35f, c.b * 0.35f, c.a * 0.8f);
+    }
+}

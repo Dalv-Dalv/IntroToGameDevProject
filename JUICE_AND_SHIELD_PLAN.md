@@ -1,9 +1,11 @@
 # JUICE_AND_SHIELD_PLAN.md: Lean Juice + Rotating Hull Shield (4 phases)
 
 **Branch:** `feat/juice-and-shield` (from `main` @ `be089ab`).
-**Reference feel:** *Lovers in a Dangerous Spacetime*: neon, readable, and everything reacts.
+**Reference feel:** *Lovers in a Dangerous Spacetime* meets *Subnautica*: a **deep-sea, bioluminescent neon** world. It's readable,
+everything reacts, and it sounds lush and underwater. All glow comes from HDR colors, layered additive sprites and particles,
+and URP Bloom. **Never `Light2D`** (that is Teammate 4's system).
 **Baseline:** `PROJECT_OVERVIEW.md` (what exists) and `GAME_API.md` (layers, components, gotchas).
-**Status:** plan only. No code, scenes, or prefabs have been changed yet.
+**Status:** Phases 1–2 implemented (see the Progress Log).
 
 ## How to use this plan
 - Do **one phase per session, in order**. Re-read this file and the relevant `GAME_API.md` section first.
@@ -154,34 +156,44 @@ glowing bursts, and rumble, but they are not wired to gameplay yet.
 | File | What it does (keep each ≈ 100–250 lines) |
 |---|---|
 | `JuiceCoordinator.cs` | Bootstrap (spawns `JuiceRoot` once), `sceneLoaded` wiring (§0.2), static resets, `Enabled`. Event routing gets filled in during Phases 3–4. |
-| `JuiceAudio.cs` | `enum Sfx` + 16-voice `AudioSource` pool on `JuiceRoot` (2D, stereo pan from viewport x). `Play(Sfx, Vector2? pos, vol = 1, pitch = 1)` with ±5 % random pitch, a per-id 30 ms cooldown, and max 4 voices per id. `Loop(Sfx, object owner, vol, pitch)` is a keep-alive loop: call it each frame, and it fades out ~0.1 s after calls stop (no handles). **Procedural synth:** at `Awake`, builds every clip with `AudioClip.Create` from one `Tone(wave, f0→f1, dur, attack, decay, noise, crush)` helper (square/saw/sine/noise, 3 ms fades so there are no clicks). **`[SerializeField] ClipOverride[] overrides`** (Sfx + AudioClip): drop real sounds in later with no code changes. Adds its own `AudioListener` only if the scene has none. Pitch follows `JuiceTime` slow-mo. |
-| `JuiceCamera.cs` | Added at runtime to `Camera.main`, `[DefaultExecutionOrder(1000)]` (runs after `SecondOrderFollower`). Each `LateUpdate`, removes last frame's offset and then applies the new one (so it works with or without a follower). **Trauma shake** (trauma², Perlin, max 0.035 × ortho size, 2° roll, decay 1.4/s), **directional kick** and **zoom punch** (spring, `dt <= 0` guarded), **look-ahead** toward ship velocity (0.25·v, max 0.08 × size). Unscaled time. Owns `orthographicSize` (base captured at start). `Vignette(intensity, color)` uses a runtime global `Volume` with a code-created Vignette override (no asset edits). |
+| `JuiceAudio.cs` | Playback only. `enum Sfx` + a 16-voice `AudioSource` pool on `JuiceRoot` (2D, stereo pan from viewport x). `Play(Sfx, Vector2? pos, vol = 1, pitch = 1)` with ±5 % random pitch, a per-id 30 ms cooldown, and max 4 voices per id. `Loop(Sfx, object owner, vol, pitch)` is a keep-alive loop: call it each frame, and it fades out ~0.1 s after calls stop (no handles). Per-sound mix table. Pitch follows `JuiceTime` slow-mo. Adds its own `AudioListener` only if the scene has none. **Clip sources, first match wins:** Inspector `overrides` → a file in **`Resources/Juice/Sfx/<SfxName>.wav/.ogg`** (zero wiring) → `JuiceSynth`. |
+| `JuiceSynth.cs` | **Procedural deep-sea sound design**, pure C#, rendered in parallel on worker threads at startup (~0.75 s, no main-thread hitch). **No dry square/saw waves.** Building blocks: sine/FM bell and glass tones, inharmonic metal modes (hull clang/groan), warm detuned band-limited saws through a resonant state-variable filter, white/pink/brown noise sweeps, physically-modelled bubbles (van den Doel) and bubble clouds, sub-bass pitch drops (45–90 Hz), an underwater low-pass (1.5–3 kHz on most sounds), and a **stereo FDN reverb whose tail is baked into each clip** (energy-normalized wet). Loops are made seamless by crossfading, then tiling the reverb. |
+| `JuiceCamera.cs` | Added at runtime to `Camera.main`, `[DefaultExecutionOrder(1000)]` (runs after `SecondOrderFollower`). Each `LateUpdate`, removes last frame's offset and then applies the new one (so it works with or without a follower). **Trauma shake** (trauma², a heavy **low-frequency sway (3.5 Hz) blended with a lighter high-frequency rattle (15 Hz)**, max 0.035 × ortho size, roll from the sway only, eased decay), **directional kick** and **zoom punch** (soft spring f 3.2, z 0.45, `dt <= 0` guarded), **look-ahead** toward ship velocity (0.25·v, max 0.08 × size). Unscaled time. Owns `orthographicSize`. `Vignette(intensity, color)` is a **code-built screen-edge glow sprite** (a post-processing Vignette only darkens, which is invisible on a black/abyss background). |
 | `JuiceTime.cs` | The only writer of `Time.timeScale`. `Hitstop(dur)` (scale 0, realtime, **min gap 0.1 s**, longest wins), `SlowMo(scale, dur, easeOut)` (lowest wins). `SlowMoFactor` for audio. Never touches `fixedDeltaTime`. Resets on `sceneLoaded`, disable, and quit. |
-| `JuiceVfx.cs` | **Persistent `ParticleSystem`s** built in code on `JuiceRoot` (glow sparks additive, debris, smoke alpha), fired with `Emit(EmitParams)`, so there's no Instantiate per burst. `Burst(pos, dir, spreadDeg, count, speed, Color, size, life)`, `ShipBurst(…)` (a ship-space emitter, parented to the ship, for interior dust), `Ring(pos, r0, r1, Color hdr, dur)` (pooled LineRenderer circles), `Flash(pos, size, Color hdr, dur)` (pooled SpriteRenderers), `Alert(Transform)` (glowing "!" built from 2 sprites: bar + dot), `Hdr(Color, intensity)`. The soft-dot texture is generated in code at `Awake`. |
+| `JuiceVfx.cs` | **Soft procedural textures** generated at `Awake` (radial glow halo, bubble with bright rim + clear center + highlight, soft ring, wispy fbm murk, capsule, soft line profile). **Persistent `ParticleSystem`s** fired with `Emit`: water-dragged glow **sparks** (drag 7, current noise), drifting bioluminescent **plankton motes**, rising wobbling **bubbles** (buoyancy + noise, grow then pop), debris chunks, murk; plus `ShipBurst` (ship-space emitter for interior dust). Pooled `Ring` (thin LineRenderer, expo ease-out), `GlowRing` (soft sprite ripple), `Flash` (expo-decaying halo), `Alert` ("!" with halo, pop + bob). **Composites:** `Explosion(pos, color, scale, debrisColor?)` layers hot core + colored bloom, a fast thin pressure ring + a slow soft glow ring, sparks, motes, bubbles and murk; `Impact(pos, normal, color)` is the small version. Palette: `Turquoise`, `Aqua`, `Violet`, `Jelly`, `Amber`, `Abyss`; `Hdr(Color, intensity)`. |
 | `JuiceRumble.cs` | `Player(PlayerInput, low, high, dur)`, `Operator(SpaceshipController, …)`, `All(…)`. Each gamepad takes the max of its active envelopes with linear decay, on unscaled time. Keyboard players are skipped. `ResetHaptics` on scene load, focus loss, disable, and quit. |
-| `Sandbox/JuiceSandbox.cs` (edit) | **Ctrl + 1…9** (digits are unbound): cycle SFX · shake 0.3 / 1.0 · kick · zoom punch · hitstop 0.08 · slow-mo 0.3 for 1 s · spark burst + ring at the ship · rumble all. On-screen legend. |
+| `Sandbox/JuiceSandbox.cs` (edit) | **Plain top-row 1…9, 0** (unbound in PlayerControls; Ctrl+digit is eaten by Unity's editor shortcuts): cycle SFX (Shift+1 back) · shake 0.3 / 1.0 · kick · zoom punch · hitstop 0.08 · slow-mo 0.3 for 1 s · layered explosion · rumble all · red pulse. The F1 legend is clickable: every key is also a button, plus Impact / Bubbles / Plankton / Alert / Ship dust buttons and a grid that plays any sound. |
 
 ### Assets
-- `Resources/Juice/JuiceRoot.prefab`: the components above plus slots for the circle/square sprites (the 2D package sprites
-  the enemies already use) and glow materials.
+- `Resources/Juice/JuiceRoot.prefab`: the components above plus slots for the glow materials and the circle/square sprites.
+- `Resources/Juice/Sfx/` (+ `README.txt`): drop `Shoot.wav`, `ShipHit.ogg`, … here to replace generated sounds.
+- `Art/Juice/Particle_Alpha.mat`: alpha-blended Particles/Unlit for debris, murk and dust.
 - `Art/Juice/Glow_Additive.mat`: `Universal Render Pipeline/Particles/Unlit`, Transparent + Additive, **HDR base × 4**.
   Particle, Line, and Trail vertex colors are **LDR**, so HDR brightness has to come from the material. `SpriteRenderer.color`
   *can* be HDR, so sprites glow just by tinting. If the Particles/Unlit shader doesn't render under the 2D Renderer, fall back
-  to a `Sprite-Unlit-Default` material and HDR sprite tints. Check this first via a Game-view capture.
+  to a `Sprite-Unlit-Default` material and HDR sprite tints. **Verified: it blooms under the 2D Renderer**, so no fallback is needed.
 
-### SFX catalog (procedural recipe sketch)
-| Sfx | Sketch | Sfx | Sketch |
-|---|---|---|---|
-| `Shoot` | square 880→440 Hz, 60 ms | `ShieldBlock` | sine 1200→600 + noise tick, 90 ms |
-| `EnemyShoot` | saw 500→300, 80 ms | `ShieldBump` | sine 140→70 thump, 120 ms |
-| `Hit` | noise burst + square 300, 50 ms | `ShieldScrape` | noise → 2 kHz sweep + crunch, 250 ms |
-| `EnemyDie` | noise, low-pass falling, 300 ms | `ShieldHum` (loop) | sine 110 + 220, slow vibrato |
-| `ShipHit` | square 160→60 + noise, 200 ms | `Thruster` (loop) | filtered noise |
-| `ShipExplode` | long noise + 50 Hz rumble, 1.2 s | `Alarm` (loop) | square 660/880 alternating |
-| `Latch` | metallic square 220 + crush, 120 ms | `Aggro` | sine 900→1400 blip, 80 ms |
-| `ConsoleIn` / `ConsoleOut` | tri 600→900 / 900→600, 50 ms | `Jump` / `Land` | square 300→600, 70 ms / noise thud, 60 ms |
-| `Win` | rising arpeggio C-E-G-C, 0.8 s | `Lose` | falling saw 400→80, 1 s |
-| `Spawn` | sine 200→1200 warp sweep, 150 ms | `Charge` | saw 300→900 rising whine (length = wind-up) |
+### SFX catalog (deep-sea sound design; every sound gets a baked stereo reverb tail)
+| Sfx | Recipe |
+|---|---|
+| `Shoot` | Pressurized plasma/bubble pulse: tight band-passed transient + rising watery bubble pop + pink-noise whoosh + sub thump 125→55 Hz + soft FM plasma tone |
+| `EnemyShoot` | Darker gloop: low bubble + resonant filtered saw growl + sub |
+| `Hit` | Muffled deep-sea impact: brown-noise thud + sub 110→50 Hz + small cavitation bubble burst |
+| `EnemyDie` | Deep impact + 28-bubble cavitation burst + warm sub boom 100→38 Hz + faint glass ping, long tail |
+| `ShipHit` | Submarine hull clang: inharmonic metal modes that sag (groan) + thud + sub punch |
+| `ShipExplode` | Massive pressure boom: sub 88→28 Hz, brown-noise sweep, long hull groan, 70-bubble cloud, 3 s tail |
+| `Latch` | Short metal clank + thud + organic resonant squelch + bubbles |
+| `ConsoleIn` / `ConsoleOut` | Tactile submarine switch: press click + metal tick + soft thunk + release click + faint confirm tone (lower on release) |
+| `Jump` / `Land` | Soft push-off on a metal deck / muffled interior footstep thud |
+| `Win` | Lush bioluminescent chord swell (detuned filtered saw pad opening up) + glass bell sparkles, 3.5 s tail |
+| `Lose` | Deep submarine descent horn: resonant saws gliding down an octave + groaning hull + slow bubbles |
+| `Spawn` | Warp-in bloop: big rising bubble + glass shimmer + swelling water rush |
+| `ShieldBlock` / `ShieldBump` | Crystalline FM ping + ripple shimmer / deep membrane "wub" + low glass ping |
+| `ShieldScrape` | Hydro-blast pop + crystalline 4-note chord + cavitation burst |
+| `ShieldHum` (loop) | Warm deep aquatic hum (55/110/165 Hz with slow beating) + soft shimmer partials |
+| `Thruster` (loop) | Muffled hydro-jet rumble + bubbling water stream |
+| `Alarm` (loop) | Two resonant horn pulses with a sonar ping (not a harsh beep) |
+| `Aggro` / `Charge` | Sonar ping with a long echo / pressurized charge-up with accelerating bubbles |
 
 ### Gotchas
 - **Hitstop:** `FixedUpdate` stops at scale 0, `WaitForSeconds` pauses (`LevelManager` already uses realtime), and
@@ -192,8 +204,8 @@ glowing bursts, and rumble, but they are not wired to gameplay yet.
   ship, so use `ShipBurst` there.
 
 ### Done when
-1. Every Ctrl-hotkey SFX is distinct and click-free. Shake, kick, and zoom feel springy and return exactly to rest.
-2. Bursts and rings visibly **bloom**.
+1. Every SFX (keys `1`/`Shift+1` or the sound grid) is distinct, click-free, and sounds underwater, not 8-bit. Shake, kick, and zoom feel springy and return exactly to rest.
+2. The layered explosion (core, two rings, sparks, rising bubbles, plankton) visibly **blooms**.
 3. Hitstop freezes enemies and shots while shake and audio continue. Afterward, `Time.timeScale == 1`.
 4. A gamepad rumbles and stops. Exiting Play Mode mid-rumble leaves it silent. Entering Play Mode twice: no duplicate `JuiceRoot`.
 
@@ -207,36 +219,40 @@ glowing bursts, and rumble, but they are not wired to gameplay yet.
 ### New files (`Scripts/Juice/`)
 - `TurretJuice.cs`: added to each `WeaponFire`. Spring barrel recoil on the turret's visual child along the barrel axis,
   muzzle flash at `Muzzle`, and the operator's rumble.
-- `ShipJuice.cs`: added to the ship. Thruster flames (4 emitters on the hull, opposite to `MovementModule.Thrust`, rate ∝ |thrust|)
-  + `Thruster` loop. Low-HP state (< 30 %): `Alarm` loop, pulsing red vignette, smoke from the hull.
-- `ShieldJuice.cs`: added to each `ShieldModule`. Swaps the plain line for a **neon arc** (core LineRenderer + wider faint
-  outer glow, `Glow_Additive`, HDR cyan). Brightness rises with `AngularSpeed`. Dimmed when unmanned. `ShieldHum` loop
+- `ShipJuice.cs`: added to the ship. **Hydro-jet exhaust** (4 emitters on the hull, opposite to `MovementModule.Thrust`, rate ∝ |thrust|):
+  glowing cavitation bubbles + a turquoise wake of soft glow motes that drag and drift, plus the `Thruster` loop.
+  Low-HP state (< 30 %): `Alarm` loop, pulsing red edge glow, dark murk + bubbles leaking from the hull.
+- `ShieldJuice.cs`: added to each `ShieldModule`. Swaps the plain line for a **bioluminescent arc** (core LineRenderer with the soft
+  line profile + wider faint outer glow, `Glow_Additive`, HDR turquoise). Brightness rises with `AngularSpeed`. Dimmed when unmanned. `ShieldHum` loop
   pitch follows spin speed. `Flash()` gives an impact ripple (brightness pulse + width bump).
-  **Flair:** two bright **neon end-caps** (glow dots, HDR × 4) at the arc tips. Above ~60 % of max spin speed, a **spark crackle**
-  sheds tiny sparks off the trailing edge (rate ∝ speed).
-- `JuiceStarfield.cs`: added by the coordinator **only when the scene has a `LevelManager`** (gameplay or sandbox, not the menu
-  or map). It's a child of the camera with **3 parallax layers**: far stars (parallax 0.05, tiny, dim blue), mid stars
-  (0.15, cyan/magenta/white twinkle), and near **space dust** (0.5, faint streaks that stretch along the ship's velocity).
-  Each layer is one `ParticleSystem` driven with `SetParticles` (fixed count, positions wrapped around the camera view, so
-  there's no spawning). Sorting order −100 (behind everything). Near-dust alpha and stretch scale with ship speed for a strong sense of speed.
+  **Flair:** two bright **glowing end-caps** (halo sprites, HDR × 4) at the arc tips. Above ~60 % of max spin speed, the trailing
+  edge sheds **plankton sparkles and tiny bubbles** (rate ∝ speed).
+- `JuiceAbyss.cs`: added by the coordinator **only when the scene has a `LevelManager`** (gameplay or sandbox, not the menu
+  or map). A child of the camera, sorting order −100 (behind everything), purely visual (no colliders, no physics):
+  a **deep-sea abyssal gradient** (code-generated vertical gradient sprite, deep teal at the top → near-black abyss), soft
+  **light shafts** (a few wide additive gradient sprites that sway slowly), and **3 parallax layers**, each one `ParticleSystem`
+  driven with `SetParticles` (fixed count, positions wrapped around the camera view, no spawning): far **marine snow**
+  (parallax 0.05, tiny, dim), mid **bioluminescent plankton** (0.15, turquoise/violet twinkle, slow drift), and near
+  **slow rising bubbles and particulate** (0.5, stretches along the ship's velocity). Near-layer alpha and stretch scale with
+  ship speed for a sense of speed.
 
 ### Event → feedback map
 | Event | Feedback |
 |---|---|
-| `WeaponFire.AnyFired` | `Shoot` SFX, muzzle flash, recoil, tiny kick opposite the barrel, operator rumble (0.1 / 0.2, 60 ms) |
-| `Projectile.AnyLaunched` | **Sleek laser:** runtime HDR tint + `TrailRenderer` (`Glow_Additive`, 0.12 s, tapering width) on the instance. Ship shots are cyan × 3, enemy shots magenta × 3. The sprite is **stretched along velocity** (x 1.8, y 0.6), but only when it sits on a child `Visual` (our `Bullet.prefab`). Root sprites (teammates' projectiles) only get the trail, so their colliders are never scaled. Enemy shots also play `EnemyShoot` |
-| `Projectile.AnyImpact` / `AnyBlocked` / `AnyExpired` | **Detach the trail:** unparent it, `emitting = false`, `Destroy(trail.gameObject, trail.time)`, so the neon trace lingers and fades instead of vanishing. Impact/block add a small spark burst + `Hit` |
-| `EnemySpawner.AnySpawned` | **Warp-in pop:** elastic scale-in 0.2 → 1 over 0.35 s (overshoot spring, restores the cached scale), a quick HDR ring in the enemy's color, a small flash, and a soft `Spawn` blip |
-| `ProjectileLauncher.AnyWindup` (layer 13) | **Telegraph:** glowing magenta charge orb at the muzzle that grows and brightens over the wind-up, plus a rising `Charge` whine. The coordinator sets `ProjectileLauncher.DefaultWindup = 0.35 s`, so the shield operator has time to react |
-| `Damageable.AnyDamaged` (layer 13) | Sparks pushed away from `sourcePos`, **scale punch** 0.12 s (≤ 12 %, skipped while attached, restores the cached scale), `Hit` |
-| `Damageable.AnyDied` (layer 13) | **Chunky explosion:** HDR white flash, debris in the enemy's sprite color, ring, smoke, `EnemyDie`, shake 0.25, **hitstop 0.04 s**, light rumble to all |
+| `WeaponFire.AnyFired` | `Shoot` SFX, muzzle flash (halo + a tiny bubble puff), recoil, tiny kick opposite the barrel, operator rumble (0.1 / 0.2, 60 ms) |
+| `Projectile.AnyLaunched` | **Bioluminescent plasma bolt:** runtime HDR tint + `TrailRenderer` (`Glow_Additive` with the soft line profile, 0.15 s, tapering width) on the instance, shedding a few tiny bubbles along the way. Ship shots are aqua × 3, enemy shots jelly-pink × 3. The sprite is **stretched along velocity** (x 1.8, y 0.6), but only when it sits on a child `Visual` (our `Bullet.prefab`). Root sprites (teammates' projectiles) only get the trail, so their colliders are never scaled. Enemy shots also play `EnemyShoot` |
+| `Projectile.AnyImpact` / `AnyBlocked` / `AnyExpired` | **Detach the trail:** unparent it, `emitting = false`, `Destroy(trail.gameObject, trail.time)`, so the glowing trace lingers and fades instead of vanishing. Impact/block add `JuiceVfx.Impact` + `Hit` |
+| `EnemySpawner.AnySpawned` | **Warp-in pop:** elastic scale-in 0.2 → 1 over 0.35 s (overshoot spring, restores the cached scale), a quick HDR ring in the enemy's color, a small flash and bubble puff, and the `Spawn` bloop |
+| `ProjectileLauncher.AnyWindup` (layer 13) | **Telegraph:** glowing jelly-pink charge orb at the muzzle, sucking in plankton motes, that grows and brightens over the wind-up, plus a rising `Charge` whine. The coordinator sets `ProjectileLauncher.DefaultWindup = 0.35 s`, so the shield operator has time to react |
+| `Damageable.AnyDamaged` (layer 13) | `JuiceVfx.Impact` pushed away from `sourcePos`, **scale punch** 0.12 s (≤ 12 %, skipped while attached, restores the cached scale), `Hit` |
+| `Damageable.AnyDied` (layer 13) | **Layered underwater explosion:** `JuiceVfx.Explosion` in the enemy's glow color with debris in its sprite color (core + colored bloom, two pressure rings, sparks, plankton, rising bubbles, murk), `EnemyDie`, shake 0.25, **hitstop 0.04 s**, light rumble to all |
 | `EnemyBrain.AnyStateChanged` → Engaged | Glowing "!" pops above the enemy (0.6 s, follows it), `Aggro` (rate-limited) |
-| `HullAttacher.AnyAttached` | `Latch` clang, sparks at the contact, shake 0.15, rumble all. **While attached:** a spark tick every 0.5 s (coordinator loops over `HullAttacher.Attached`) |
-| `Damageable.AnyDamaged` (layer 8) | Sparks on the hull toward the source, shake 0.35, kick away from the source, red vignette pulse, `ShipHit`, rumble all |
-| `ShipCrashDetector.AnyCrash` | Big explosion at the contact point, shake 1.0 (lose banner comes in Phase 4) |
-| `ShieldModule.AnyBlocked` | Arc flash + small ring + cyan sparks at the point, `ShieldBlock`, shake 0.08 |
-| `ShieldModule.AnyBumped` | `ShieldBump` thump, arc flash, sparks |
-| `ShieldModule.AnyScraped` | **Unmistakable pop:** a big expanding **shockwave** (2 rings: fast white + slower cyan, r 0 → 6), a **color burst** (40 sparks, cyan → white → magenta), the whole arc flashes white for 0.08 s, then `ShieldScrape` + hitstop 0.05 + shake 0.3 + zoom punch + operator rumble |
+| `HullAttacher.AnyAttached` | `Latch` clank, sparks + bubbles at the contact, shake 0.15, rumble all. **While attached:** a spark tick every 0.5 s (coordinator loops over `HullAttacher.Attached`) |
+| `Damageable.AnyDamaged` (layer 8) | Sparks + bubbles on the hull toward the source, shake 0.35, kick away from the source, red edge-glow pulse, `ShipHit` hull clang, rumble all |
+| `ShipCrashDetector.AnyCrash` | Big `Explosion` (scale 1.6) at the contact point, `ShipExplode`, shake 1.0 (lose banner comes in Phase 4) |
+| `ShieldModule.AnyBlocked` | Arc flash + `Impact` in turquoise at the point, `ShieldBlock` crystal ping, shake 0.08 |
+| `ShieldModule.AnyBumped` | `ShieldBump` wub, arc flash, sparks + bubbles |
+| `ShieldModule.AnyScraped` | **Unmistakable hydro-blast:** a big expanding **shockwave** (fast thin white ring + slower soft turquoise `GlowRing`, r 0 → 6), a **color burst** (40 sparks, turquoise → white → jelly), a gush of bubbles, the whole arc flashes white for 0.08 s, then `ShieldScrape` + hitstop 0.05 + shake 0.3 + zoom punch + operator rumble |
 
 ### Gotchas
 - `Damageable` destroys the GameObject right after `AnyDied`, so read position, color, and scale **inside** the handler and
@@ -249,16 +265,18 @@ glowing bursts, and rumble, but they are not wired to gameplay yet.
 - Warp-in scaling starts at 0.2, never 0 (zero-size colliders log errors). Skip it if the enemy is already attached.
 - The wind-up is the one juice change that **affects gameplay** (shots leave 0.35 s later). It's a single static value,
   so it's easy to tune or set to 0, and it's documented in `MERGE_GUIDE.md` for Teammate 3.
-- The starfield must never use world-space colliders or pick up physics. It's purely visual and wraps around the camera,
-  so it costs a few hundred particles total.
+- The abyss background must never use world-space colliders or pick up physics. It's purely visual and wraps around the camera,
+  so it costs a few hundred particles total. It must stay behind teammates' sprites (sorting order −100) and never use `Light2D`.
+- The dark murk from `JuiceVfx.Smoke` is invisible on pure black; it reads once the abyss gradient is behind it.
 
 ### Done when
-1. Shooting is crisp: stretched glowing lasers whose trails linger after impact, muzzle flash, recoil, and kills that pop with a micro-freeze, bloom, and debris.
-2. A latcher sticking on shows clang and sparks. Sweeping the shield over it gives a huge shockwave + color burst. Spinning
-   the shield fast crackles sparks off its glowing end-caps.
+1. Shooting is crisp: glowing plasma bolts whose trails linger after impact, muzzle flash, recoil, and kills that burst into the layered underwater explosion with a micro-freeze.
+2. A latcher sticking on shows a clank, sparks and bubbles. Sweeping the shield over it gives a huge shockwave + color burst + bubble gush.
+   Spinning the shield fast sheds plankton sparkles off its glowing end-caps.
 3. Enemies warp in with a pop. Shooters visibly charge before firing, and a reacting shield player can block it.
-4. Flying shows a 3-layer parallax starfield with dust streaks that stretch with speed.
-5. Getting hit reads instantly: shake, red pulse, sparks, sound. Below 30 % HP, the alarm and smoke kick in.
+4. Flying shows the abyssal gradient, swaying light shafts, and 3 parallax layers (marine snow, plankton, bubbles) that stretch with speed.
+   The thrusters leave glowing hydro-jet bubbles and a turquoise wake.
+5. Getting hit reads instantly: shake, red edge pulse, sparks, hull clang. Below 30 % HP, the alarm and leaking murk/bubbles kick in.
 6. Drop an **unmodified** enemy prefab (for example `Enemy_Basic`) into the spawner: it gets all of the above with no setup.
 
 ---
@@ -270,7 +288,7 @@ glowing bursts, and rumble, but they are not wired to gameplay yet.
 ### Files
 | Action | File | Change |
 |---|---|---|
-| Create | `Scripts/Juice/CrewJuice.cs` | Added per player on `OnPlayerJoined` (the **visual** player). **Player color** by `PlayerInput.playerIndex` (cyan / magenta / yellow / lime) on its sprite. **Jump/land dust** via `JuiceVfx.ShipBurst` at the visual feet, plus `Jump`/`Land` SFX (landing volume ∝ fall speed). **Bouncy procedural animation:** at runtime it inserts a `Bob` transform between the player root and its `Visuals` child (a runtime-only hierarchy change, so `Player.prefab` is untouched and `SquashAndStretch` keeps owning `Visuals.localScale`). `CrewJuice` owns `Bob`'s localPosition, rotation, and scale: a **walk hop** (`|sin|` bounce ≈ 0.12 u at ~9 Hz) and **tilt** (±6° toward the move direction) while grounded and `|MoveInputX| > 0.1`, easing out when stopped. A **squash/pop** on console grab (squash 1.25 × 0.8 → spring back) and release (pop 0.85 × 1.2). An extra **stretch impulse** on jump (0.8 × 1.25) and a **squash** on land scaled by fall speed. All of it runs on one 2-D spring (`V2SecondOrderDynamics`, f 4, z 0.35) that layers on top of the existing velocity squash. |
+| Create | `Scripts/Juice/CrewJuice.cs` | Added per player on `OnPlayerJoined` (the **visual** player). **Player color** by `PlayerInput.playerIndex` (turquoise / jelly pink / amber / violet, bioluminescent) on its sprite. **Jump/land puffs** (soft dust + a few tiny bubbles) via `JuiceVfx.ShipBurst` at the visual feet, plus `Jump`/`Land` SFX (landing volume ∝ fall speed). **Bouncy procedural animation:** at runtime it inserts a `Bob` transform between the player root and its `Visuals` child (a runtime-only hierarchy change, so `Player.prefab` is untouched and `SquashAndStretch` keeps owning `Visuals.localScale`). `CrewJuice` owns `Bob`'s localPosition, rotation, and scale: a **walk hop** (`|sin|` bounce ≈ 0.12 u at ~9 Hz) and **tilt** (±6° toward the move direction) while grounded and `|MoveInputX| > 0.1`, easing out when stopped. A **squash/pop** on console grab (squash 1.25 × 0.8 → spring back) and release (pop 0.85 × 1.2). An extra **stretch impulse** on jump (0.8 × 1.25) and a **squash** on land scaled by fall speed. All of it runs on one 2-D spring (`V2SecondOrderDynamics`, f 4, z 0.35) that layers on top of the existing velocity squash. |
 | Create | `Scripts/Juice/ShipHud.cs` + `UI/Juice/ShipHud.uxml`, `ShipHud.uss`, `JuicePanelSettings.asset` | Its own `UIDocument`, spawned by the coordinator when the ship has a `Damageable`. Font: references `UI/MainMenu/Fonts/RussoOne-Regular.ttf` (read-only). **Ship HP bar:** the fill plus a trailing "damage chunk" bar that catches up after 0.4 s; flashes white and shakes on hit; pulses red at low HP. **Console prompts:** a small label ("E" / "Ⓐ") above each focused console, positioned with `RuntimePanelUtils.CameraTransformWorldToPanel`. **Win/Lose banners.** The top-left corner stays free for Teammate 4's Light counter. |
 | Edit | `JuiceCoordinator.cs` | Routes the crew and level events below. Sets `LevelManager.ShowResultText = false` while the HUD exists. |
 | Create | `MERGE_GUIDE.md` (repo root) | See below. |
@@ -279,15 +297,15 @@ glowing bursts, and rumble, but they are not wired to gameplay yet.
 |---|---|
 | `PlayerInteract.Focus` changes | Console sprite glows in the player's color (HDR × 1.6), prompt label appears |
 | `SpaceshipController.AnyOccupied` / `AnyReleased` | `ConsoleIn` / `ConsoleOut` click, console pulse, light rumble to that player |
-| `LevelManager.AnyStateChanged` → Won | Slow-mo 0.3 for 1 s, confetti sparkles in player colors, "LEVEL COMPLETE" banner slams in (spring scale 1.4 → 1), `Win` jingle |
-| `LevelManager.AnyStateChanged` → Lost | Slow-mo 0.2, 3–5 chained hull explosions over 0.8 s (realtime), shake 1.0, "SHIP DESTROYED" banner, `Lose`, rumble all |
+| `LevelManager.AnyStateChanged` → Won | Slow-mo 0.3 for 1 s, a bloom of bioluminescent plankton + rising bubbles in player colors around the ship, "LEVEL COMPLETE" banner slams in (spring scale 1.4 → 1), `Win` chord swell |
+| `LevelManager.AnyStateChanged` → Lost | Slow-mo 0.2, 3–5 chained layered hull explosions over 0.8 s (realtime), shake 1.0, the edge glow goes deep red, "HULL BREACHED" banner, `Lose` descent horn, rumble all |
 
 ### MERGE_GUIDE.md (≈ 1 page, "2-minute" steps)
 1. Merge `main` into the branch first. Only the additive hook edits should conflict, if anything.
 2. `SampleScene`: replace the `Spaceship` instance with `Prefabs/Juice/Spaceship_Juice` (or, once Teammate 4's ship
    changes have landed, apply the variant's overrides to `Spaceship.prefab` together). Re-link `LevelManager.ship`, the camera
    `SecondOrderFollower` target, and any scene references to the old ship.
-3. Nothing else is needed: `JuiceRoot` auto-bootstraps, and all enemies, turrets, and players get juice at runtime.
+3. Nothing else is needed: `JuiceRoot` auto-bootstraps (real sounds can be dropped into `Resources/Juice/Sfx/` by name), and all enemies, turrets, and players get juice at runtime.
    Tell Teammate 3 that enemy shots now have a 0.35 s telegraph wind-up (`ProjectileLauncher.DefaultWindup`, or a per-launcher `windup`).
 4. Smoke test: shoot, get hit, shield scrape, win, lose, then MainMenu → Map → Level with no errors and `timeScale` back to 1.
 
@@ -312,11 +330,11 @@ glowing bursts, and rumble, but they are not wired to gameplay yet.
 |---|---|
 | Shake trauma: shot / hit enemy / kill / ship hit / scrape / crash | 0 / 0.05 / 0.25 / 0.35 / 0.3 / 1.0 |
 | Hitstop: kill / scrape | 0.04 s / 0.05 s (min gap 0.1 s) |
-| Glow intensities (bloom threshold 1.24) | shots × 3, shield core × 2.5, muzzle/death flash × 5–6, thruster × 3, "!" × 2.5, console × 1.6. Everything else ≤ 1. |
-| Colors | ship shots/shield cyan (0.35, 0.85, 1) · enemy shots magenta (1, 0.3, 0.75) · thrusters orange (1, 0.55, 0.15) · alert (1, 0.8, 0.2) |
+| Glow intensities (bloom threshold 1.24) | shots × 3, shield core × 2.5, core flashes × 5–6, colored blooms × 2.2–2.6, sparks × 2.6, plankton × 2, bubbles × 1.8, hydro-jet × 2, "!" × 2.5, console × 1.6. Background ≤ 1. |
+| Colors (`JuiceVfx` palette) | ship shots aqua (0.3, 0.8, 1) · shield/thrusters/wake turquoise (0.15, 1, 0.85) · enemy shots jelly (1, 0.35, 0.75) · accents violet (0.7, 0.35, 1) · alert amber (1, 0.75, 0.25) · background abyss (0.03, 0.07, 0.13) |
 | Rumble (low, high, dur) | shot (0.1, 0.2, 0.06) · kill (0.2, 0.3, 0.12) · ship hit (0.5, 0.6, 0.25) · lose (0.8, 0.8, 0.6) |
 | Enemy shot wind-up | `ProjectileLauncher.DefaultWindup` = 0.35 s (set by the coordinator in Phase 3) |
-| Starfield layers (parallax, count) | far (0.05, 250) · mid (0.15, 120) · dust (0.5, 60) |
+| Abyss layers (parallax, count) | marine snow (0.05, 250) · plankton (0.15, 120) · bubbles/particulate (0.5, 60) · light shafts 3–4 |
 | Crew bob | hop 0.12 u at 9 Hz · tilt ±6° · spring f 4, z 0.35 |
 
 ---
@@ -337,10 +355,15 @@ glowing bursts, and rumble, but they are not wired to gameplay yet.
 
 ## Out of scope
 Audio mixer and volume settings, accessibility options, scene transitions/fades, map/menu/lobby juice, pickup and Light
-juice (Teammate 4), new enemy types (Teammate 3), real art, and real audio (just drop clips into `JuiceAudio` overrides later).
+juice (Teammate 4), new enemy types (Teammate 3), real art, and real audio (drop files into `Resources/Juice/Sfx/` by name later).
 
 ## Progress Log
 - [x] Phase 1: Sandbox, turrets, shield (2026-12-09)
-- [ ] Phase 2: Core juice toolbox
+- [x] Phase 2: Core juice toolbox (2026-12-09). Note: `JuiceCamera.Vignette` is a code-built screen-edge glow sprite, not a
+  post-processing Vignette, because a Vignette only darkens toward its color and is invisible on the black space background.
+  `Glow_Additive` (Particles/Unlit) was verified to bloom under the 2D Renderer, so no fallback was needed. `Art/Juice/Particle_Alpha.mat` was added for debris/smoke.
+  Rebuilt the same day for the **deep-sea bioluminescent direction**: audio moved to `JuiceSynth` (lush underwater sound design,
+  baked reverb, worker-thread render, `Resources/Juice/Sfx/` drop-in overrides); `JuiceVfx` got soft textures, layered
+  `Explosion`/`Impact`, bubbles and plankton; camera shake became a sway + rattle blend. Phases 3–4 were updated to match.
 - [ ] Phase 3: Combat, shield & ship juice
 - [ ] Phase 4: Crew, HUD, win/lose, merge guide
