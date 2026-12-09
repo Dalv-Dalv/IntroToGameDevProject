@@ -5,7 +5,7 @@
 everything reacts, and it sounds lush and underwater. All glow comes from HDR colors, layered additive sprites and particles,
 and URP Bloom. **Never `Light2D`** (that is Teammate 4's system).
 **Baseline:** `PROJECT_OVERVIEW.md` (what exists) and `GAME_API.md` (layers, components, gotchas).
-**Status:** Phases 1–2 implemented (see the Progress Log).
+**Status:** Phases 1–3 implemented (see the Progress Log).
 
 ## How to use this plan
 - Do **one phase per session, in order**. Re-read this file and the relevant `GAME_API.md` section first.
@@ -365,5 +365,11 @@ juice (Teammate 4), new enemy types (Teammate 3), real art, and real audio (drop
   Rebuilt the same day for the **deep-sea bioluminescent direction**: audio moved to `JuiceSynth` (lush underwater sound design,
   baked reverb, worker-thread render, `Resources/Juice/Sfx/` drop-in overrides); `JuiceVfx` got soft textures, layered
   `Explosion`/`Impact`, bubbles and plankton; camera shake became a sway + rattle blend. Phases 3–4 were updated to match.
-- [ ] Phase 3: Combat, shield & ship juice
+- [x] Phase 3: Combat, shield & ship juice (2026-12-10). New: `TurretJuice`, `ShieldJuice`, `ShipJuice`, `JuiceAbyss`;
+  all routing in `JuiceCoordinator`; `JuiceVfx` gained `Emit(Layer, …)`, `Implode`, `LineMaterial`/`GlowMaterial`.
+  Deviations from the table: ship bolt trails are **0.08 s** (0.15 s at 10 shots/s × 40 u/s is longer than the 4 u gap, so
+  the bolts merged into a beam); turret barrels get a runtime dark-steel tint (re-applied each frame because `DamageFlash`
+  restores the black it cached in `Awake`); the muzzle flash rides an unscaled anchor (the barrel's scale is non-uniform,
+  so a rotated child would shear). Sandbox: **F7** auto-fire, **F8** god mode, **F9** thrust demo, **F10** ship HP 25 %.
+  Unity 6.6 note: `Object.GetInstanceID()` is a compile error and `FindObjectsSortMode` is deprecated.
 - [ ] Phase 4: Crew, HUD, win/lose, merge guide

@@ -14,6 +14,8 @@ using Random = UnityEngine.Random;
 //   7 slow-mo 0.3 for 1 s · 8 layered underwater explosion · 9 rumble all · 0 red pulse
 // Every item in the legend is also a button, plus buttons for Impact / Bubbles / Plankton / Alert / Ship dust
 // and a grid that plays any sound.
+// Phase 3 toggles (hands-free combat testing): F7 auto-fire (every turret aims at the nearest enemy and fires)
+//   · F8 god mode (ship HP refills) · F9 thrust demo (the ship cruises in a slow loop) · F10 ship HP to 25 % (low-HP state)
 public class JuiceSandbox : MonoBehaviour {
     public const string SceneName = "JuiceTestScene";
 
@@ -29,7 +31,9 @@ public class JuiceSandbox : MonoBehaviour {
         public Command(Key key, string label, Action run) { this.key = key; this.label = label; this.run = run; }
     }
 
-    Command[] levelCommands, effectCommands, extraCommands;
+    Command[] levelCommands, effectCommands, extraCommands, combatCommands;
+    bool autoFire, godMode, thrustDemo;
+    Vector2 thrustHome;
     ShieldModule shield;
     bool drivingShield;
     float guiShieldInput;
@@ -67,6 +71,12 @@ public class JuiceSandbox : MonoBehaviour {
             new Command(Key.Digit9, "9 Rumble", () => Effect("Rumble all (gamepads)", () => JuiceRumble.All(0.6f, 0.8f, 0.5f))),
             new Command(Key.Digit0, "0 Red pulse", () => Effect("Red pulse", () => JuiceCamera.Vignette(0.45f, new Color(1f, 0.1f, 0.1f)))),
         };
+        combatCommands = new[] {
+            new Command(Key.F7, "F7 Auto-fire", () => { autoFire = !autoFire; if (!autoFire) ReleaseTurrets(); lastEffect = "Auto-fire " + (autoFire ? "ON" : "off"); }),
+            new Command(Key.F8, "F8 God mode", () => { godMode = !godMode; lastEffect = "God mode " + (godMode ? "ON" : "off"); }),
+            new Command(Key.F9, "F9 Thrust demo", ToggleThrustDemo),
+            new Command(Key.F10, "F10 HP 25%", LowHealth),
+        };
         // Buttons only (no key): the remaining VFX primitives
         extraCommands = new[] {
             new Command(Key.None, "Impact", () => Effect("Impact", Impact)),
@@ -95,10 +105,12 @@ public class JuiceSandbox : MonoBehaviour {
             if (kb.f1Key.wasPressedThisFrame) showLegend = !showLegend;
             foreach (var c in levelCommands) if (kb[c.key].wasPressedThisFrame) c.run();
             foreach (var c in effectCommands) if (kb[c.key].wasPressedThisFrame) c.run();
+            foreach (var c in combatCommands) if (kb[c.key].wasPressedThisFrame) c.run();
             if (kb.digit1Key.wasPressedThisFrame) StepSfx(kb.shiftKey.isPressed ? -1 : 1);
         }
 
         DriveShield(kb);
+        DriveCombat();
         if (loopPreviewUntil > Time.unscaledTime) JuiceAudio.Loop((Sfx)sfxIndex, this);
     }
 
@@ -169,6 +181,70 @@ public class JuiceSandbox : MonoBehaviour {
         }
     }
 
+    // --- Phase 3 combat toggles ---
+
+    void DriveCombat() {
+        var level = LevelManager.Instance;
+        var ship = level != null ? level.Ship : null;
+        if (ship == null) return;
+
+        if (godMode && ship.TryGetComponent(out Damageable hp) && !hp.IsDead) hp.Heal(hp.MaxHealth);
+
+        if (autoFire) {
+            foreach (var weapon in FindObjectsByType<WeaponFire>()) {
+                Transform target = NearestEnemy(weapon.transform.position);
+                if (target != null) weapon.SetMoveInput(((Vector2)(target.position - weapon.transform.position)).normalized);
+                weapon.SetInteractInput(target != null);
+            }
+        }
+
+        if (thrustDemo && ship.TryGetComponent(out MovementModule movement)) {
+            // A slow loop that keeps pulling back toward where the demo started (so it doesn't hit the arena walls)
+            float a = Time.time * 0.6f;
+            Vector2 loop = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+            Vector2 home = Vector2.ClampMagnitude((thrustHome - ship.position) * 0.04f, 1f);
+            movement.SetMoveInput(Vector2.ClampMagnitude(loop + home, 1f));
+        }
+    }
+
+    static Transform NearestEnemy(Vector2 from) {
+        Transform best = null;
+        float bestDist = 45f * 45f; // about the visible range
+        foreach (var d in FindObjectsByType<Damageable>()) {
+            if (d.gameObject.layer != 13 || d.IsDead) continue;
+            float dist = ((Vector2)d.transform.position - from).sqrMagnitude;
+            if (dist < bestDist) { bestDist = dist; best = d.transform; }
+        }
+        return best;
+    }
+
+    static void ReleaseTurrets() {
+        foreach (var weapon in FindObjectsByType<WeaponFire>()) {
+            weapon.SetInteractInput(false);
+            weapon.SetMoveInput(Vector2.zero);
+        }
+    }
+
+    void ToggleThrustDemo() {
+        thrustDemo = !thrustDemo;
+        var ship = LevelManager.Instance != null ? LevelManager.Instance.Ship : null;
+        if (ship != null) {
+            thrustHome = ship.position;
+            if (!thrustDemo && ship.TryGetComponent(out MovementModule movement)) movement.SetMoveInput(Vector2.zero);
+        }
+        lastEffect = "Thrust demo " + (thrustDemo ? "ON" : "off");
+    }
+
+    void LowHealth() {
+        godMode = false;
+        var level = LevelManager.Instance;
+        if (level == null || level.Ship == null || !level.Ship.TryGetComponent(out Damageable hp)) return;
+        float target = hp.MaxHealth * 0.25f;
+        if (hp.Health < target) hp.Heal(target - hp.Health);
+        else if (hp.Health > target) hp.DealDamage(new DamageInfo(hp.Health - target, DamageType.Generic, level.Ship.position + Vector2.up * 15f, gameObject));
+        lastEffect = "Ship HP 25 % (god mode off)";
+    }
+
     void DamageShip() {
         var level = LevelManager.Instance;
         if (level == null || level.Ship == null) return;
@@ -216,7 +292,7 @@ public class JuiceSandbox : MonoBehaviour {
         }
 
         const float width = 560f;
-        float height = showSfxGrid ? 248f : 154f;
+        float height = showSfxGrid ? 272f : 178f;
         GUI.Box(new Rect(6, 6, width + 8, height), GUIContent.none);
         GUILayout.BeginArea(new Rect(10, 10, width, height - 4));
 
@@ -240,6 +316,10 @@ public class JuiceSandbox : MonoBehaviour {
         GUILayout.EndHorizontal();
         GUILayout.BeginHorizontal();
         foreach (var c in extraCommands) if (GUILayout.Button(c.label, buttonStyle)) c.run();
+        GUILayout.EndHorizontal();
+        GUILayout.BeginHorizontal();
+        string[] state3 = { autoFire ? " ●" : "", godMode ? " ●" : "", thrustDemo ? " ●" : "", "" };
+        for (int i = 0; i < combatCommands.Length; i++) if (GUILayout.Button(combatCommands[i].label + state3[i], buttonStyle)) combatCommands[i].run();
         GUILayout.EndHorizontal();
 
         GUILayout.BeginHorizontal();

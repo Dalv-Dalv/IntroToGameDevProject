@@ -44,6 +44,7 @@ public class JuiceVfx : MonoBehaviour {
     const int RingSegments = 64;
 
     readonly List<Object> owned = new();
+    readonly Dictionary<int, Material> lineMats = new();
     Sprite haloSprite, bubbleSprite, softRingSprite, capsuleSprite;
     Texture2D haloTex, bubbleTex, murkTex, lineTex;
     Material lineMat, shipDustMat;
@@ -66,6 +67,30 @@ public class JuiceVfx : MonoBehaviour {
     public static Material SpriteMaterial => instance != null ? instance.spriteMaterial : null;
     public static Sprite HaloSprite => instance != null ? instance.haloSprite : null;
     public static Sprite BubbleSprite => instance != null ? instance.bubbleSprite : null;
+    public static Sprite SoftRingSprite => instance != null ? instance.softRingSprite : null;
+    public static Sprite CapsuleSprite => instance != null ? instance.capsuleSprite : null;
+    public static Texture2D HaloTexture => instance != null ? instance.haloTex : null;
+    public static Texture2D BubbleTexture => instance != null ? instance.bubbleTex : null;
+    public static int EffectSortingOrder => instance != null ? instance.sortingOrder : 50;
+
+    public enum Layer { Sparks, Motes, Bubbles, Debris, Murk }
+
+    // Additive glow material with the soft line profile (for LineRenderers / TrailRenderers). Vertex colors are LDR,
+    // so `intensity` (the HDR multiplier) lives in the material; one shared instance per intensity.
+    public static Material LineMaterial(float intensity) {
+        if (instance == null) return null;
+        int key = Mathf.RoundToInt(intensity * 100f);
+        if (!instance.lineMats.TryGetValue(key, out var m) || m == null) {
+            m = instance.Mat(instance.glowMaterial, instance.lineTex, intensity);
+            instance.lineMats[key] = m;
+        }
+        return m;
+    }
+
+    // Additive glow material with any of the soft textures, for juice particle systems built elsewhere (abyss)
+    public static Material GlowMaterial(Texture tex, float intensity) {
+        return instance != null && tex != null ? instance.Mat(instance.glowMaterial, tex, intensity) : null;
+    }
 
     static bool On => instance != null && JuiceCoordinator.Enabled;
 
@@ -137,6 +162,34 @@ public class JuiceVfx : MonoBehaviour {
     // Soft wispy murk that swells and fades
     public static void Smoke(Vector2 pos, int count, Color color, float size = 3f, float life = 1.4f, float speed = 2f) {
         if (On) instance.EmitCone(instance.murk, pos, Vector2.zero, 360f, count, speed, color, size, life, true);
+    }
+
+    // Directional emit on any layer (jets, wakes, leaks): pos/dir in world space, dir = zero means all around
+    public static void Emit(Layer layer, Vector2 pos, Vector2 dir, float spreadDeg, int count, float speed, Color color, float size, float life) {
+        if (!On) return;
+        var ps = layer switch {
+            Layer.Sparks => instance.sparks, Layer.Motes => instance.motes, Layer.Bubbles => instance.bubbles,
+            Layer.Debris => instance.debris, _ => instance.murk,
+        };
+        instance.EmitCone(ps, pos, dir, spreadDeg, count, speed, color, size, life, layer == Layer.Debris || layer == Layer.Murk);
+    }
+
+    // Plankton sucked in toward `pos` from a ring of `radius` (charge-up telegraphs). Motes have water drag 3,
+    // so the launch speed is chosen for the drag to bring them to rest near the center.
+    public static void Implode(Vector2 pos, int count, Color color, float radius = 2.5f, float size = 0.5f) {
+        if (!On) return;
+        var ep = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+        Color c = color.maxColorComponent > 1f ? color / color.maxColorComponent : color;
+        c.a = color.a;
+        for (int i = 0; i < count; i++) {
+            Vector2 offset = Random.insideUnitCircle.normalized * radius * Random.Range(0.75f, 1.1f);
+            ep.position = pos + offset;
+            ep.velocity = -offset * (3f * 0.95f);
+            ep.startSize = size * Random.Range(0.6f, 1f);
+            ep.startLifetime = Random.Range(0.35f, 0.5f);
+            ep.startColor = c;
+            instance.motes.Emit(ep, 1);
+        }
     }
 
     // Like Burst, but in the ship's local space, so dust inside the hull moves with it (pos/dir are world space)

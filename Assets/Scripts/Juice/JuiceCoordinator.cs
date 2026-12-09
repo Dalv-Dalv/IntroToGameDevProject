@@ -1,19 +1,53 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 // The single runtime root for all juice. Spawned once before the first scene loads (Resources/Juice/JuiceRoot)
 // and kept alive across scenes, so no scene or prefab needs to contain it.
-// This is the ONLY place that maps "game event -> feedback" (routing is filled in during Phases 3-4).
+// This is the ONLY place that maps "game event -> feedback". It listens to the static "Any..." hooks on shared
+// components, so every enemy on layer 13 with a Damageable gets the full treatment with no setup.
 // Everything it attaches to scene objects is runtime AddComponent: no scene/prefab diffs.
 [DefaultExecutionOrder(-500)]
 public class JuiceCoordinator : MonoBehaviour {
     public const string RootResourcePath = "Juice/JuiceRoot";
 
+    // Layers (see GAME_API.md)
+    const int ShipLayer = 8, EnemyLayer = 13, EnemyProjectileLayer = 14, ShipProjectileLayer = 15, ShieldLayer = 17;
+
     // Kill switch: every juice facade does nothing while this is false
     public static bool Enabled = true;
     public static JuiceCoordinator Instance { get; private set; }
 
+    [Header("Gameplay-affecting (documented in MERGE_GUIDE.md)")]
+    [Tooltip("Enemy launchers hold each shot this long while a charge orb telegraphs it (ProjectileLauncher.DefaultWindup)")]
+    [SerializeField] float enemyWindup = 0.35f;
+
+    [Header("Plasma bolts")]
+    [SerializeField] float boltGlow = 3f;
+    [Tooltip("Shorter than the gap between shots (10/s at 40 u/s = 4 u), so bolts read as bolts, not a beam")]
+    [SerializeField] float shipTrailTime = 0.08f;
+    [SerializeField] float enemyTrailTime = 0.18f;
+    [SerializeField] float shipTrailWidth = 0.55f;
+    [SerializeField] float enemyTrailWidth = 0.6f;
+
     PlayerJoinManager joinManager;
+
+    // --- Runtime state (all juice-only) ---
+    class ScaleAnim { public Transform t; public Vector3 baseScale; public float time; public bool warp; }
+    class ChargeOrb { public ProjectileLauncher launcher; public SpriteRenderer halo, core; public float time, dur, moteTimer; }
+
+    readonly Dictionary<Projectile, TrailRenderer> trails = new();
+    readonly Dictionary<Transform, ScaleAnim> scaleAnims = new();
+    readonly List<ChargeOrb> orbs = new();
+    readonly Dictionary<GameObject, Color> enemyColors = new(); // sprite color (before any hit flash)
+    readonly Dictionary<GameObject, Vector2> lastHitDir = new();
+    readonly Dictionary<EnemyBrain, float> lastAlert = new();
+    readonly Dictionary<SpaceshipModule, SpaceshipController> consoles = new();
+    readonly Dictionary<ShieldModule, ShieldJuice> shieldJuice = new();
+    readonly Dictionary<WeaponFire, TurretJuice> turretJuice = new();
+    readonly List<Projectile> stale = new();
+    readonly List<Transform> finished = new();
+    float attachTick, bubbleTick, lastAggroSfx = -10f;
 
     // Domain reload is off: statics survive between Play Mode sessions unless we reset them
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -51,12 +85,52 @@ public class JuiceCoordinator : MonoBehaviour {
         }
         Instance = this;
         SceneManager.sceneLoaded += OnSceneLoaded;
+        Subscribe(true);
+        ProjectileLauncher.DefaultWindup = enemyWindup;
     }
 
     void OnDestroy() {
         if (Instance != this) return;
         SceneManager.sceneLoaded -= OnSceneLoaded;
+        Subscribe(false);
+        ProjectileLauncher.DefaultWindup = 0f;
         Instance = null;
+    }
+
+    void Subscribe(bool on) {
+        if (on) {
+            WeaponFire.AnyFired += HandleFired;
+            Projectile.AnyLaunched += HandleLaunched;
+            Projectile.AnyImpact += HandleImpact;
+            Projectile.AnyBlocked += HandleShotBlocked;
+            Projectile.AnyExpired += HandleExpired;
+            EnemySpawner.AnySpawned += HandleSpawned;
+            ProjectileLauncher.AnyWindup += HandleWindup;
+            Damageable.AnyDamaged += HandleDamaged;
+            Damageable.AnyDied += HandleDied;
+            EnemyBrain.AnyStateChanged += HandleBrainState;
+            HullAttacher.AnyAttached += HandleAttached;
+            ShipCrashDetector.AnyCrash += HandleCrash;
+            ShieldModule.AnyBlocked += HandleShieldBlocked;
+            ShieldModule.AnyBumped += HandleShieldBumped;
+            ShieldModule.AnyScraped += HandleShieldScraped;
+        } else {
+            WeaponFire.AnyFired -= HandleFired;
+            Projectile.AnyLaunched -= HandleLaunched;
+            Projectile.AnyImpact -= HandleImpact;
+            Projectile.AnyBlocked -= HandleShotBlocked;
+            Projectile.AnyExpired -= HandleExpired;
+            EnemySpawner.AnySpawned -= HandleSpawned;
+            ProjectileLauncher.AnyWindup -= HandleWindup;
+            Damageable.AnyDamaged -= HandleDamaged;
+            Damageable.AnyDied -= HandleDied;
+            EnemyBrain.AnyStateChanged -= HandleBrainState;
+            HullAttacher.AnyAttached -= HandleAttached;
+            ShipCrashDetector.AnyCrash -= HandleCrash;
+            ShieldModule.AnyBlocked -= HandleShieldBlocked;
+            ShieldModule.AnyBumped -= HandleShieldBumped;
+            ShieldModule.AnyScraped -= HandleShieldScraped;
+        }
     }
 
     void Start() {
@@ -70,6 +144,8 @@ public class JuiceCoordinator : MonoBehaviour {
     // Idempotent: safe to call more than once per scene
     void WireScene() {
         if (!Enabled) return;
+        ClearSceneState();
+        ProjectileLauncher.DefaultWindup = enemyWindup;
 
         var cam = Camera.main;
         if (cam != null && !cam.TryGetComponent(out JuiceCamera _)) cam.gameObject.AddComponent<JuiceCamera>();
@@ -82,11 +158,531 @@ public class JuiceCoordinator : MonoBehaviour {
         }
         joinManager = join;
 
-        // Phase 3: ShipJuice on LevelManager.Instance.Ship, TurretJuice on each WeaponFire, event routing.
-        // Phase 4: CrewJuice per player, ShipHud.
+        // Gameplay scenes only (sandbox or level): backdrop, ship, turrets, shields
+        var level = LevelManager.Instance;
+        if (level == null) return;
+        if (cam != null) JuiceAbyss.Attach(cam);
+
+        if (level.Ship != null && !level.Ship.TryGetComponent(out ShipJuice _)) level.Ship.gameObject.AddComponent<ShipJuice>();
+        foreach (var console in FindObjectsByType<SpaceshipController>(FindObjectsInactive.Include)) {
+            if (console.Module != null) consoles[console.Module] = console;
+        }
+        foreach (var weapon in FindObjectsByType<WeaponFire>(FindObjectsInactive.Include)) {
+            if (!weapon.TryGetComponent(out TurretJuice tj)) tj = weapon.gameObject.AddComponent<TurretJuice>();
+            turretJuice[weapon] = tj;
+        }
+        foreach (var shield in FindObjectsByType<ShieldModule>(FindObjectsInactive.Include)) {
+            if (!shield.TryGetComponent(out ShieldJuice sj)) sj = shield.gameObject.AddComponent<ShieldJuice>();
+            shieldJuice[shield] = sj;
+        }
+        foreach (var d in FindObjectsByType<Damageable>()) {
+            if (d.gameObject.layer == EnemyLayer) CacheEnemyColor(d.gameObject);
+        }
+    }
+
+    void ClearSceneState() {
+        trails.Clear();
+        scaleAnims.Clear();
+        foreach (var o in orbs) if (o.halo != null) o.halo.gameObject.SetActive(false);
+        enemyColors.Clear();
+        lastHitDir.Clear();
+        lastAlert.Clear();
+        consoles.Clear();
+        shieldJuice.Clear();
+        turretJuice.Clear();
     }
 
     void HandlePlayerJoined(GameObject player) {
         // Phase 4: add CrewJuice to the visual player
+    }
+
+    // =================================================================================================
+    // Turrets + plasma bolts
+    // =================================================================================================
+
+    void HandleFired(WeaponFire weapon, Projectile shot) {
+        if (!Enabled || weapon == null) return;
+        if (!turretJuice.TryGetValue(weapon, out var tj) || tj == null) {
+            if (!weapon.TryGetComponent(out tj)) tj = weapon.gameObject.AddComponent<TurretJuice>();
+            turretJuice[weapon] = tj;
+        }
+        tj.Fire();
+        JuiceAudio.Play(Sfx.Shoot, tj.Tip);
+        JuiceCamera.Kick(-weapon.AimDirection, 0.12f);
+    }
+
+    void HandleLaunched(Projectile shot) {
+        if (!Enabled || shot == null) return;
+        bool enemyShot = shot.gameObject.layer == EnemyProjectileLayer
+                         || (shot.Owner != null && shot.Owner.layer == EnemyLayer);
+        Color color = enemyShot ? JuiceVfx.Jelly : JuiceVfx.Aqua;
+        float scale = Mathf.Max(0.01f, Mathf.Abs(shot.transform.lossyScale.x));
+
+        // Glowing bolt: HDR tint (unlit, so it blooms). Only a sprite on a child gets stretched along the
+        // velocity (the root's scale would also scale the collider)
+        foreach (var sr in shot.GetComponentsInChildren<SpriteRenderer>()) {
+            if (JuiceVfx.SpriteMaterial != null) sr.sharedMaterial = JuiceVfx.SpriteMaterial;
+            sr.color = JuiceVfx.Hdr(Color.Lerp(color, Color.white, 0.35f), boltGlow);
+            if (sr.transform != shot.transform) sr.transform.localScale = Vector3.Scale(sr.transform.localScale, new Vector3(1.8f, 0.6f, 1f));
+        }
+
+        // Soft halo around the bolt
+        var halo = JuiceVfx.HaloSprite;
+        if (halo != null) {
+            var go = new GameObject("JuiceBoltHalo");
+            go.transform.SetParent(shot.transform, false);
+            go.transform.localScale = new Vector3(2.6f, 1.6f, 1f) / scale * (enemyShot ? 1.1f : 1f);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = halo;
+            if (JuiceVfx.SpriteMaterial != null) sr.sharedMaterial = JuiceVfx.SpriteMaterial;
+            sr.sortingOrder = 4;
+            sr.color = JuiceVfx.Hdr(color, 1.6f) * new Color(1f, 1f, 1f, 0.75f);
+        }
+
+        // Trail on its own child, so it can be detached and left to fade when the shot dies
+        var lineMat = JuiceVfx.LineMaterial(boltGlow);
+        if (lineMat != null) {
+            var go = new GameObject("JuiceTrail");
+            go.transform.SetParent(shot.transform, false);
+            var trail = go.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = lineMat;
+            trail.time = enemyShot ? enemyTrailTime : shipTrailTime;
+            trail.widthMultiplier = enemyShot ? enemyTrailWidth : shipTrailWidth;
+            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0f));
+            var g = new Gradient();
+            Color head = Color.Lerp(color, Color.white, 0.4f);
+            g.SetKeys(new[] { new GradientColorKey(head, 0f), new GradientColorKey(color, 0.35f), new GradientColorKey(color, 1f) },
+                      new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.6f, 0.5f), new GradientAlphaKey(0f, 1f) });
+            trail.colorGradient = g;
+            trail.minVertexDistance = 0.15f;
+            trail.numCapVertices = 3;
+            trail.textureMode = LineTextureMode.Stretch;
+            trail.sortingOrder = 4;
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.Clear();
+            trails[shot] = trail;
+        }
+
+        if (enemyShot) JuiceAudio.Play(Sfx.EnemyShoot, shot.transform.position);
+    }
+
+    // The glowing trace lingers and fades on its own instead of vanishing with the shot
+    void DetachTrail(Projectile shot) {
+        if (shot == null || !trails.Remove(shot, out var trail) || trail == null) return;
+        trail.transform.SetParent(null, true);
+        trail.emitting = false;
+        Destroy(trail.gameObject, trail.time + 0.05f);
+    }
+
+    Color ShotColor(Projectile shot) => shot.gameObject.layer == EnemyProjectileLayer ? JuiceVfx.Jelly : JuiceVfx.Aqua;
+
+    void HandleImpact(Projectile shot, Collider2D other) {
+        if (shot == null) return;
+        DetachTrail(shot);
+        if (!Enabled) return;
+        int layer = other != null ? other.gameObject.layer : -1;
+        Vector2 pos = shot.transform.position;
+        Vector2 back = shot.Velocity.sqrMagnitude > 1e-4f ? -shot.Velocity.normalized : Vector2.zero;
+        Color color = ShotColor(shot);
+        if (layer == ShieldLayer) return; // the shield's own block effect covers it
+        if (layer == EnemyLayer || layer == ShipLayer) {
+            // The damage handlers do the big part; this is the bolt's own splash
+            JuiceVfx.Flash(pos, 2.6f, JuiceVfx.Hdr(color, 3.5f), 0.1f);
+            return;
+        }
+        JuiceVfx.Impact(pos, back, color, 0.55f);
+        JuiceAudio.Play(Sfx.Hit, pos, 0.35f, 1.15f);
+    }
+
+    void HandleShotBlocked(Projectile shot, Collider2D by) => DetachTrail(shot);
+
+    void HandleExpired(Projectile shot) {
+        if (shot == null) return;
+        DetachTrail(shot);
+        if (!Enabled) return;
+        Vector2 pos = shot.transform.position;
+        JuiceVfx.Flash(pos, 1.6f, JuiceVfx.Hdr(ShotColor(shot), 1.8f), 0.15f);
+        if (Random.value < 0.4f) JuiceVfx.Bubbles(pos, 1, 0.3f, 0.45f);
+    }
+
+    // =================================================================================================
+    // Enemies
+    // =================================================================================================
+
+    void HandleSpawned(EnemySpawner spawner, GameObject enemy) {
+        if (!Enabled || enemy == null) return;
+        CacheEnemyColor(enemy);
+        Vector2 pos = enemy.transform.position;
+        Color glow = GlowColor(enemy);
+        JuiceVfx.Ring(pos, 0.3f, 4f, JuiceVfx.Hdr(glow, 3.5f), 0.4f, 0.2f);
+        JuiceVfx.GlowRing(pos, 0.5f, 3f, JuiceVfx.Hdr(glow, 2f), 0.45f);
+        JuiceVfx.Flash(pos, 3.2f, JuiceVfx.Hdr(Color.Lerp(glow, Color.white, 0.5f), 4.5f), 0.2f);
+        JuiceVfx.Bubbles(pos, 7, 1f, 0.6f);
+        JuiceAudio.Play(Sfx.Spawn, pos, 0.8f);
+
+        // Elastic scale-in from 0.2 (never 0: zero-size colliders log errors)
+        if (enemy.TryGetComponent(out HullAttacher a) && a.IsAttached) return;
+        var t = enemy.transform;
+        var anim = new ScaleAnim { t = t, baseScale = t.localScale, warp = true };
+        scaleAnims[t] = anim;
+        t.localScale = anim.baseScale * 0.2f;
+    }
+
+    void HandleWindup(ProjectileLauncher launcher, float duration) {
+        if (!Enabled || launcher == null || duration <= 0f) return;
+        var body = launcher.GetComponentInParent<Rigidbody2D>();
+        int layer = body != null ? body.gameObject.layer : launcher.gameObject.layer;
+        if (layer != EnemyLayer) return;
+
+        ChargeOrb orb = null;
+        foreach (var o in orbs) if (!o.halo.gameObject.activeSelf) { orb = o; break; }
+        if (orb == null) {
+            var go = new GameObject("JuiceChargeOrb");
+            go.transform.SetParent(transform, false);
+            orb = new ChargeOrb { halo = MakeSprite(go.transform, "Halo", JuiceVfx.EffectSortingOrder + 3) };
+            orb.core = MakeSprite(go.transform, "Core", JuiceVfx.EffectSortingOrder + 4);
+            orbs.Add(orb);
+        }
+        orb.launcher = launcher;
+        orb.time = 0f;
+        orb.dur = duration;
+        orb.moteTimer = 0f;
+        orb.halo.gameObject.SetActive(true);
+        UpdateOrb(orb, 0f);
+        JuiceAudio.Play(Sfx.Charge, launcher.MuzzlePosition, 0.7f, 0.35f / Mathf.Max(0.1f, duration));
+    }
+
+    SpriteRenderer MakeSprite(Transform parent, string name, int order) {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = JuiceVfx.HaloSprite;
+        if (JuiceVfx.SpriteMaterial != null) sr.sharedMaterial = JuiceVfx.SpriteMaterial;
+        sr.sortingOrder = order;
+        return sr;
+    }
+
+    // Glowing jelly orb at the muzzle that grows and brightens, sucking in plankton, then pops as the shot leaves
+    void UpdateOrb(ChargeOrb orb, float dt) {
+        var l = orb.launcher;
+        var root = orb.halo.transform.parent;
+        if (l == null || !l.isActiveAndEnabled || !l.IsWindingUp && orb.time > 0f) {
+            if (l != null && orb.time >= orb.dur * 0.9f) {
+                JuiceVfx.Flash(root.position, 3f, JuiceVfx.Hdr(Color.Lerp(JuiceVfx.Jelly, Color.white, 0.5f), 5f), 0.12f);
+            }
+            orb.halo.gameObject.SetActive(false);
+            return;
+        }
+        orb.time += dt;
+        float k = Mathf.Clamp01(orb.time / orb.dur);
+
+        Vector2 muzzle = l.MuzzlePosition;
+        Vector2 aim = Vector2.zero;
+        if (LevelManager.Instance != null && LevelManager.Instance.Ship != null) aim = (LevelManager.Instance.Ship.position - muzzle).normalized;
+        Vector2 pos = muzzle + aim * 0.6f;
+        root.position = pos;
+
+        float ease = k * k;
+        float flicker = k > 0.75f ? 0.8f + 0.2f * Mathf.Sin(orb.time * 70f) : 1f;
+        orb.halo.transform.localScale = Vector3.one * Mathf.Lerp(0.8f, 3.4f, ease) * flicker;
+        orb.core.transform.localScale = Vector3.one * Mathf.Lerp(0.3f, 1.1f, ease);
+        orb.halo.color = JuiceVfx.Hdr(JuiceVfx.Jelly, Mathf.Lerp(1.2f, 3.2f, k) * flicker) * new Color(1f, 1f, 1f, Mathf.Lerp(0.4f, 0.95f, k));
+        orb.core.color = JuiceVfx.Hdr(Color.Lerp(JuiceVfx.Jelly, Color.white, 0.6f), Mathf.Lerp(1.5f, 5.5f, ease));
+
+        orb.moteTimer -= dt;
+        if (orb.moteTimer <= 0f && dt > 0f) {
+            orb.moteTimer = 0.05f;
+            JuiceVfx.Implode(pos, 2, JuiceVfx.Jelly, Mathf.Lerp(3f, 1.8f, k), 0.45f);
+        }
+    }
+
+    void HandleDamaged(Damageable d, DamageInfo hit) {
+        if (!Enabled || d == null) return;
+        int layer = d.gameObject.layer;
+        if (layer == EnemyLayer) EnemyHit(d, hit);
+        else if (layer == ShipLayer) ShipHit(d, hit);
+    }
+
+    void EnemyHit(Damageable d, DamageInfo hit) {
+        Vector2 pos = d.transform.position;
+        Vector2 from = hit.sourcePos ?? pos - Random.insideUnitCircle.normalized;
+        Vector2 dir = pos - from;
+        dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : Random.insideUnitCircle.normalized;
+        lastHitDir[d.gameObject] = dir;
+
+        float r = Radius(d.gameObject);
+        Vector2 point = pos - dir * r * 0.8f;
+        JuiceVfx.Impact(point, dir, GlowColor(d.gameObject), 0.7f);
+        JuiceAudio.Play(Sfx.Hit, point);
+        JuiceCamera.Shake(0.05f);
+
+        // Squash punch on the root (skipped while attached: HullAttacher caches its radius)
+        if (d.TryGetComponent(out HullAttacher a) && a.IsAttached) return;
+        var t = d.transform;
+        if (scaleAnims.TryGetValue(t, out var anim)) {
+            if (!anim.warp) anim.time = 0f;
+        } else {
+            scaleAnims[t] = new ScaleAnim { t = t, baseScale = t.localScale };
+        }
+    }
+
+    void HandleDied(Damageable d) {
+        if (!Enabled || d == null) return;
+        // Damageable destroys the object right after this event: read everything now, spawn detached VFX
+        int layer = d.gameObject.layer;
+        var id = d.gameObject;
+        if (layer == EnemyLayer) {
+            Vector2 pos = d.transform.position;
+            Color glow = GlowColor(d.gameObject);
+            Color body = SpriteColor(d.gameObject);
+            float scale = Mathf.Clamp(Radius(d.gameObject) / 0.72f, 0.6f, 1.8f) * 0.85f;
+            JuiceVfx.Explosion(pos, glow, scale, body);
+            JuiceAudio.Play(Sfx.EnemyDie, pos);
+            JuiceCamera.Shake(0.25f);
+            if (lastHitDir.TryGetValue(id, out var dir)) JuiceCamera.Kick(dir, 0.35f);
+            JuiceTime.Hitstop(0.04f);
+            JuiceRumble.All(0.2f, 0.3f, 0.12f);
+        } else if (layer == ShipLayer) {
+            ShipExplosion(d.transform.position);
+        }
+        scaleAnims.Remove(d.transform);
+        lastHitDir.Remove(id);
+        enemyColors.Remove(id);
+    }
+
+    void HandleBrainState(EnemyBrain brain, EnemyBrain.State from, EnemyBrain.State to) {
+        if (!Enabled || brain == null || to != EnemyBrain.State.Engaged) return;
+        CacheEnemyColor(brain.gameObject);
+        if (lastAlert.TryGetValue(brain, out float last) && Time.time < last + 2f) return;
+        lastAlert[brain] = Time.time;
+        JuiceVfx.Alert(brain.transform, 0.6f);
+        if (Time.unscaledTime > lastAggroSfx + 0.35f) {
+            lastAggroSfx = Time.unscaledTime;
+            JuiceAudio.Play(Sfx.Aggro, brain.transform.position, 0.8f);
+        }
+    }
+
+    void HandleAttached(HullAttacher a) {
+        if (!Enabled || a == null || a.AttachedShip == null) return;
+        Vector2 pos = a.transform.position;
+        Vector2 outward = (pos - a.AttachedShip.position).normalized;
+        Vector2 contact = pos - outward * a.BodyRadius;
+        JuiceVfx.Burst(contact, outward, 140f, 16, 26f, Color.Lerp(JuiceVfx.Amber, Color.white, 0.3f), 0.35f, 0.35f);
+        JuiceVfx.Flash(contact, 2.6f, JuiceVfx.Hdr(Color.white, 4f), 0.1f);
+        JuiceVfx.Bubbles(contact, 6, 0.8f, 0.6f);
+        JuiceAudio.Play(Sfx.Latch, contact);
+        JuiceCamera.Shake(0.15f);
+        JuiceRumble.All(0.25f, 0.35f, 0.15f);
+    }
+
+    // =================================================================================================
+    // Ship
+    // =================================================================================================
+
+    void ShipHit(Damageable ship, DamageInfo hit) {
+        Vector2 center = ship.transform.position;
+        Vector2 from = hit.sourcePos ?? center + Random.insideUnitCircle.normalized * 20f;
+        Vector2 toSource = from - center;
+        toSource = toSource.sqrMagnitude > 1e-4f ? toSource.normalized : Random.insideUnitCircle.normalized;
+        Vector2 point = center + toSource * HullRadius(ship.gameObject);
+
+        JuiceVfx.Impact(point, toSource, JuiceVfx.Amber, 1.1f);
+        JuiceVfx.Burst(point, toSource, 110f, 18, 38f, Color.Lerp(JuiceVfx.Amber, Color.white, 0.4f), 0.4f, 0.45f);
+        JuiceVfx.Debris(point, toSource, 100f, 5, 18f, new Color(0.25f, 0.35f, 0.45f), 0.45f, 0.8f);
+        // Blown outward first, so they don't all drift up across the interior
+        JuiceVfx.Emit(JuiceVfx.Layer.Bubbles, point, toSource, 80f, 8, 12f, new Color(0.75f, 0.95f, 1f), 0.8f, 1.4f);
+        JuiceCamera.Shake(0.35f);
+        JuiceCamera.Kick(-toSource, 1.2f);
+        JuiceCamera.Vignette(0.45f, new Color(1f, 0.1f, 0.12f));
+        JuiceAudio.Play(Sfx.ShipHit, point);
+        JuiceRumble.All(0.5f, 0.6f, 0.25f);
+    }
+
+    void HandleCrash(Collision2D c) {
+        if (!Enabled || c == null) return;
+        Vector2 point = c.contactCount > 0 ? c.GetContact(0).point : (Vector2)c.otherCollider.transform.position;
+        ShipExplosion(point);
+    }
+
+    void ShipExplosion(Vector2 point) {
+        JuiceVfx.Explosion(point, Color.Lerp(JuiceVfx.Amber, JuiceVfx.Jelly, 0.35f), 1.6f, new Color(0.25f, 0.35f, 0.45f));
+        JuiceAudio.Play(Sfx.ShipExplode, point);
+        JuiceCamera.Shake(1f);
+        JuiceCamera.Vignette(0.6f, new Color(1f, 0.08f, 0.1f));
+        JuiceRumble.All(0.8f, 0.8f, 0.6f);
+    }
+
+    // =================================================================================================
+    // Shield
+    // =================================================================================================
+
+    ShieldJuice ShieldFx(ShieldModule s) {
+        if (s == null) return null;
+        if (!shieldJuice.TryGetValue(s, out var sj) || sj == null) {
+            if (!s.TryGetComponent(out sj)) sj = s.gameObject.AddComponent<ShieldJuice>();
+            shieldJuice[s] = sj;
+        }
+        return sj;
+    }
+
+    SpaceshipController ConsoleOf(SpaceshipModule m) => m != null && consoles.TryGetValue(m, out var c) ? c : null;
+
+    Vector2 Outward(ShieldModule s, Vector2 point) {
+        Vector2 o = s.Ship != null ? point - s.Ship.position : s.CenterDirection;
+        return o.sqrMagnitude > 1e-4f ? o.normalized : s.CenterDirection;
+    }
+
+    void HandleShieldBlocked(ShieldModule s, Vector2 point) {
+        if (!Enabled || s == null) return;
+        Vector2 outward = Outward(s, point);
+        ShieldFx(s)?.Flash(0.8f);
+        JuiceVfx.Impact(point, outward, JuiceVfx.Turquoise, 0.9f);
+        JuiceVfx.GlowRing(point, 0.4f, 3f, JuiceVfx.Hdr(JuiceVfx.Turquoise, 2.2f), 0.35f);
+        JuiceAudio.Play(Sfx.ShieldBlock, point);
+        JuiceCamera.Shake(0.08f);
+        JuiceRumble.Operator(ConsoleOf(s), 0.15f, 0.3f, 0.08f);
+    }
+
+    void HandleShieldBumped(ShieldModule s, Rigidbody2D enemy, Vector2 point) {
+        if (!Enabled || s == null) return;
+        Vector2 outward = Outward(s, point);
+        ShieldFx(s)?.Flash(0.6f);
+        JuiceVfx.Burst(point, outward, 100f, 14, 26f, JuiceVfx.Turquoise, 0.4f, 0.4f);
+        JuiceVfx.Bubbles(point, 6, 1f, 0.7f);
+        JuiceVfx.Ring(point, 0.3f, 3f, JuiceVfx.Hdr(JuiceVfx.Turquoise, 3f), 0.25f, 0.15f);
+        JuiceAudio.Play(Sfx.ShieldBump, point);
+        JuiceCamera.Shake(0.1f);
+        JuiceRumble.Operator(ConsoleOf(s), 0.25f, 0.2f, 0.1f);
+    }
+
+    // The big one: a hydro-blast that pops a latched enemy off the hull
+    void HandleShieldScraped(ShieldModule s, HullAttacher a, Vector2 point) {
+        if (!Enabled || s == null) return;
+        Vector2 outward = Outward(s, point);
+        ShieldFx(s)?.Flash(1.4f, 1f);
+
+        JuiceVfx.Flash(point, 6f, JuiceVfx.Hdr(Color.white, 6f), 0.18f);
+        JuiceVfx.Flash(point, 11f, JuiceVfx.Hdr(JuiceVfx.Turquoise, 2.6f), 0.45f);
+        JuiceVfx.Ring(point, 0.3f, 6f, JuiceVfx.Hdr(Color.white, 5f), 0.3f, 0.32f);
+        JuiceVfx.GlowRing(point, 0.4f, 6f, JuiceVfx.Hdr(JuiceVfx.Turquoise, 3f), 0.65f);
+        // Color burst: turquoise -> white -> jelly
+        JuiceVfx.Burst(point, outward, 150f, 18, 48f, JuiceVfx.Turquoise, 0.5f, 0.6f);
+        JuiceVfx.Burst(point, outward, 110f, 11, 58f, Color.white, 0.4f, 0.4f);
+        JuiceVfx.Burst(point, outward, 170f, 11, 40f, JuiceVfx.Jelly, 0.45f, 0.55f);
+        JuiceVfx.Motes(point, 10, JuiceVfx.Turquoise, 3f);
+        JuiceVfx.Bubbles(point, 24, 2.2f, 1.1f);
+        JuiceVfx.Emit(JuiceVfx.Layer.Bubbles, point, outward, 70f, 12, 14f, new Color(0.75f, 0.95f, 1f), 0.8f, 1.4f);
+
+        JuiceAudio.Play(Sfx.ShieldScrape, point);
+        JuiceTime.Hitstop(0.05f);
+        JuiceCamera.Shake(0.3f);
+        JuiceCamera.Kick(outward, 0.6f);
+        JuiceCamera.ZoomPunch(-0.05f);
+        JuiceRumble.Operator(ConsoleOf(s), 0.45f, 0.6f, 0.2f);
+    }
+
+    // =================================================================================================
+    // Per-frame: warp-in/punch scale, charge orbs, bolt bubbles, attached-enemy sparks
+    // =================================================================================================
+
+    void LateUpdate() {
+        float dt = Time.deltaTime;
+
+        // Scale animations restore the cached scale exactly when they end
+        finished.Clear();
+        foreach (var kv in scaleAnims) {
+            var a = kv.Value;
+            if (a.t == null) { finished.Add(kv.Key); continue; }
+            if (a.t.TryGetComponent(out HullAttacher att) && att.IsAttached) { a.t.localScale = a.baseScale; finished.Add(kv.Key); continue; }
+            a.time += dt;
+            if (a.warp) {
+                // 0.2 -> 1 with an elastic overshoot over 0.35 s
+                float s = 1f - 0.8f * Mathf.Exp(-9f * a.time) * Mathf.Cos(16f * a.time);
+                if (a.time >= 0.35f) { a.t.localScale = a.baseScale; finished.Add(kv.Key); continue; }
+                a.t.localScale = a.baseScale * s;
+            } else {
+                // Squash punch, <= 12 %, 0.12 s
+                if (a.time >= 0.12f) { a.t.localScale = a.baseScale; finished.Add(kv.Key); continue; }
+                float k = 0.12f * Mathf.Exp(-22f * a.time) * Mathf.Cos(40f * a.time);
+                a.t.localScale = Vector3.Scale(a.baseScale, new Vector3(1f + k, 1f - k * 0.6f, 1f));
+            }
+        }
+        foreach (var t in finished) scaleAnims.Remove(t);
+
+        foreach (var orb in orbs) if (orb.halo.gameObject.activeSelf) UpdateOrb(orb, dt);
+
+        if (dt <= 0f) return;
+
+        // A few tiny bubbles shed along live bolts
+        bubbleTick -= dt;
+        if (bubbleTick <= 0f) {
+            bubbleTick = 0.05f;
+            stale.Clear();
+            foreach (var kv in trails) {
+                if (kv.Key == null || kv.Value == null) { stale.Add(kv.Key); continue; }
+                if (Random.value < 0.1f) JuiceVfx.Emit(JuiceVfx.Layer.Bubbles, kv.Key.transform.position, Vector2.up, 120f, 1, 1.5f, new Color(0.75f, 0.95f, 1f), Random.Range(0.18f, 0.35f), Random.Range(0.5f, 0.9f));
+            }
+            foreach (var p in stale) trails.Remove(p);
+        }
+
+        // Latched enemies grind on the hull: a spark tick every 0.5 s
+        attachTick -= dt;
+        if (attachTick <= 0f && LevelGate.IsPlaying) {
+            attachTick = 0.5f;
+            var attached = HullAttacher.Attached;
+            for (int i = 0; i < attached.Count; i++) {
+                var a = attached[i];
+                if (a == null || a.AttachedShip == null) continue;
+                Vector2 pos = a.transform.position;
+                Vector2 outward = (pos - a.AttachedShip.position).normalized;
+                Vector2 tangent = new Vector2(-outward.y, outward.x) * (Random.value < 0.5f ? 1f : -1f);
+                Vector2 contact = pos - outward * a.BodyRadius;
+                JuiceVfx.Burst(contact, tangent + outward * 0.4f, 60f, 4, 18f, JuiceVfx.Amber, 0.28f, 0.25f);
+                JuiceVfx.Emit(JuiceVfx.Layer.Bubbles, contact, outward, 80f, 1, 3f, new Color(0.75f, 0.95f, 1f), 0.4f, 1f);
+            }
+        }
+    }
+
+    // =================================================================================================
+    // Helpers
+    // =================================================================================================
+
+    void CacheEnemyColor(GameObject enemy) {
+        if (enemy == null) return;
+        if (enemyColors.ContainsKey(enemy)) return;
+        var sr = enemy.GetComponentInChildren<SpriteRenderer>();
+        if (sr != null && !IsFlashColor(sr.color)) enemyColors[enemy] = sr.color;
+    }
+
+    // DamageFlash tints sprites white (or light blue) for 0.1 s; never cache that as the enemy's color
+    static bool IsFlashColor(Color c) {
+        Color.RGBToHSV(c, out _, out float s, out float v);
+        return s < 0.12f && v > 0.9f || c == new Color(0.4f, 0.8f, 1f);
+    }
+
+    Color SpriteColor(GameObject enemy) {
+        CacheEnemyColor(enemy);
+        return enemyColors.TryGetValue(enemy, out var c) ? c : JuiceVfx.Violet;
+    }
+
+    // The enemy's color, saturated and at full value, as a glow tint
+    Color GlowColor(GameObject enemy) {
+        Color.RGBToHSV(SpriteColor(enemy), out float h, out float s, out _);
+        return Color.HSVToRGB(h, Mathf.Max(s, 0.55f), 1f);
+    }
+
+    static float Radius(GameObject go) {
+        var col = go.GetComponent<Collider2D>();
+        if (col != null) return Mathf.Max(col.bounds.extents.x, col.bounds.extents.y);
+        var sr = go.GetComponentInChildren<SpriteRenderer>();
+        return sr != null ? Mathf.Max(sr.bounds.extents.x, sr.bounds.extents.y) : 0.6f;
+    }
+
+    static float HullRadius(GameObject ship) {
+        if (ship.TryGetComponent(out CircleCollider2D hull)) {
+            Vector3 s = ship.transform.lossyScale;
+            return hull.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y));
+        }
+        return Radius(ship);
     }
 }
