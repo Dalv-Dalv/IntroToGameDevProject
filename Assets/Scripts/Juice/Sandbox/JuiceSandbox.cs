@@ -1,6 +1,12 @@
 using System;
 using System.Collections;
+using System.IO;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Threading;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using Random = UnityEngine.Random;
@@ -16,6 +22,11 @@ using Random = UnityEngine.Random;
 // and a grid that plays any sound.
 // Phase 3 toggles (hands-free combat testing): F7 auto-fire (every turret aims at the nearest enemy and fires)
 //   · F8 god mode (ship HP refills) · F9 thrust demo (the ship cruises in a slow loop) · F10 ship HP to 25 % (low-HP state)
+// Phase 4: F11 = choreographed ~25 s showcase (overlay hidden): crew → combat → shield → damage → win.
+//   Shift+F11 also records it in real time (async GPU readback, JPEG encoded off the main thread, so the game keeps
+//   its frame rate) into Temp/JuiceShowcase/ + a timestamped frames.ffconcat for ffmpeg:
+//     ffmpeg -f concat -safe 0 -i Temp/JuiceShowcase/frames.ffconcat -vf fps=30 -c:v libx264 -pix_fmt yuv420p demo_showcase.mp4
+//   The recording has no audio: use Win+Alt+R on plain F11 for that.
 public class JuiceSandbox : MonoBehaviour {
     public const string SceneName = "JuiceTestScene";
 
@@ -101,6 +112,14 @@ public class JuiceSandbox : MonoBehaviour {
 
     void Update() {
         var kb = Keyboard.current;
+        if (kb != null && kb.f11Key.wasPressedThisFrame && showcase == null) StartShowcase(kb.shiftKey.isPressed);
+        if (showcase != null) {
+            DriveCombat();
+            DriveShowcaseShield();
+            var jc = JuiceCamera.Main;
+            if (jc != null && zoomTarget != null) jc.BaseSize = Mathf.Lerp(jc.BaseSize, zoomTarget.Value, 1f - Mathf.Exp(-3.5f * Time.unscaledDeltaTime));
+            return; // hands off: the showcase owns every toggle until it ends
+        }
         if (kb != null) {
             if (kb.f1Key.wasPressedThisFrame) showLegend = !showLegend;
             foreach (var c in levelCommands) if (kb[c.key].wasPressedThisFrame) c.run();
@@ -261,6 +280,7 @@ public class JuiceSandbox : MonoBehaviour {
     }
 
     void HandleLevelEnded(LevelManager.LevelState result) {
+        if (showcase != null) return; // the showcase restarts the scene itself, after its own (frame-timed) outro
         StartCoroutine(RestartAfterDelay());
     }
 
@@ -280,9 +300,339 @@ public class JuiceSandbox : MonoBehaviour {
 #endif
     }
 
+    // =================================================================================================
+    // F11 showcase: a choreographed ~25 s tour of every juice feature. Sandbox-only puppeting of the crew uses
+    // reflection on PlayerMovement/PlayerInteract privates, so no shared script needs a "demo mode".
+    // Timing runs on Time.unscaledTime (real time), unaffected by slow-mo and hitstop.
+    // =================================================================================================
+
+    public const string ShowcaseFrameFolder = "Temp/JuiceShowcase"; // relative to the project root (gitignored)
+    public static bool ShowcaseRunning { get; private set; }
+    public static int ShowcaseFramesWritten { get; private set; }
+
+    Coroutine showcase;
+    bool recording;
+    string frameDir;
+    int frameIndex, pendingReadbacks, pendingEncodes;
+    double recordStart;
+    readonly List<double> frameTimes = new();
+    RenderTexture grabRT, outRT;
+    [SerializeField] Vector2Int recordSize = new(1280, 720);
+    float? zoomTarget;   // camera base size the showcase eases toward
+    float zoomRestore;
+    PlayerMovement puppet;
+    PlayerInteract puppetInteract;
+    float puppetMoveX;
+    float? shieldAimWorld; // degrees, world space; null = leave the shield alone
+    EnemySpawner spawner;
+
+    static readonly FieldInfo MoveInputField = typeof(PlayerMovement).GetField("moveInput", BindingFlags.Instance | BindingFlags.NonPublic);
+    static readonly MethodInfo JumpMethod = typeof(PlayerMovement).GetMethod("Jump", BindingFlags.Instance | BindingFlags.NonPublic);
+    static readonly FieldInfo CurrentModuleField = typeof(PlayerInteract).GetField("currentModule", BindingFlags.Instance | BindingFlags.NonPublic);
+    static readonly FieldInfo SpawnerEntriesField = typeof(EnemySpawner).GetField("entries", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetShowcaseStatics() {
+        ShowcaseRunning = false;
+        ShowcaseFramesWritten = 0;
+    }
+
+    // Also callable from tooling (e.g. Unity MCP) to record without a key press
+    public void StartShowcase(bool record) {
+        if (showcase != null || LevelManager.Instance == null || !LevelGate.IsPlaying) return;
+        showcase = StartCoroutine(Showcase(record));
+    }
+
+    static IEnumerator Wait(float seconds) {
+        float end = Time.unscaledTime + seconds;
+        while (Time.unscaledTime < end) yield return null;
+    }
+
+    IEnumerator Showcase(bool record) {
+        ShowcaseRunning = true;
+        showLegend = false;
+        autoFire = godMode = thrustDemo = false;
+        lastEffect = "Showcase";
+        var level = LevelManager.Instance;
+        var ship = level.Ship;
+        shield = FindAnyObjectByType<ShieldModule>();
+        spawner = FindAnyObjectByType<EnemySpawner>();
+        if (spawner != null) spawner.enabled = false;
+        // Clean slate: remove current enemies silently, full HP
+        foreach (var d in FindObjectsByType<Damageable>()) if (d.gameObject.layer == 13) Destroy(d.gameObject);
+        if (ship.TryGetComponent(out Damageable hp)) hp.Heal(hp.MaxHealth);
+        puppetInteract = FindAnyObjectByType<PlayerInteract>();
+        puppet = puppetInteract != null ? puppetInteract.GetComponent<PlayerMovement>() : null;
+
+        if (JuiceCamera.Main != null) {
+            zoomRestore = JuiceCamera.Main.BaseSize;
+            zoomTarget = zoomRestore * 0.42f; // close on the crew deck
+        }
+        if (record) BeginRecording();
+        yield return Wait(0.9f);
+
+        // ---- 1. Crew (≈ 5.5 s): run + hop, jump (dust), back, jump, walk to the right turret console, grab, release
+        if (puppet != null) {
+            puppetMoveX = 1f;
+            yield return Wait(0.45f);
+            Jump();
+            yield return Wait(0.6f);
+            puppetMoveX = -1f;
+            yield return Wait(0.55f);
+            Jump();
+            yield return Wait(0.75f);
+            var target = NearestSameDeckConsole();
+            float until = Time.unscaledTime + 3f;
+            while (target != null && Time.unscaledTime < until && puppetInteract.Focus != target) {
+                puppetMoveX = Mathf.Sign(ShipLocal(target.transform).x - ShipLocal(puppet.transform).x);
+                yield return null;
+            }
+            puppetMoveX = 0f;
+            yield return Wait(0.8f);          // glow + prompt
+            if (target != null) Grab(target); // click + squash
+            yield return Wait(1.1f);
+            puppetInteract.ReleaseCurrentModule(); // click + pop
+            yield return Wait(0.35f);
+            // Walk back toward the middle of the deck, so the prompt clears for the rest of the show
+            float away = target != null ? -Mathf.Sign(ShipLocal(target.transform).x - ShipLocal(puppet.transform).x) : 1f;
+            puppetMoveX = away;
+            yield return Wait(0.9f);
+            puppetMoveX = 0f;
+        }
+
+        // ---- 2. Combat on the move (≈ 6 s): hydro-jet wake + speed streaks, turrets, kills with hitstop
+        if (zoomTarget != null) zoomTarget = zoomRestore;
+        thrustHome = ship.position;
+        thrustDemo = true;
+        autoFire = true;
+        for (int i = 0; i < 3; i++) {
+            Spawn("Rammer", "Basic", ship, 70f + i * 110f, 13f);
+            yield return Wait(0.5f);
+        }
+        yield return Wait(3.6f);
+        Spawn("Basic", "Rammer", ship, 200f, 12f);
+        yield return Wait(1.2f);
+
+        // ---- 3. Shield (≈ 6.5 s): shooter charge-up, shield swings to block, latcher sticks, shield scrapes it off
+        thrustDemo = false;
+        if (ship.TryGetComponent(out MovementModule move)) move.SetMoveInput(Vector2.zero);
+        autoFire = false;
+        ReleaseTurrets();
+        KillAllEnemies();
+        yield return Wait(0.5f);
+        float shooterAngle = 25f;
+        // Inside its 8 u detect radius (EnemyBrain), so it engages at once and starts charging shots
+        var shooter = Spawn("Shooter", null, ship, shooterAngle, 6.5f);
+        float aimUntil = Time.unscaledTime + 3.6f;
+        while (Time.unscaledTime < aimUntil) {
+            if (shooter != null) shieldAimWorld = AngleTo(ship.position, shooter.transform.position);
+            yield return null;
+        }
+        // Latcher on the far side, away from the arc, so it can stick before the sweep
+        float latchAngle = (shieldAimWorld ?? 0f) + 180f;
+        shieldAimWorld = (shieldAimWorld ?? 0f); // hold the arc toward the shooter
+        var latcher = Spawn("Latcher", null, ship, latchAngle, 6f);
+        float latchUntil = Time.unscaledTime + 3.5f;
+        HullAttacher attacher = latcher != null ? latcher.GetComponent<HullAttacher>() : null;
+        while (attacher != null && !attacher.IsAttached && Time.unscaledTime < latchUntil) yield return null;
+        yield return Wait(0.6f);
+        if (attacher != null && attacher.IsAttached) {
+            // Sweep across the latched enemy: aim past it, the swept-angle test pops it off
+            float anchor = AngleTo(ship.position, attacher.transform.position);
+            float sweepUntil = Time.unscaledTime + 2f;
+            shieldAimWorld = anchor + 40f;
+            while (attacher != null && attacher.IsAttached && Time.unscaledTime < sweepUntil) yield return null;
+        }
+        shieldAimWorld = null;
+        if (shield != null) shield.SetMoveInput(Vector2.zero);
+        autoFire = true;
+        yield return Wait(1.4f);
+        autoFire = false;
+        ReleaseTurrets();
+        KillAllEnemies();
+        yield return Wait(0.4f);
+
+        // ---- 4. Taking damage (≈ 4 s): hull hits (HP chunk, shake, red pulse), then critical (alarm, murk)
+        for (int i = 0; i < 3; i++) {
+            DamageShip();
+            yield return Wait(0.55f);
+        }
+        LowHealth();
+        yield return Wait(2.6f);
+
+        // ---- 5. Win (≈ 2.6 s): slow-mo bioluminescent celebration + banner, then restart
+        if (zoomTarget != null) zoomTarget = zoomRestore * 0.8f; // push in for the moment
+        level.Complete();
+        yield return Wait(2.6f);
+
+        yield return FinishRecording();
+        ShowcaseRunning = false;
+        showcase = null;
+        Reload();
+    }
+
+    void LateUpdate() {
+        if (showcase == null) return;
+        // PlayerMovement.Update re-reads its input every frame; writing it here (after Update, before CrewJuice and
+        // the next FixedUpdate) puppets the crew member without touching the shared script
+        if (puppet != null && MoveInputField != null) MoveInputField.SetValue(puppet, new Vector2(puppetMoveX, 0f));
+    }
+
+    void OnDestroy() {
+        recording = false;
+        ShowcaseRunning = false;
+        if (grabRT != null) grabRT.Release();
+        if (outRT != null) outRT.Release();
+    }
+
+    void BeginRecording() {
+        frameDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ShowcaseFrameFolder));
+        Directory.CreateDirectory(frameDir);
+        foreach (var f in Directory.GetFiles(frameDir)) File.Delete(f);
+        frameIndex = 0;
+        ShowcaseFramesWritten = 0;
+        frameTimes.Clear();
+        recordStart = Time.realtimeSinceStartupAsDouble;
+        recording = true;
+        StartCoroutine(CaptureLoop());
+    }
+
+    // Real-time capture: grab the finished frame (incl. the UI Toolkit HUD), downscale on the GPU, read it back
+    // asynchronously and JPEG-encode on the thread pool. Frames are dropped (not stalled) if the GPU falls behind.
+    IEnumerator CaptureLoop() {
+        var eof = new WaitForEndOfFrame();
+        while (recording) {
+            yield return eof;
+            if (!recording) break;
+            int w = Screen.width, h = Screen.height;
+            if (grabRT == null || grabRT.width != w || grabRT.height != h) {
+                if (grabRT != null) grabRT.Release();
+                grabRT = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32);
+            }
+            if (outRT == null) outRT = new RenderTexture(recordSize.x, recordSize.y, 0, RenderTextureFormat.ARGB32);
+            if (pendingReadbacks > 8) continue;
+
+            ScreenCapture.CaptureScreenshotIntoRenderTexture(grabRT);
+            if (SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(grabRT, outRT, new Vector2(1f, -1f), new Vector2(0f, 1f));
+            else Graphics.Blit(grabRT, outRT);
+
+            int index = frameIndex++;
+            frameTimes.Add(Time.realtimeSinceStartupAsDouble - recordStart);
+            string path = Path.Combine(frameDir, $"frame_{index:00000}.jpg");
+            int fw = outRT.width, fh = outRT.height;
+            pendingReadbacks++;
+            AsyncGPUReadback.Request(outRT, 0, TextureFormat.RGBA32, req => {
+                pendingReadbacks--;
+                if (req.hasError) return;
+                byte[] pixels = req.GetData<byte>().ToArray();
+                Interlocked.Increment(ref pendingEncodes);
+                ThreadPool.QueueUserWorkItem(_ => {
+                    try {
+                        File.WriteAllBytes(path, ImageConversion.EncodeArrayToJPG(pixels, GraphicsFormat.R8G8B8A8_UNorm, (uint)fw, (uint)fh, 0, 92));
+                    } finally {
+                        Interlocked.Decrement(ref pendingEncodes);
+                    }
+                });
+            });
+            ShowcaseFramesWritten = frameIndex;
+        }
+    }
+
+    // Stop capturing, wait for the readbacks/encodes in flight, then write the ffmpeg concat list with each frame's
+    // real duration (ffmpeg -vf fps=30 turns it into a constant 30 fps video with the original timing)
+    IEnumerator FinishRecording() {
+        if (!recording) yield break;
+        recording = false;
+        float timeout = Time.realtimeSinceStartup + 15f;
+        while ((pendingReadbacks > 0 || Volatile.Read(ref pendingEncodes) > 0) && Time.realtimeSinceStartup < timeout) yield return null;
+
+        var sb = new System.Text.StringBuilder("ffconcat version 1.0\n");
+        string last = null;
+        int written = 0;
+        for (int i = 0; i < frameTimes.Count; i++) {
+            string name = $"frame_{i:00000}.jpg";
+            if (!File.Exists(Path.Combine(frameDir, name))) continue;
+            double next = i + 1 < frameTimes.Count ? frameTimes[i + 1] : frameTimes[i] + 1.0 / 30.0;
+            sb.Append($"file '{name}'\nduration {(next - frameTimes[i]).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)}\n");
+            last = name;
+            written++;
+        }
+        if (last != null) sb.Append($"file '{last}'\n"); // concat demuxer quirk: repeat the last file so its duration counts
+        File.WriteAllText(Path.Combine(frameDir, "frames.ffconcat"), sb.ToString());
+        double seconds = frameTimes.Count > 0 ? frameTimes[^1] : 0.0;
+        Debug.Log($"[Juice] Showcase recorded {written} frames over {seconds:0.0} s ({written / System.Math.Max(0.01, seconds):0} fps) to {frameDir}");
+    }
+
+    void Jump() {
+        if (puppet != null && JumpMethod != null) JumpMethod.Invoke(puppet, null);
+    }
+
+    void Grab(SpaceshipController console) {
+        if (puppetInteract == null || CurrentModuleField == null || !console.TryOccupy(puppetInteract)) return;
+        CurrentModuleField.SetValue(puppetInteract, console);
+        puppet.SetUsingModule(true);
+    }
+
+    Vector2 ShipLocal(Transform t) {
+        var ship = LevelManager.Instance != null ? LevelManager.Instance.Ship : null;
+        return ship != null ? (Vector2)ship.transform.InverseTransformPoint(t.position) : (Vector2)t.position;
+    }
+
+    // The console on the crew member's deck, preferring one they're facing away from (so they cross the room)
+    SpaceshipController NearestSameDeckConsole() {
+        SpaceshipController best = null;
+        float bestScore = float.MaxValue;
+        Vector2 me = ShipLocal(puppet.transform);
+        foreach (var c in FindObjectsByType<SpaceshipController>()) {
+            Vector2 p = ShipLocal(c.transform);
+            float dy = Mathf.Abs(p.y - me.y);
+            if (dy > 1.2f || c.IsOccupied) continue;
+            float score = Mathf.Abs(p.x - me.x) - (p.x > me.x ? 2f : 0f);
+            if (score < bestScore) { bestScore = score; best = c; }
+        }
+        return best;
+    }
+
+    static float AngleTo(Vector2 from, Vector2 to) {
+        Vector2 d = to - from;
+        return Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+    }
+
+    // Steer the (unmanned) shield toward shieldAimWorld with the same Rotate input a crew member would use
+    void DriveShowcaseShield() {
+        if (shield == null || shieldAimWorld == null || shield.Ship == null) return;
+        float desiredLocal = shieldAimWorld.Value - shield.Ship.rotation;
+        float delta = Mathf.DeltaAngle(shield.Angle, desiredLocal);
+        shield.SetMoveInput(new Vector2(-Mathf.Clamp(delta / 18f, -1f, 1f), 0f)); // right = clockwise
+    }
+
+    // Spawns a prefab from the scene's EnemySpawner list (by name), with the coordinator's warp-in pop
+    GameObject Spawn(string name, string fallback, Rigidbody2D ship, float angleDeg, float fromHull) {
+        GameObject prefab = FindEnemyPrefab(name) ?? (fallback != null ? FindEnemyPrefab(fallback) : null);
+        if (prefab == null || ship == null) return null;
+        float hull = ship.TryGetComponent(out CircleCollider2D c) ? c.radius * Mathf.Abs(ship.transform.lossyScale.x) : 9.65f;
+        for (int i = 0; i < 8; i++) {
+            float a = (angleDeg + i * 37f) * Mathf.Deg2Rad;
+            Vector2 pos = ship.position + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (hull + fromHull);
+            if (Physics2D.OverlapCircle(pos, 1.2f, (1 << 0) | (1 << 6) | (1 << 8) | (1 << 13)) != null) continue;
+            var go = Instantiate(prefab, pos, Quaternion.identity);
+            JuiceCoordinator.WarpIn(go);
+            return go;
+        }
+        return null;
+    }
+
+    GameObject FindEnemyPrefab(string name) {
+        if (spawner == null || SpawnerEntriesField == null) return null;
+        if (SpawnerEntriesField.GetValue(spawner) is not EnemySpawner.Entry[] entries) return null;
+        foreach (var e in entries) if (e != null && e.prefab != null && e.prefab.name.Contains(name)) return e.prefab;
+        return null;
+    }
+
     // --- Clickable legend ---
 
     void OnGUI() {
+        if (showcase != null) return; // clean frame for the showcase
         buttonStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 11, padding = new RectOffset(6, 6, 2, 2), margin = new RectOffset(2, 2, 2, 2) };
         labelStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 11, margin = new RectOffset(4, 4, 2, 2) };
 

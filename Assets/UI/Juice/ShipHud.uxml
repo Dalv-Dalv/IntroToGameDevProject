@@ -1,0 +1,44 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="ShipHud.uss" />
+    <!-- Juice combat HUD. The top-left corner is deliberately left empty for the Light counter (Teammate 4). -->
+    <ui:VisualElement name="hud-root" class="hud-root" picking-mode="Ignore">
+        <ui:VisualElement name="prompts" class="fill" picking-mode="Ignore" />
+
+        <ui:VisualElement name="hull" class="hull" picking-mode="Ignore">
+            <ui:VisualElement class="hull__header" picking-mode="Ignore">
+                <ui:VisualElement class="hull__pip" picking-mode="Ignore" />
+                <ui:Label name="hull-title" text="HULL" class="hull__title" picking-mode="Ignore" />
+                <ui:Label name="hull-value" text="100" class="hull__value" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:VisualElement name="hull-glow" class="hull__glow" picking-mode="Ignore">
+                <ui:VisualElement name="hull-frame" class="hull__frame" picking-mode="Ignore">
+                    <ui:VisualElement name="hull-chunk" class="hull__chunk" picking-mode="Ignore" />
+                    <ui:VisualElement name="hull-fill" class="hull__fill" picking-mode="Ignore">
+                        <ui:VisualElement class="hull__shine" picking-mode="Ignore" />
+                        <ui:VisualElement class="hull__edge" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="hull-ticks" class="hull__ticks" picking-mode="Ignore">
+                        <ui:VisualElement class="hull__tick" picking-mode="Ignore" />
+                        <ui:VisualElement class="hull__tick" picking-mode="Ignore" />
+                        <ui:VisualElement class="hull__tick" picking-mode="Ignore" />
+                        <ui:VisualElement class="hull__tick" picking-mode="Ignore" />
+                        <ui:VisualElement class="hull__tick" picking-mode="Ignore" />
+                        <ui:VisualElement class="hull__tick" picking-mode="Ignore" />
+                        <ui:VisualElement class="hull__tick" picking-mode="Ignore" />
+                        <ui:VisualElement class="hull__tick" picking-mode="Ignore" />
+                        <ui:VisualElement class="hull__tick" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="hull-flash" class="hull__flash" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="banner" class="banner banner--hidden" picking-mode="Ignore">
+            <ui:VisualElement name="banner-band" class="banner__band" picking-mode="Ignore" />
+            <ui:VisualElement name="banner-content" class="banner__content" picking-mode="Ignore">
+                <ui:Label name="banner-title" text="LEVEL COMPLETE" class="banner__title" picking-mode="Ignore" />
+                <ui:Label name="banner-sub" text="" class="banner__sub" picking-mode="Ignore" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -1,0 +1,2 @@
+/* Theme for the juice HUD panel (JuicePanelSettings). Nothing global: all styling lives in ShipHud.uss. */
+:root { padding: 0; }

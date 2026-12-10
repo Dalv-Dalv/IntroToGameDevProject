@@ -2,9 +2,11 @@ using UnityEngine;
 
 // Deep-sea backdrop, added as a child of the gameplay camera by JuiceCoordinator (only in scenes with a LevelManager).
 // Purely visual: no colliders, no physics, no Light2D. Sorting order -100 and below, so it stays behind everything.
-// - An abyssal vertical gradient (code-generated: deep teal at the top -> near-black abyss), stretched over the view.
-// - A few soft light shafts from the surface that sway slowly (alpha-blended gradient sprites).
-// - 3 parallax layers, each a ParticleSystem driven with SetParticles: a fixed set of particles whose positions are
+// Two independent parts (see Attach):
+// - BACKDROP, sandbox only (JuiceTestScene): an opaque abyssal gradient (deep teal at the top -> near-black) and a few
+//   soft swaying light shafts. Real levels never get it, so it can't cover or clash with the team's map art/lighting.
+// - AMBIENT PARTICLES (JuiceRoot > JuiceCoordinator > enableAmbientParticles): transparent, no opaque quad.
+//   3 parallax layers, each a ParticleSystem driven with SetParticles: a fixed set of particles whose positions are
 //   wrapped around the camera view, so nothing is ever spawned or destroyed:
 //     far marine snow (parallax 0.05, tiny, dim) · mid bioluminescent plankton (0.15, turquoise/violet twinkle, drift)
 //     · near rising bubbles and particulate (0.5, streak along the ship's velocity; alpha and stretch grow with speed).
@@ -49,13 +51,20 @@ public class JuiceAbyss : MonoBehaviour {
     Vector2 smoothedVelocity;
     Vector2 tile; // wrap tile size (view + margin)
 
-    public static JuiceAbyss Attach(Camera cam) {
-        if (cam == null) return null;
+    bool backdrop, ambient;
+
+    public static JuiceAbyss Attach(Camera cam, bool backdrop, bool ambient) {
+        if (cam == null || !backdrop && !ambient) return null;
         var existing = cam.GetComponentInChildren<JuiceAbyss>(true);
         if (existing != null) return existing;
         var go = new GameObject("JuiceAbyss");
+        go.SetActive(false); // configure before Awake runs
         go.transform.SetParent(cam.transform, false);
-        return go.AddComponent<JuiceAbyss>();
+        var abyss = go.AddComponent<JuiceAbyss>();
+        abyss.backdrop = backdrop;
+        abyss.ambient = ambient;
+        go.SetActive(true);
+        return abyss;
     }
 
     void Awake() {
@@ -64,10 +73,12 @@ public class JuiceAbyss : MonoBehaviour {
         // In front of the camera, inside its clip range (2D sorting decides the draw order, not z)
         transform.localPosition = new Vector3(0f, 0f, Mathf.Min(cam.farClipPlane * 0.5f, 500f));
         transform.localRotation = Quaternion.identity;
-        cam.backgroundColor = bottom; // shown only if the gradient were ever missing
-
-        BuildGradient();
-        BuildShafts();
+        if (backdrop) {
+            cam.backgroundColor = bottom; // shown only if the gradient were ever missing
+            BuildGradient();
+            BuildShafts();
+        }
+        if (!ambient) return;
 
         var snowMat = JuiceVfx.GlowMaterial(JuiceVfx.HaloTexture, 1f);
         var planktonMat = JuiceVfx.GlowMaterial(JuiceVfx.HaloTexture, 1f);
@@ -224,12 +235,14 @@ public class JuiceAbyss : MonoBehaviour {
         tile = new Vector2(Mathf.Max(tile.x, view.x * 1.25f), Mathf.Max(tile.y, view.y * 1.25f));
         Vector2 camPos = cam.transform.position;
 
-        // Cover the view (also during camera roll + zoom punch)
-        float cover = 1.15f;
-        gradient.transform.localScale = new Vector3(view.x * cover / (gradientSprite.rect.width / gradientSprite.pixelsPerUnit),
-                                                    view.y * cover / (gradientSprite.rect.height / gradientSprite.pixelsPerUnit), 1f);
-
-        UpdateShafts(view, t, camPos);
+        if (backdrop) {
+            // Cover the view (also during camera roll + zoom punch)
+            float cover = 1.15f;
+            gradient.transform.localScale = new Vector3(view.x * cover / (gradientSprite.rect.width / gradientSprite.pixelsPerUnit),
+                                                        view.y * cover / (gradientSprite.rect.height / gradientSprite.pixelsPerUnit), 1f);
+            UpdateShafts(view, t, camPos);
+        }
+        if (!ambient) return;
 
         Vector2 shipVel = Vector2.zero;
         if (LevelManager.Instance != null && LevelManager.Instance.Ship != null) shipVel = LevelManager.Instance.Ship.linearVelocity;

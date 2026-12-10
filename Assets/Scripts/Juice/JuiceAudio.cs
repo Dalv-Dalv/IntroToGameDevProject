@@ -36,7 +36,7 @@ public class JuiceAudio : MonoBehaviour {
         public AudioSource source;
         public Sfx sfx;
         public float startTime, volume, pitch, gain;
-        public bool isLoop;
+        public bool isLoop, steadyPitch;
         public object owner;
         public int lastKeepAliveFrame;
         public bool Busy => isLoop || source.isPlaying;
@@ -74,6 +74,12 @@ public class JuiceAudio : MonoBehaviour {
     public static void Play(Sfx sfx, Vector2? pos = null, float volume = 1f, float pitch = 1f) {
         if (instance == null || !JuiceCoordinator.Enabled) return;
         instance.PlayInternal(sfx, pos, volume, pitch);
+    }
+
+    // One-shot whose pitch ignores slow motion (win/lose stingers that play while the world is slowed)
+    public static void PlaySteady(Sfx sfx, Vector2? pos = null, float volume = 1f, float pitch = 1f) {
+        if (instance == null || !JuiceCoordinator.Enabled) return;
+        instance.PlayInternal(sfx, pos, volume, pitch, true);
     }
 
     // Keep-alive loop: call every frame while the sound should play; it fades out ~0.1 s after calls stop.
@@ -151,7 +157,7 @@ public class JuiceAudio : MonoBehaviour {
         rendering = null;
     }
 
-    void PlayInternal(Sfx sfx, Vector2? pos, float volume, float pitch) {
+    void PlayInternal(Sfx sfx, Vector2? pos, float volume, float pitch, bool steady = false) {
         int id = (int)sfx;
         AudioClip clip = clips[id];
         if (clip == null) return;
@@ -163,6 +169,7 @@ public class JuiceAudio : MonoBehaviour {
         if (v == null) return;
         v.sfx = sfx;
         v.isLoop = false;
+        v.steadyPitch = steady;
         v.owner = null;
         v.startTime = now;
         v.volume = volume * Mix[sfx];
@@ -187,6 +194,7 @@ public class JuiceAudio : MonoBehaviour {
             if (v == null) return;
             v.sfx = sfx;
             v.isLoop = true;
+            v.steadyPitch = false;
             v.owner = owner;
             v.startTime = Time.unscaledTime;
             v.gain = 0f; // fades in, so a loop never starts with a click
@@ -236,7 +244,7 @@ public class JuiceAudio : MonoBehaviour {
 
     void Apply(Voice v) {
         v.source.volume = Mathf.Clamp01(v.volume * v.gain * masterVolume);
-        v.source.pitch = v.pitch * SlowPitch;
+        v.source.pitch = v.pitch * (v.steadyPitch ? 1f : SlowPitch);
     }
 
     void Update() {

@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -10,6 +11,7 @@ using UnityEngine.SceneManagement;
 [DefaultExecutionOrder(-500)]
 public class JuiceCoordinator : MonoBehaviour {
     public const string RootResourcePath = "Juice/JuiceRoot";
+    public const string SandboxSceneName = "JuiceTestScene";
 
     // Layers (see GAME_API.md)
     const int ShipLayer = 8, EnemyLayer = 13, EnemyProjectileLayer = 14, ShipProjectileLayer = 15, ShieldLayer = 17;
@@ -30,7 +32,21 @@ public class JuiceCoordinator : MonoBehaviour {
     [SerializeField] float shipTrailWidth = 0.55f;
     [SerializeField] float enemyTrailWidth = 0.6f;
 
+    [Header("Background")]
+    [Tooltip("Transparent marine snow / plankton / speed-streak bubbles over every gameplay scene. The opaque teal backdrop + light shafts are JuiceTestScene-only and never touch real levels.")]
+    [SerializeField] bool enableAmbientParticles = true;
+
+    [Header("Combat HUD (UI/Juice)")]
+    [SerializeField] UnityEngine.UIElements.VisualTreeAsset hudLayout;
+    [SerializeField] UnityEngine.UIElements.PanelSettings hudPanel;
+
+    [Header("Win / lose (must fit inside LevelManager.resultDelay = 2 s realtime)")]
+    [SerializeField] float winSlowMo = 0.3f;
+    [SerializeField] float loseSlowMo = 0.2f;
+
     PlayerJoinManager joinManager;
+    Coroutine endSequence;
+    float lastShipExplosion = -10f;
 
     // --- Runtime state (all juice-only) ---
     class ScaleAnim { public Transform t; public Vector3 baseScale; public float time; public bool warp; }
@@ -114,6 +130,11 @@ public class JuiceCoordinator : MonoBehaviour {
             ShieldModule.AnyBlocked += HandleShieldBlocked;
             ShieldModule.AnyBumped += HandleShieldBumped;
             ShieldModule.AnyScraped += HandleShieldScraped;
+            PlayerMovement.AnyJumped += HandleJumped;
+            PlayerMovement.AnyLanded += HandleLanded;
+            SpaceshipController.AnyOccupied += HandleOccupied;
+            SpaceshipController.AnyReleased += HandleReleased;
+            LevelManager.AnyStateChanged += HandleLevelState;
         } else {
             WeaponFire.AnyFired -= HandleFired;
             Projectile.AnyLaunched -= HandleLaunched;
@@ -130,6 +151,11 @@ public class JuiceCoordinator : MonoBehaviour {
             ShieldModule.AnyBlocked -= HandleShieldBlocked;
             ShieldModule.AnyBumped -= HandleShieldBumped;
             ShieldModule.AnyScraped -= HandleShieldScraped;
+            PlayerMovement.AnyJumped -= HandleJumped;
+            PlayerMovement.AnyLanded -= HandleLanded;
+            SpaceshipController.AnyOccupied -= HandleOccupied;
+            SpaceshipController.AnyReleased -= HandleReleased;
+            LevelManager.AnyStateChanged -= HandleLevelState;
         }
     }
 
@@ -161,11 +187,14 @@ public class JuiceCoordinator : MonoBehaviour {
         // Gameplay scenes only (sandbox or level): backdrop, ship, turrets, shields
         var level = LevelManager.Instance;
         if (level == null) return;
-        if (cam != null) JuiceAbyss.Attach(cam);
+        // The opaque backdrop is a sandbox placeholder only: real levels keep the team's own background and lighting
+        bool sandbox = SceneManager.GetActiveScene().name == SandboxSceneName;
+        if (cam != null) JuiceAbyss.Attach(cam, sandbox, enableAmbientParticles);
 
         if (level.Ship != null && !level.Ship.TryGetComponent(out ShipJuice _)) level.Ship.gameObject.AddComponent<ShipJuice>();
         foreach (var console in FindObjectsByType<SpaceshipController>(FindObjectsInactive.Include)) {
             if (console.Module != null) consoles[console.Module] = console;
+            if (!console.TryGetComponent(out ConsoleJuice _)) console.gameObject.AddComponent<ConsoleJuice>();
         }
         foreach (var weapon in FindObjectsByType<WeaponFire>(FindObjectsInactive.Include)) {
             if (!weapon.TryGetComponent(out TurretJuice tj)) tj = weapon.gameObject.AddComponent<TurretJuice>();
@@ -178,6 +207,19 @@ public class JuiceCoordinator : MonoBehaviour {
         foreach (var d in FindObjectsByType<Damageable>()) {
             if (d.gameObject.layer == EnemyLayer) CacheEnemyColor(d.gameObject);
         }
+        foreach (var player in FindObjectsByType<PlayerInteract>()) AddCrew(player.gameObject);
+        SpawnHud(level);
+    }
+
+    void SpawnHud(LevelManager level) {
+        if (hudLayout == null || hudPanel == null || ShipHud.Instance != null) return;
+        // Created in the active scene, so it goes away with it
+        var go = new GameObject("JuiceShipHud");
+        var doc = go.AddComponent<UnityEngine.UIElements.UIDocument>();
+        doc.panelSettings = hudPanel;
+        doc.visualTreeAsset = hudLayout;
+        var hud = go.AddComponent<ShipHud>();
+        hud.Init(level.Ship != null ? level.Ship.GetComponent<Damageable>() : null);
     }
 
     void ClearSceneState() {
@@ -190,10 +232,140 @@ public class JuiceCoordinator : MonoBehaviour {
         consoles.Clear();
         shieldJuice.Clear();
         turretJuice.Clear();
+        if (endSequence != null) StopCoroutine(endSequence);
+        endSequence = null;
     }
 
-    void HandlePlayerJoined(GameObject player) {
-        // Phase 4: add CrewJuice to the visual player
+    void HandlePlayerJoined(GameObject player) => AddCrew(player);
+
+    // Warp-in pop for enemies that don't come from an EnemySpawner (the sandbox showcase)
+    public static void WarpIn(GameObject enemy) {
+        if (Instance != null) Instance.HandleSpawned(null, enemy);
+    }
+
+    // Gameplay scenes only: the player here is the VISUAL one (PlayerAndSpaceshipSync parents it to the ship)
+    void AddCrew(GameObject player) {
+        if (!Enabled || player == null || LevelManager.Instance == null) return;
+        if (!player.TryGetComponent(out CrewJuice _)) player.AddComponent<CrewJuice>();
+    }
+
+    // =================================================================================================
+    // Crew + consoles
+    // =================================================================================================
+
+    void HandleJumped(PlayerMovement m) {
+        if (Enabled && m != null && m.TryGetComponent(out CrewJuice crew)) crew.Jumped();
+    }
+
+    void HandleLanded(PlayerMovement m, float fallSpeed) {
+        if (Enabled && m != null && m.TryGetComponent(out CrewJuice crew)) crew.Landed(fallSpeed);
+    }
+
+    void HandleOccupied(SpaceshipController console, PlayerInteract player) {
+        if (!Enabled || console == null || player == null) return;
+        ConsoleFeedback(console, player, true);
+    }
+
+    void HandleReleased(SpaceshipController console, PlayerInteract player) {
+        // PlayerInteract.OnDisable releases too (scene teardown): no click for that
+        if (!Enabled || console == null || player == null || !player.isActiveAndEnabled || !LevelGate.IsPlaying) return;
+        ConsoleFeedback(console, player, false);
+    }
+
+    void ConsoleFeedback(SpaceshipController console, PlayerInteract player, bool grab) {
+        Color color = CrewJuice.ColorOf(player);
+        if (console.TryGetComponent(out ConsoleJuice cj)) cj.Pulse(color, grab ? 1f : 0.6f);
+        if (player.TryGetComponent(out CrewJuice crew)) {
+            if (grab) crew.Grabbed(); else crew.Released();
+        }
+        JuiceAudio.Play(grab ? Sfx.ConsoleIn : Sfx.ConsoleOut, console.transform.position);
+        JuiceRumble.Player(player.Input, grab ? 0.2f : 0.12f, grab ? 0.35f : 0.2f, grab ? 0.09f : 0.06f);
+    }
+
+    // =================================================================================================
+    // Win / lose: slow-mo moments that fit inside LevelManager.resultDelay (2 s realtime). JuiceTime eases
+    // back to timeScale 1 on its own and resets again on the next scene load.
+    // =================================================================================================
+
+    void HandleLevelState(LevelManager.LevelState state) {
+        if (!Enabled || state == LevelManager.LevelState.Playing) return;
+        var level = LevelManager.Instance;
+        Transform ship = level != null && level.Ship != null ? level.Ship.transform : null;
+        if (endSequence != null) StopCoroutine(endSequence);
+        endSequence = StartCoroutine(state == LevelManager.LevelState.Won ? WinSequence(ship) : LoseSequence(ship));
+    }
+
+    // Like WaitForSecondsRealtime, on Time.unscaledTime (the same clock JuiceTime uses for slow-mo)
+    static IEnumerator WaitUnscaled(float seconds) {
+        float end = Time.unscaledTime + seconds;
+        while (Time.unscaledTime < end) yield return null;
+    }
+
+    IEnumerator WinSequence(Transform ship) {
+        Vector2 center = ship != null ? (Vector2)ship.position : Vector2.zero;
+        float r = ship != null ? HullRadius(ship.gameObject) : 8f;
+        JuiceTime.SlowMo(winSlowMo, 1.1f, 0.45f);
+        JuiceAudio.PlaySteady(Sfx.Win, center);
+        JuiceRumble.All(0.15f, 0.35f, 0.3f);
+        JuiceCamera.ZoomPunch(-0.06f);
+        JuiceCamera.Vignette(0.35f, JuiceVfx.Turquoise);
+        ShipHud.Instance?.ShowBanner(true, 0.12f);
+
+        JuiceVfx.Flash(center, r * 1.3f, JuiceVfx.Hdr(Color.Lerp(JuiceVfx.Turquoise, Color.white, 0.4f), 1.5f), 0.18f);
+        JuiceVfx.GlowRing(center, r * 0.9f, r * 2.4f, JuiceVfx.Hdr(JuiceVfx.Turquoise, 1.6f), 0.8f);
+        JuiceVfx.Ring(center, r, r * 2.2f, JuiceVfx.Hdr(Color.white, 4f), 0.6f, 0.35f);
+
+        // Waves of bioluminescent plankton + rising bubbles in the crew's colors, blooming outward from the hull
+        var colors = new List<Color>();
+        foreach (var crew in CrewJuice.All) if (crew != null) colors.Add(crew.Color);
+        if (colors.Count == 0) colors.AddRange(CrewJuice.Palette);
+        for (int wave = 0; wave < 5; wave++) {
+            int n = 14;
+            for (int i = 0; i < n; i++) {
+                float a = (i / (float)n + wave * 0.13f) * Mathf.PI * 2f;
+                Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                Color c = colors[(i + wave) % colors.Count];
+                Vector2 p = center + dir * r * Random.Range(0.95f, 1.15f);
+                JuiceVfx.Emit(JuiceVfx.Layer.Sparks, p, dir, 30f, 2, Random.Range(14f, 26f), c, Random.Range(0.4f, 0.7f), Random.Range(0.8f, 1.3f));
+                JuiceVfx.Motes(p + dir * Random.Range(1f, 4f), 2, c, 1.5f);
+            }
+            JuiceVfx.Bubbles(center + Random.insideUnitCircle * r, 12, r * 0.8f, 1f);
+            JuiceVfx.GlowRing(center, r * (1f + wave * 0.25f), r * (2f + wave * 0.4f), JuiceVfx.Hdr(colors[wave % colors.Count], 1.8f), 0.8f);
+            yield return WaitUnscaled(0.14f);
+        }
+        endSequence = null;
+    }
+
+    IEnumerator LoseSequence(Transform ship) {
+        Vector2 center = ship != null ? (Vector2)ship.position : Vector2.zero;
+        float r = ship != null ? HullRadius(ship.gameObject) : 8f;
+        JuiceTime.SlowMo(loseSlowMo, 1.3f, 0.5f);
+        JuiceAudio.PlaySteady(Sfx.Lose, center);
+        // Death/crash already blew the hull this frame; F5 or other fails get the opening blast here
+        if (Time.unscaledTime > lastShipExplosion + 0.25f) ShipExplosion(center + Random.insideUnitCircle * r * 0.5f);
+        ShipHud.Instance?.ShowBanner(false, 0.3f);
+
+        // Chained hull explosions over 0.8 s (realtime), walking around the hull
+        int count = 4;
+        float angle = Random.value * 360f;
+        for (int i = 0; i < count; i++) {
+            yield return WaitUnscaled(0.2f);
+            if (ship != null) center = ship.position;
+            angle += Random.Range(70f, 140f);
+            Vector2 dir = Quaternion.Euler(0f, 0f, angle) * Vector2.right;
+            Vector2 p = center + dir * r * Random.Range(0.55f, 1f);
+            bool last = i == count - 1;
+            Color glow = Color.Lerp(JuiceVfx.Amber, new Color(1f, 0.25f, 0.2f), Random.value);
+            JuiceVfx.Explosion(p, glow, last ? 1.5f : Random.Range(0.9f, 1.2f), new Color(0.25f, 0.35f, 0.45f));
+            JuiceVfx.Debris(p, dir, 120f, 6, 20f, new Color(0.25f, 0.35f, 0.45f), 0.5f, 0.9f);
+            JuiceAudio.Play(last ? Sfx.ShipExplode : Sfx.EnemyDie, p, last ? 1f : 0.8f, Random.Range(0.75f, 0.9f));
+            JuiceAudio.Play(Sfx.ShipHit, p, 0.6f, Random.Range(0.8f, 0.95f));
+            JuiceCamera.Shake(last ? 1f : 0.7f);
+            JuiceCamera.Kick(-dir, last ? 1.6f : 0.9f);
+            JuiceCamera.Vignette(1f, new Color(0.7f, 0f, 0.06f));
+            JuiceRumble.All(last ? 0.9f : 0.6f, last ? 0.9f : 0.5f, last ? 0.6f : 0.25f);
+        }
+        endSequence = null;
     }
 
     // =================================================================================================
@@ -505,6 +677,7 @@ public class JuiceCoordinator : MonoBehaviour {
     }
 
     void ShipExplosion(Vector2 point) {
+        lastShipExplosion = Time.unscaledTime;
         JuiceVfx.Explosion(point, Color.Lerp(JuiceVfx.Amber, JuiceVfx.Jelly, 0.35f), 1.6f, new Color(0.25f, 0.35f, 0.45f));
         JuiceAudio.Play(Sfx.ShipExplode, point);
         JuiceCamera.Shake(1f);

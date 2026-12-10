@@ -48,6 +48,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6612f81c4edf6a04da351d9787a2a8a4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::JuiceCoordinator
+  enemyWindup: 0.35
+  boltGlow: 3
+  shipTrailTime: 0.08
+  enemyTrailTime: 0.18
+  shipTrailWidth: 0.55
+  enemyTrailWidth: 0.6
+  hudLayout: {fileID: 9197481963319205126, guid: 60f879188357cf14a9feb1e7d45ddfde, type: 3}
+  hudPanel: {fileID: 11400000, guid: d340d8bd1cd4c3842afe2f07aaa86847, type: 2}
+  winSlowMo: 0.3
+  loseSlowMo: 0.2
 --- !u!114 &3288749445321418811
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -98,6 +108,9 @@ MonoBehaviour:
   squareSprite: {fileID: 7482667652216324306, guid: 311925a002f4447b3a28927169b83ea6, type: 3}
   sortingOrder: 50
   shipSortingOrder: 5
+  sparkGlow: 2.6
+  moteGlow: 2
+  bubbleGlow: 1.8
 --- !u!114 &3807421162617855252
 MonoBehaviour:
   m_ObjectHideFlags: 0

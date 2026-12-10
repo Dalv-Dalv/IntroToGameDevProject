@@ -5,7 +5,7 @@
 everything reacts, and it sounds lush and underwater. All glow comes from HDR colors, layered additive sprites and particles,
 and URP Bloom. **Never `Light2D`** (that is Teammate 4's system).
 **Baseline:** `PROJECT_OVERVIEW.md` (what exists) and `GAME_API.md` (layers, components, gotchas).
-**Status:** Phases 1–3 implemented (see the Progress Log).
+**Status:** All 4 phases implemented (see the Progress Log).
 
 ## How to use this plan
 - Do **one phase per session, in order**. Re-read this file and the relevant `GAME_API.md` section first.
@@ -372,4 +372,11 @@ juice (Teammate 4), new enemy types (Teammate 3), real art, and real audio (drop
   restores the black it cached in `Awake`); the muzzle flash rides an unscaled anchor (the barrel's scale is non-uniform,
   so a rotated child would shear). Sandbox: **F7** auto-fire, **F8** god mode, **F9** thrust demo, **F10** ship HP 25 %.
   Unity 6.6 note: `Object.GetInstanceID()` is a compile error and `FindObjectsSortMode` is deprecated.
-- [ ] Phase 4: Crew, HUD, win/lose, merge guide
+- [x] Phase 4: Crew, HUD, win/lose, merge guide (2026-12-10). New: `CrewJuice`, `ConsoleJuice` (console rim/halo glow in the
+  crew color, so the console sprite itself is never recolored), `ShipHud` + `UI/Juice/` (UXML/USS/TSS + `JuicePanelSettings`),
+  `JuiceAudio.PlaySteady` (win/lose stingers ignore the slow-mo pitch drop), `MERGE_GUIDE.md`.
+  Deviations: the loss banner reads **"SHIP DESTROYED"** (the HP label says "HULL BREACHED" at 0); the gamepad prompt shows
+  `RT` (Interact is the right trigger); the HP bar sits bottom centre. **Background:** the opaque abyss gradient + light
+  shafts now spawn **only in `JuiceTestScene`**; real levels keep the team's map art/lighting, and the transparent ambient
+  layers sit behind `JuiceCoordinator.enableAmbientParticles` on `JuiceRoot`. Sandbox: **F11** choreographed ~25 s
+  showcase (Shift+F11 records frames to `Temp/JuiceShowcase/` for ffmpeg; `demo_showcase.mp4` stays untracked).
