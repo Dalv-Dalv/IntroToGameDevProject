@@ -422,7 +422,7 @@ public class JuiceSandbox : MonoBehaviour {
         yield return Wait(0.5f);
         float shooterAngle = 25f;
         // Inside its 8 u detect radius (EnemyBrain), so it engages at once and starts charging shots
-        var shooter = Spawn("Shooter", null, ship, shooterAngle, 6.5f);
+        var shooter = Spawn("LanternJelly", "Shooter", ship, shooterAngle, 6.5f);
         float aimUntil = Time.unscaledTime + 3.6f;
         while (Time.unscaledTime < aimUntil) {
             if (shooter != null) shieldAimWorld = AngleTo(ship.position, shooter.transform.position);

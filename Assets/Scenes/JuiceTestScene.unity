@@ -699,6 +699,7 @@ MonoBehaviour:
   shipDamage: 10
   restartDelay: 2.5
   showLegend: 1
+  recordSize: {x: 1280, y: 720}
 --- !u!4 &1194122558
 Transform:
   m_ObjectHideFlags: 0
@@ -1051,7 +1052,7 @@ MonoBehaviour:
     weight: 2
   - prefab: {fileID: 4174231426927916540, guid: 0853ef1b52538404084798be60879965, type: 3}
     weight: 1
-  - prefab: {fileID: 1015663881743488737, guid: 6a9effce4b048b9489762d17a30f58a8, type: 3}
+  - prefab: {fileID: 2041675217895734941, guid: f3ab353b49152684dbbee2ac6e10ab61, type: 3}
     weight: 2
   - prefab: {fileID: 7101429863261581479, guid: 86d904b85ef9aae4f8dcbe111dc2b23c, type: 3}
     weight: 2
@@ -1064,7 +1065,7 @@ MonoBehaviour:
   shipRingDistance: {x: 8, y: 14}
   minDistanceFromHull: 6
   activationDistance: 0
-  clearance: 0.8
+  clearance: 2
   blockingLayers:
     serializedVersion: 2
     m_Bits: 8513
