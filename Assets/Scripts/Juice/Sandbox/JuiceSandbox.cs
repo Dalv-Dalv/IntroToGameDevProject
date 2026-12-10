@@ -23,7 +23,7 @@ using Random = UnityEngine.Random;
 // Phase 3 toggles (hands-free combat testing): F7 auto-fire (every turret aims at the nearest enemy and fires)
 //   · F8 god mode (ship HP refills) · F9 thrust demo (the ship cruises in a slow loop) · F10 ship HP to 25 % (low-HP state)
 // Upgrades (buttons only): Hydro-Boost · Shield pulse · Test reflect (a shot at the shield, pulsed back at a dummy enemy).
-// Phase 4: F11 = choreographed ~25 s showcase (overlay hidden): crew → combat → shield → damage → win.
+// Phase 4: F11 = choreographed ~30 s showcase (overlay hidden): crew → boost + combat → shield reflect + scrape → wall bounces → win.
 //   Shift+F11 also records it in real time (async GPU readback, JPEG encoded off the main thread, so the game keeps
 //   its frame rate) into Temp/JuiceShowcase/ + a timestamped frames.ffconcat for ffmpeg:
 //     ffmpeg -f concat -safe 0 -i Temp/JuiceShowcase/frames.ffconcat -vf fps=30 -c:v libx264 -pix_fmt yuv420p demo_showcase.mp4
@@ -188,6 +188,7 @@ public class JuiceSandbox : MonoBehaviour {
         if (showcase != null) {
             DriveCombat();
             DriveShowcaseShield();
+            DriveShowcaseFlight();
             var jc = JuiceCamera.Main;
             if (jc != null && zoomTarget != null) jc.BaseSize = Mathf.Lerp(jc.BaseSize, zoomTarget.Value, 1f - Mathf.Exp(-3.5f * Time.unscaledDeltaTime));
             return; // hands off: the showcase owns every toggle until it ends
@@ -375,7 +376,7 @@ public class JuiceSandbox : MonoBehaviour {
     }
 
     // =================================================================================================
-    // F11 showcase: a choreographed ~25 s tour of every juice feature. Sandbox-only puppeting of the crew uses
+    // F11 showcase: a choreographed ~30 s tour of every juice feature. Sandbox-only puppeting of the crew uses
     // reflection on PlayerMovement/PlayerInteract privates, so no shared script needs a "demo mode".
     // Timing runs on Time.unscaledTime (real time), unaffected by slow-mo and hitstop.
     // =================================================================================================
@@ -397,6 +398,7 @@ public class JuiceSandbox : MonoBehaviour {
     PlayerMovement puppet;
     PlayerInteract puppetInteract;
     float puppetMoveX;
+    Vector2? flyTo;      // where the showcase steers the ship; null = hands off
     float? shieldAimWorld; // degrees, world space; null = leave the shield alone
     EnemySpawner spawner;
 
@@ -443,101 +445,147 @@ public class JuiceSandbox : MonoBehaviour {
             zoomTarget = zoomRestore * 0.42f; // close on the crew deck
         }
         if (record) BeginRecording();
-        yield return Wait(0.9f);
+        yield return Wait(0.5f);
 
-        // ---- 1. Crew (≈ 5.5 s): run + hop, jump (dust), back, jump, walk to the right turret console, grab, release
+        // ---- 1. Crew & clarity (≈ 4 s): run + hop, jump (dust), console glow + prompt, grab (tether, player-colored turret, aim sight)
         if (puppet != null) {
-            puppetMoveX = 1f;
-            yield return Wait(0.45f);
-            Jump();
-            yield return Wait(0.6f);
+            var target = NearestSameDeckConsole(); // while standing: it compares deck heights
             puppetMoveX = -1f;
-            yield return Wait(0.55f);
+            yield return Wait(0.4f);
             Jump();
-            yield return Wait(0.75f);
-            var target = NearestSameDeckConsole();
-            float until = Time.unscaledTime + 3f;
+            yield return Wait(0.5f);
+            float until = Time.unscaledTime + 2.5f;
+            bool hopped = false;
             while (target != null && Time.unscaledTime < until && puppetInteract.Focus != target) {
-                puppetMoveX = Mathf.Sign(ShipLocal(target.transform).x - ShipLocal(puppet.transform).x);
+                float dx = ShipLocal(target.transform).x - ShipLocal(puppet.transform).x;
+                puppetMoveX = Mathf.Sign(dx);
+                if (!hopped && Mathf.Abs(dx) < 5f) { hopped = true; Jump(); }
                 yield return null;
             }
             puppetMoveX = 0f;
-            yield return Wait(0.8f);          // glow + prompt
-            if (target != null) Grab(target); // click + squash
-            yield return Wait(1.1f);
-            puppetInteract.ReleaseCurrentModule(); // click + pop
-            yield return Wait(0.35f);
-            // Walk back toward the middle of the deck, so the prompt clears for the rest of the show
-            float away = target != null ? -Mathf.Sign(ShipLocal(target.transform).x - ShipLocal(puppet.transform).x) : 1f;
-            puppetMoveX = away;
-            yield return Wait(0.9f);
-            puppetMoveX = 0f;
+            yield return Wait(0.6f);
+            if (target != null) Grab(target);
+            if (target != null && target.Module is WeaponFire turret) {
+                // Swing the barrel so the aim sight reads (the crew member's own input is idle and writes zero every frame)
+                Quaternion rest = turret.transform.localRotation;
+                for (float t = 0f; t < 1.3f; t += Time.unscaledDeltaTime) {
+                    turret.transform.localRotation = rest * Quaternion.Euler(0f, 0f, 28f * Mathf.Sin(t * 4.5f));
+                    yield return null;
+                }
+                turret.transform.localRotation = rest;
+            }
+            puppetInteract.ReleaseCurrentModule(); // an operator's idle input would hold this turret's fire
+            puppetMoveX = -1f; // step away so the prompt clears
         }
 
-        // ---- 2. Combat on the move (≈ 6 s): hydro-jet wake + speed streaks, turrets, kills with hitstop
-        if (zoomTarget != null) zoomTarget = zoomRestore;
-        thrustHome = ship.position;
-        thrustDemo = true;
+        // ---- 2. Flight, boost & combat (≈ 6 s): S-curve to a spot in front of the nearest pillar, boosts, turrets, kills, pings
+        ship.TryGetComponent(out MovementModule move);
+        Transform pillar = NearestPillar(ship.position);
+        Vector2 start = ship.position;
+        Vector2 toPillar = pillar != null ? (Vector2)pillar.position - start : new Vector2(50f, 0f);
+        Vector2 stop = start + toPillar - toPillar.normalized * 27f;
+        float heading = AngleTo(Vector2.zero, toPillar);
+        zoomTarget = zoomRestore * 0.8f;
+        flyTo = start + (Vector2)(Quaternion.Euler(0f, 0f, 65f) * toPillar.normalized * 26f);
+        yield return Wait(0.6f);
+        puppetMoveX = 0f;
+        if (move != null) move.TryBoost();
+        yield return Wait(0.8f);
+        for (int i = 0; i < 3; i++) Spawn(i == 1 ? "Rammer" : "Basic", "Basic", ship, heading - 70f + i * 85f, 7.5f);
+        flyTo = stop;
+        yield return Wait(0.7f); // pings point them out before the turrets open up
         autoFire = true;
-        for (int i = 0; i < 3; i++) {
-            Spawn("Rammer", "Basic", ship, 70f + i * 110f, 13f);
-            yield return Wait(0.5f);
-        }
-        yield return Wait(3.6f);
-        Spawn("Basic", "Rammer", ship, 200f, 12f);
-        yield return Wait(1.2f);
-
-        // ---- 3. Shield (≈ 6.5 s): shooter charge-up, shield swings to block, latcher sticks, shield scrapes it off
-        thrustDemo = false;
-        if (ship.TryGetComponent(out MovementModule move)) move.SetMoveInput(Vector2.zero);
+        yield return Wait(1.0f);
+        Spawn("Basic", "Rammer", ship, heading + 60f, 7.5f);
+        Spawn("Rammer", "Basic", ship, heading - 50f, 7.5f);
+        yield return Wait(0.5f);
+        if (move != null) move.TryBoost();
+        yield return Wait(1.9f);
+        KillAllEnemies();
         autoFire = false;
         ReleaseTurrets();
-        KillAllEnemies();
+
+        // ---- 3. Shield (≈ 7 s): shooter charges pink, Hydro-Pulse sends the bolt back cyan; a latcher gets scraped off
+        float shooterAngle = AngleTo(ship.position, pillar != null ? (Vector2)pillar.position : stop) - 110f;
+        zoomTarget = zoomRestore * 0.75f;
+        shieldAimWorld = shooterAngle;
         yield return Wait(0.5f);
-        float shooterAngle = 25f;
-        // Inside its 8 u detect radius (EnemyBrain), so it engages at once and starts charging shots
-        var shooter = Spawn("Shooter", null, ship, shooterAngle, 6.5f);
-        float aimUntil = Time.unscaledTime + 3.6f;
-        while (Time.unscaledTime < aimUntil) {
+        var shooter = Spawn("Shooter", null, ship, shooterAngle, 7.5f);
+        if (shooter != null) {
+            if (shooter.TryGetComponent(out EnemyMover mover)) mover.PauseSteering(6f); // holds its range, just outside the pulse
+            if (shooter.TryGetComponent(out Damageable shooterHp)) SetHealth(shooterHp, 1f);  // so its own bolt finishes it
+        }
+        Projectile bolt = null;
+        float boltUntil = Time.unscaledTime + 3.5f;
+        while (Time.unscaledTime < boltUntil) {
             if (shooter != null) shieldAimWorld = AngleTo(ship.position, shooter.transform.position);
+            if (bolt == null) foreach (var shot in FindObjectsByType<Projectile>()) if (shot.gameObject.layer == 14 && !shot.IsSpent) bolt = shot;
+            if (bolt != null && shield != null &&
+                Vector2.Distance(bolt.transform.position, ship.position) - shield.OuterRadius < bolt.Velocity.magnitude * 0.08f) {
+                shield.TryPulse(true);
+                break;
+            }
             yield return null;
         }
-        // Latcher on the far side, away from the arc, so it can stick before the sweep
-        float latchAngle = (shieldAimWorld ?? 0f) + 180f;
-        shieldAimWorld = (shieldAimWorld ?? 0f); // hold the arc toward the shooter
-        var latcher = Spawn("Latcher", null, ship, latchAngle, 6f);
-        float latchUntil = Time.unscaledTime + 3.5f;
+        yield return Wait(0.9f); // the bolt flies home
+        if (shooter != null && shooter.TryGetComponent(out Damageable left)) left.Kill();
+
+        shieldAimWorld ??= shooterAngle; // hold the arc while the latcher sticks on the far side
+        var latcher = Spawn("Latcher", null, ship, shieldAimWorld.Value + 130f, 2.5f);
         HullAttacher attacher = latcher != null ? latcher.GetComponent<HullAttacher>() : null;
+        float latchUntil = Time.unscaledTime + 2.5f;
         while (attacher != null && !attacher.IsAttached && Time.unscaledTime < latchUntil) yield return null;
-        yield return Wait(0.6f);
+        yield return Wait(0.9f); // urgent ping + clang
         if (attacher != null && attacher.IsAttached) {
-            // Sweep across the latched enemy: aim past it, the swept-angle test pops it off
-            float anchor = AngleTo(ship.position, attacher.transform.position);
-            float sweepUntil = Time.unscaledTime + 2f;
-            shieldAimWorld = anchor + 40f;
+            shieldAimWorld = AngleTo(ship.position, attacher.transform.position) + 40f; // sweep past it: scrape blast
+            float sweepUntil = Time.unscaledTime + 1.5f;
             while (attacher != null && attacher.IsAttached && Time.unscaledTime < sweepUntil) yield return null;
         }
+        yield return Wait(0.6f);
+        KillAllEnemies();
+
+        // ---- 4. Wall cushion vs bare crash (≈ 6 s)
+        if (hp != null) hp.Heal(hp.MaxHealth);
+        bool cushioned = false, crashed = false;
+        Action<ShieldModule, Vector2, Vector2, float> onCushion = (_, _, _, _) => cushioned = true;
+        Action<ShipCrashDetector.WallBounce> onCrash = _ => crashed = true;
+        ShieldModule.AnyWallBounced += onCushion;
+        ShipCrashDetector.AnyWallBounce += onCrash;
+        if (pillar != null) {
+            zoomTarget = zoomRestore * 0.75f;
+            shieldAimWorld = AngleTo(ship.position, pillar.position);
+            yield return Wait(0.6f); // the arc swings to face the rock
+            flyTo = pillar.position;
+            if (move != null) move.TryBoost();
+            float bounceUntil = Time.unscaledTime + 2.5f;
+            while (!cushioned && Time.unscaledTime < bounceUntil) yield return null;
+            flyTo = null;
+            if (move != null) move.SetMoveInput(Vector2.zero);
+            yield return Wait(0.5f);
+            shieldAimWorld = AngleTo(ship.position, pillar.position) + 140f; // arc out of the way: bare hull next
+            yield return Wait(0.7f);
+            flyTo = pillar.position;
+            crashed = false;
+            bool weakened = false;
+            float crashUntil = Time.unscaledTime + 2.5f;
+            while (!crashed && Time.unscaledTime < crashUntil) {
+                // Just before contact, so the crash itself drops the bar into critical in one chunk
+                if (!weakened && hp != null && HullGap(ship, pillar) < 0.35f) { weakened = true; SetHealth(hp, 42f * hp.MaxHealth / 100f); }
+                yield return null;
+            }
+            flyTo = null;
+            if (move != null) move.SetMoveInput(Vector2.zero);
+        }
+        ShieldModule.AnyWallBounced -= onCushion;
+        ShipCrashDetector.AnyWallBounce -= onCrash;
+        yield return Wait(2f); // sparks, stagger, HULL CRITICAL
         shieldAimWorld = null;
         if (shield != null) shield.SetMoveInput(Vector2.zero);
-        autoFire = true;
-        yield return Wait(1.4f);
-        autoFire = false;
-        ReleaseTurrets();
-        KillAllEnemies();
-        yield return Wait(0.4f);
 
-        // ---- 4. Taking damage (≈ 4 s): hull hits (HP chunk, shake, red pulse), then critical (alarm, murk)
-        for (int i = 0; i < 3; i++) {
-            DamageShip();
-            yield return Wait(0.55f);
-        }
-        LowHealth();
-        yield return Wait(2.6f);
-
-        // ---- 5. Win (≈ 2.6 s): slow-mo bioluminescent celebration + banner, then restart
-        if (zoomTarget != null) zoomTarget = zoomRestore * 0.8f; // push in for the moment
+        // ---- 5. Finale (≈ 4 s): slow-mo bioluminescent celebration + banner, then restart
+        zoomTarget = zoomRestore * 0.7f;
         level.Complete();
-        yield return Wait(2.6f);
+        yield return Wait(3.8f);
 
         yield return FinishRecording();
         ShowcaseRunning = false;
@@ -679,6 +727,27 @@ public class JuiceSandbox : MonoBehaviour {
         float delta = Mathf.DeltaAngle(shield.Angle, desiredLocal);
         shield.SetMoveInput(new Vector2(-Mathf.Clamp(delta / 18f, -1f, 1f), 0f)); // right = clockwise
     }
+
+    void DriveShowcaseFlight() {
+        var ship = LevelManager.Instance != null ? LevelManager.Instance.Ship : null;
+        if (flyTo == null || ship == null || !ship.TryGetComponent(out MovementModule movement)) return;
+        movement.SetMoveInput(Vector2.ClampMagnitude((flyTo.Value - ship.position) * 0.2f, 1f));
+    }
+
+    static Transform NearestPillar(Vector2 from) {
+        Transform best = null;
+        foreach (var c in FindObjectsByType<Collider2D>()) {
+            if (!c.name.StartsWith("Pillar")) continue;
+            if (best == null || ((Vector2)c.transform.position - from).sqrMagnitude < ((Vector2)best.position - from).sqrMagnitude) best = c.transform;
+        }
+        return best;
+    }
+
+    static float HullGap(Rigidbody2D ship, Transform wall) =>
+        ship.TryGetComponent(out Collider2D hull) && wall.TryGetComponent(out Collider2D rock) ? hull.Distance(rock).distance : float.MaxValue;
+
+    // Silent (no damage event): the next real hit shows the whole drop as one chunk
+    static void SetHealth(Damageable d, float value) => typeof(Damageable).GetProperty(nameof(Damageable.Health)).SetValue(d, value);
 
     // Spawns a prefab from the scene's EnemySpawner list (by name), with the coordinator's warp-in pop
     GameObject Spawn(string name, string fallback, Rigidbody2D ship, float angleDeg, float fromHull) {
