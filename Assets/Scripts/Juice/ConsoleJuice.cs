@@ -6,6 +6,7 @@ using UnityEngine;
 // - Focused by a free player (CrewJuice.SetFocus each frame): bright, breathing glow in that player's color.
 // - Occupied: a dimmer steady glow in the operator's color, so you can see who is on which station.
 // - Pulse(): a punchy flash + scale bump on grab/release.
+// - Tether(): a quick energy pulse that races from the console to the module it controls, in the operator's color.
 public class ConsoleJuice : MonoBehaviour {
     [SerializeField] float focusIntensity = 1.6f;
     [SerializeField] float occupiedIntensity = 0.8f;
@@ -60,6 +61,7 @@ public class ConsoleJuice : MonoBehaviour {
         if (source == null || rim == null) return;
         float dt = Time.unscaledDeltaTime;
         breatheTime += dt;
+        UpdateTether(Mathf.Min(dt, 0.05f));
 
         bool focused = focusFrame >= Time.frameCount - 1;
         var op = console != null ? console.CurrentOperator : null;
@@ -95,5 +97,108 @@ public class ConsoleJuice : MonoBehaviour {
     void OnDisable() {
         if (rim != null) rim.enabled = false;
         if (halo != null) halo.enabled = false;
+        EndTether();
+    }
+
+    void OnDestroy() {
+        if (beam != null) Destroy(beam.gameObject);
+    }
+
+    // --- Energy tether ---
+
+    const int TetherPoints = 14;
+    [SerializeField] float tetherDuration = 0.4f;
+
+    LineRenderer beam, beamGlow;
+    SpriteRenderer beamHead;
+    System.Func<Vector2> tetherTarget;
+    Color tetherColor;
+    float tetherT = -1f;
+    bool tetherLanded;
+    readonly Vector3[] tetherPoints = new Vector3[TetherPoints];
+
+    Vector2 ConsoleCenter => source != null ? source.bounds.center : transform.position;
+
+    // target is read every frame, so the beam stays glued to the moving ship
+    public void Tether(System.Func<Vector2> target, Color color) {
+        if (target == null || JuiceVfx.LineMaterial(1f) == null) return;
+        if (beam == null) BuildBeam();
+        tetherTarget = target;
+        tetherColor = color;
+        tetherT = 0f;
+        tetherLanded = false;
+        beam.enabled = beamGlow.enabled = beamHead.enabled = true;
+        UpdateTether(0f);
+    }
+
+    void BuildBeam() {
+        var go = new GameObject("JuiceTether");
+        beam = BeamLine(go, 3.2f, JuiceVfx.EffectSortingOrder + 2);
+        var g = new GameObject("Glow");
+        g.transform.SetParent(go.transform, false);
+        beamGlow = BeamLine(g, 1.1f, JuiceVfx.EffectSortingOrder + 1);
+        var h = new GameObject("Head");
+        h.transform.SetParent(go.transform, false);
+        beamHead = h.AddComponent<SpriteRenderer>();
+        beamHead.sprite = JuiceVfx.HaloSprite;
+        if (JuiceVfx.SpriteMaterial != null) beamHead.sharedMaterial = JuiceVfx.SpriteMaterial;
+        beamHead.sortingOrder = JuiceVfx.EffectSortingOrder + 3;
+    }
+
+    static LineRenderer BeamLine(GameObject go, float intensity, int order) {
+        var line = go.AddComponent<LineRenderer>();
+        line.sharedMaterial = JuiceVfx.LineMaterial(intensity);
+        line.useWorldSpace = true;
+        line.positionCount = TetherPoints;
+        line.numCapVertices = 4;
+        line.textureMode = LineTextureMode.Stretch;
+        line.sortingOrder = order;
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return line;
+    }
+
+    void UpdateTether(float dt) {
+        if (tetherT < 0f) return;
+        tetherT += dt;
+        float k = tetherT / tetherDuration;
+        if (k >= 1f || !JuiceCoordinator.ConsoleTetherOn) { EndTether(); return; }
+
+        Vector2 from = ConsoleCenter, to = tetherTarget();
+        Vector2 d = to - from;
+        Vector2 bend = new Vector2(-d.y, d.x) * 0.08f; // a gentle arc, so it reads as energy rather than a ruler line
+        // The head races out, the tail catches up
+        float head = 1f - Mathf.Pow(1f - Mathf.Clamp01(k / 0.55f), 3f);
+        float tail = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 1f, k));
+        for (int i = 0; i < TetherPoints; i++) {
+            float u = Mathf.Lerp(tail, head, i / (float)(TetherPoints - 1));
+            tetherPoints[i] = from + d * u + bend * (4f * u * (1f - u));
+        }
+        beam.SetPositions(tetherPoints);
+        beamGlow.SetPositions(tetherPoints);
+
+        float fade = 1f - Mathf.InverseLerp(0.7f, 1f, k);
+        Color hot = Color.Lerp(tetherColor, Color.white, 0.45f);
+        beam.startColor = new Color(hot.r, hot.g, hot.b, 0.25f * fade);
+        beam.endColor = new Color(hot.r, hot.g, hot.b, fade);
+        beam.startWidth = 0.15f;
+        beam.endWidth = 0.4f;
+        beamGlow.startColor = new Color(tetherColor.r, tetherColor.g, tetherColor.b, 0.1f * fade);
+        beamGlow.endColor = new Color(tetherColor.r, tetherColor.g, tetherColor.b, 0.6f * fade);
+        beamGlow.startWidth = 0.5f;
+        beamGlow.endWidth = 1.4f;
+        beamHead.transform.position = tetherPoints[TetherPoints - 1];
+        beamHead.transform.localScale = Vector3.one * Mathf.Lerp(1.3f, 2.4f, head);
+        beamHead.color = JuiceVfx.Hdr(hot, 3f) * new Color(1f, 1f, 1f, fade);
+
+        if (!tetherLanded && k >= 0.5f) {
+            tetherLanded = true;
+            JuiceVfx.Flash(to, 3.4f, JuiceVfx.Hdr(hot, 3.5f), 0.2f);
+            JuiceVfx.Ring(to, 0.4f, 2.6f, JuiceVfx.Hdr(tetherColor, 3f), 0.3f, 0.14f);
+        }
+    }
+
+    void EndTether() {
+        tetherT = -1f;
+        if (beam != null) beam.enabled = beamGlow.enabled = beamHead.enabled = false;
     }
 }

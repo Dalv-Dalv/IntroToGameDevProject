@@ -6,6 +6,8 @@ using UnityEngine;
 // - A soft glowing accent along the dark barrel and a pilot light at its tip, so turrets read against the abyss.
 //   The accent heats up with each shot and cools down.
 // - The operator's rumble.
+// - While manned: the accent + tip light shift to the operator's player color, and a thin fading aim line runs from
+//   the barrel to the first enemy or wall (up to sightRange).
 public class TurretJuice : MonoBehaviour {
     [SerializeField] float recoilDistance = 0.55f;   // world units at the barrel
     [SerializeField] float springFrequency = 7f;
@@ -38,6 +40,7 @@ public class TurretJuice : MonoBehaviour {
         // The console that drives this module (for the operator's rumble)
         var ship = GetComponentInParent<Rigidbody2D>();
         if (ship == null) return;
+        shipBody = ship;
         foreach (var c in ship.GetComponentsInChildren<SpaceshipController>(true)) {
             if (c.Module == weapon) { console = c; break; }
         }
@@ -135,6 +138,94 @@ public class TurretJuice : MonoBehaviour {
         JuiceRumble.Operator(console, 0.1f, 0.2f, 0.06f);
     }
 
+    // --- Operator color + aim sight ---
+
+    [Header("While manned")]
+    [SerializeField, Range(0f, 1f)] float operatorTint = 0.85f;
+    [SerializeField] float sightRange = 18f;
+    [SerializeField] float sightWidth = 0.3f;
+    [SerializeField, Range(0f, 1f)] float sightAlpha = 0.5f;
+
+    const int EnemyLayer = 13;
+    readonly RaycastHit2D[] sightHits = new RaycastHit2D[16];
+
+    Color operatorColor = JuiceVfx.Aqua;
+    float tint;     // 0 = default color, 1 = the operator's
+    float sight;    // 0..1 fade
+    LineRenderer sightLine;
+    SpriteRenderer sightDot;
+    Rigidbody2D shipBody;
+
+    PlayerInteract Operator => console != null ? console.CurrentOperator : null;
+    Color AccentColor => Color.Lerp(BoltColor, operatorColor, tint * operatorTint);
+
+    void UpdateOperatorColor(float dt) {
+        var op = JuiceCoordinator.PlayerColoredModulesOn ? Operator : null;
+        if (op != null) operatorColor = CrewJuice.ColorOf(op);
+        tint = Mathf.MoveTowards(tint, op != null ? 1f : 0f, dt * 5f);
+    }
+
+    void UpdateSight(float dt) {
+        bool on = JuiceCoordinator.TurretAimSightOn && Operator != null && LevelGate.IsPlaying;
+        sight = Mathf.MoveTowards(sight, on ? 1f : 0f, dt * (on ? 6f : 8f));
+        if (sightLine == null) {
+            if (!on || JuiceVfx.LineMaterial(1f) == null) return;
+            BuildSight();
+        }
+        bool visible = sight > 0.001f;
+        sightLine.enabled = visible;
+        if (!visible) { sightDot.enabled = false; return; }
+
+        Vector2 from = Tip, dir = weapon.AimDirection;
+        float length = sightRange;
+        bool hit = false, enemy = false;
+        var filter = new ContactFilter2D { useTriggers = true };
+        filter.SetLayerMask((1 << EnemyLayer) | (1 << 0) | (1 << 6)); // Enemy, Default, Ground
+        int n = Physics2D.Raycast(from, dir, filter, sightHits, sightRange);
+        for (int i = 0; i < n; i++) {
+            var col = sightHits[i].collider;
+            bool isEnemy = col.gameObject.layer == EnemyLayer; // latched enemies are triggers, so they count too
+            if (!isEnemy && (col.isTrigger || shipBody != null && (col.attachedRigidbody == shipBody || col.transform.IsChildOf(shipBody.transform)))) continue;
+            if (sightHits[i].distance >= length) continue;
+            length = sightHits[i].distance;
+            hit = true;
+            enemy = isEnemy;
+        }
+
+        Vector2 start = from + dir * 0.35f, end = from + dir * Mathf.Max(0.4f, length);
+        sightLine.SetPosition(0, start);
+        sightLine.SetPosition(1, end);
+        // Fades out with distance: full range ends at zero, a clipped line still reads where it lands
+        Color c = Color.Lerp(AccentColor, Color.white, 0.15f);
+        float a = sightAlpha * sight * (enemy ? 1.4f : 1f);
+        sightLine.startColor = new Color(c.r, c.g, c.b, Mathf.Clamp01(a));
+        sightLine.endColor = new Color(c.r, c.g, c.b, Mathf.Clamp01(a * (1f - length / sightRange)));
+
+        sightDot.enabled = hit;
+        if (!hit) return;
+        sightDot.transform.position = end;
+        sightDot.transform.localScale = Vector3.one * (enemy ? 1.3f : 0.8f);
+        sightDot.color = JuiceVfx.Hdr(c, enemy ? 2.4f : 1.3f) * new Color(1f, 1f, 1f, sight * (enemy ? 0.9f : 0.5f));
+    }
+
+    // World-space objects of their own (not children: the turret's scale would distort them)
+    void BuildSight() {
+        sightLine = new GameObject("JuiceAimSight").AddComponent<LineRenderer>();
+        sightLine.sharedMaterial = JuiceVfx.LineMaterial(1.5f);
+        sightLine.useWorldSpace = true;
+        sightLine.positionCount = 2;
+        sightLine.widthMultiplier = sightWidth;
+        sightLine.widthCurve = AnimationCurve.Linear(0f, 1f, 1f, 0.6f);
+        sightLine.textureMode = LineTextureMode.Stretch;
+        sightLine.sortingOrder = 7; // over the hull and enemies, under the shield and effects
+        sightLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        sightDot = new GameObject("JuiceAimDot").AddComponent<SpriteRenderer>();
+        sightDot.sprite = JuiceVfx.HaloSprite;
+        if (JuiceVfx.SpriteMaterial != null) sightDot.sharedMaterial = JuiceVfx.SpriteMaterial;
+        sightDot.sortingOrder = 8;
+        sightDot.enabled = false;
+    }
+
     void LateUpdate() {
         float dt = Time.deltaTime;
         if (dt <= 0f || barrel == null) return; // hold the pose during hitstop
@@ -160,13 +251,16 @@ public class TurretJuice : MonoBehaviour {
 
         UpdateMuzzle();
         TintBarrel();
+        UpdateOperatorColor(dt);
+        UpdateSight(dt);
 
         heat = Mathf.Max(0f, heat - heatDecay * dt * Mathf.Max(0.35f, heat));
         if (accent != null) {
             float g = accentGlow + heat * heatGlow;
             float breathe = 0.9f + 0.1f * Mathf.Sin(Time.time * 2.2f + phase);
-            accent.color = JuiceVfx.Hdr(Color.Lerp(BoltColor, Color.white, heat * 0.35f), g * breathe) * new Color(1f, 1f, 1f, 0.7f);
-            tipLight.color = JuiceVfx.Hdr(BoltColor, (1.6f + heat * 3f) * breathe);
+            Color glowColor = AccentColor;
+            accent.color = JuiceVfx.Hdr(Color.Lerp(glowColor, Color.white, heat * 0.35f), g * breathe) * new Color(1f, 1f, 1f, 0.7f);
+            tipLight.color = JuiceVfx.Hdr(glowColor, (1.6f + heat * 3f) * breathe);
         }
 
         if (flash != null) {
@@ -184,6 +278,8 @@ public class TurretJuice : MonoBehaviour {
     void OnDestroy() {
         if (barrel != null) barrel.localPosition = barrelRest;
         if (muzzle != null) Destroy(muzzle.gameObject);
+        if (sightLine != null) Destroy(sightLine.gameObject);
+        if (sightDot != null) Destroy(sightDot.gameObject);
         if (body != null) body.localScale = bodyScaleRest;
     }
 }

@@ -20,6 +20,34 @@ public class JuiceCoordinator : MonoBehaviour {
     public static bool Enabled = true;
     public static JuiceCoordinator Instance { get; private set; }
 
+    [Header("Feature toggles (flip them live in Play Mode on the JuiceRoot under DontDestroyOnLoad)")]
+    [Tooltip("Steering console + Interact: a burst of speed in the steering direction (gameplay + juice)")]
+    [SerializeField] bool enableBoost = true;
+    [Tooltip("Shield console + Interact: reflects enemy shots and blasts enemies in front of the arc (gameplay + juice)")]
+    [SerializeField] bool enableShieldPulse = true;
+    [Tooltip("Grabbing a console fires an energy beam to the module it controls")]
+    [SerializeField] bool enableConsoleTether = true;
+    [Tooltip("A manned turret's barrel glow and a manned shield's edges take the operator's color")]
+    [SerializeField] bool enablePlayerColoredModules = true;
+    [Tooltip("Thin aim line from every manned turret")]
+    [SerializeField] bool enableTurretAimSight = true;
+    [Tooltip("Cabin sparks + crew stagger when the hull is hit or bounces off a wall")]
+    [SerializeField] bool enableInteriorReactions = true;
+    [Tooltip("Chevrons around the hull pointing at latched and engaged enemies")]
+    [SerializeField] bool enableThreatPings = true;
+    [Tooltip("Quiet deep-ocean loop in gameplay scenes")]
+    [SerializeField] bool enableUnderwaterAmbience = true;
+    [SerializeField, Range(0f, 1f)] float ambienceVolume = 0.12f;
+    [Tooltip("Fade in from the abyss after every scene load")]
+    [SerializeField] bool enableSceneFade = true;
+
+    public static bool ConsoleTetherOn => Enabled && Instance != null && Instance.enableConsoleTether;
+    public static bool PlayerColoredModulesOn => Enabled && Instance != null && Instance.enablePlayerColoredModules;
+    public static bool TurretAimSightOn => Enabled && Instance != null && Instance.enableTurretAimSight;
+    public static bool InteriorReactionsOn => Enabled && Instance != null && Instance.enableInteriorReactions;
+    public static bool ThreatPingsOn => Enabled && Instance != null && Instance.enableThreatPings;
+    public static bool SceneFadeOn => Enabled && Instance != null && Instance.enableSceneFade;
+
     [Header("Gameplay-affecting (documented in MERGE_GUIDE.md)")]
     [Tooltip("Enemy launchers hold each shot this long while a charge orb telegraphs it (ProjectileLauncher.DefaultWindup)")]
     [SerializeField] float enemyWindup = 0.35f;
@@ -108,6 +136,20 @@ public class JuiceCoordinator : MonoBehaviour {
         SceneManager.sceneLoaded += OnSceneLoaded;
         Subscribe(true);
         ProjectileLauncher.DefaultWindup = enemyWindup;
+        PushToggles();
+        JuiceFade.Create(transform, hudPanel);
+    }
+
+    void Update() {
+        PushToggles();
+        // Keep-alive loop: it fades out by itself when the gameplay scene (or the toggle) goes away
+        if (Enabled && enableUnderwaterAmbience && LevelManager.Instance != null) JuiceAudio.LoopAmbient(Sfx.Ambience, this, ambienceVolume);
+    }
+
+    // The two toggles that change gameplay live on their modules, which know nothing about juice
+    void PushToggles() {
+        MovementModule.BoostEnabled = enableBoost;
+        ShieldModule.PulseEnabled = enableShieldPulse;
     }
 
     void OnDestroy() {
@@ -137,6 +179,10 @@ public class JuiceCoordinator : MonoBehaviour {
             ShieldModule.AnyBumped += HandleShieldBumped;
             ShieldModule.AnyScraped += HandleShieldScraped;
             ShieldModule.AnyWallBounced += HandleShieldWallBounced;
+            ShieldModule.AnyPulsed += HandleShieldPulsed;
+            ShieldModule.AnyReflected += HandleShieldReflected;
+            MovementModule.AnyBoosted += HandleBoosted;
+            MovementModule.AnyBoostReady += HandleBoostReady;
             PlayerMovement.AnyJumped += HandleJumped;
             PlayerMovement.AnyLanded += HandleLanded;
             SpaceshipController.AnyOccupied += HandleOccupied;
@@ -160,6 +206,10 @@ public class JuiceCoordinator : MonoBehaviour {
             ShieldModule.AnyBumped -= HandleShieldBumped;
             ShieldModule.AnyScraped -= HandleShieldScraped;
             ShieldModule.AnyWallBounced -= HandleShieldWallBounced;
+            ShieldModule.AnyPulsed -= HandleShieldPulsed;
+            ShieldModule.AnyReflected -= HandleShieldReflected;
+            MovementModule.AnyBoosted -= HandleBoosted;
+            MovementModule.AnyBoostReady -= HandleBoostReady;
             PlayerMovement.AnyJumped -= HandleJumped;
             PlayerMovement.AnyLanded -= HandleLanded;
             SpaceshipController.AnyOccupied -= HandleOccupied;
@@ -201,6 +251,7 @@ public class JuiceCoordinator : MonoBehaviour {
         if (cam != null) JuiceAbyss.Attach(cam, sandbox, enableAmbientParticles);
 
         if (level.Ship != null && !level.Ship.TryGetComponent(out ShipJuice _)) level.Ship.gameObject.AddComponent<ShipJuice>();
+        if (level.Ship != null && !level.Ship.TryGetComponent(out ThreatPings _)) level.Ship.gameObject.AddComponent<ThreatPings>();
         foreach (var console in FindObjectsByType<SpaceshipController>(FindObjectsInactive.Include)) {
             if (console.Module != null) consoles[console.Module] = console;
             if (!console.TryGetComponent(out ConsoleJuice _)) console.gameObject.AddComponent<ConsoleJuice>();
@@ -283,12 +334,32 @@ public class JuiceCoordinator : MonoBehaviour {
 
     void ConsoleFeedback(SpaceshipController console, PlayerInteract player, bool grab) {
         Color color = CrewJuice.ColorOf(player);
-        if (console.TryGetComponent(out ConsoleJuice cj)) cj.Pulse(color, grab ? 1f : 0.6f);
+        if (console.TryGetComponent(out ConsoleJuice cj)) {
+            cj.Pulse(color, grab ? 1f : 0.6f);
+            if (grab && enableConsoleTether) {
+                cj.Tether(TetherTarget(console.Module), color);
+                if (console.Module is MovementModule && console.Module.GetComponentInParent<ShipJuice>() is { } engine) engine.EnginePulse();
+            }
+        }
         if (player.TryGetComponent(out CrewJuice crew)) {
             if (grab) crew.Grabbed(); else crew.Released();
         }
         JuiceAudio.Play(grab ? Sfx.ConsoleIn : Sfx.ConsoleOut, console.transform.position);
         JuiceRumble.Player(player.Input, grab ? 0.2f : 0.12f, grab ? 0.35f : 0.2f, grab ? 0.09f : 0.06f);
+    }
+
+    // Where a console's energy tether lands: turret barrel, middle of the shield arc, or the ship's engine
+    System.Func<Vector2> TetherTarget(SpaceshipModule module) {
+        switch (module) {
+            case WeaponFire w:
+                return () => w == null ? Vector2.zero : turretJuice.TryGetValue(w, out var tj) && tj != null ? tj.Tip : (Vector2)w.transform.position;
+            case ShieldModule s:
+                return () => s == null || s.Ship == null ? Vector2.zero : (Vector2)s.Ship.transform.position + s.CenterDirection * s.MidRadius;
+            case null:
+                return null;
+            default:
+                return () => module == null ? Vector2.zero : (Vector2)module.transform.position;
+        }
     }
 
     // =================================================================================================
@@ -678,6 +749,22 @@ public class JuiceCoordinator : MonoBehaviour {
         JuiceCamera.Vignette(0.45f, new Color(1f, 0.1f, 0.12f));
         JuiceAudio.Play(Sfx.ShipHit, point);
         JuiceRumble.All(0.5f, 0.6f, 0.25f);
+        InteriorReaction(ship.transform, point, -toSource, 0.8f);
+    }
+
+    // Inside the cabin: sparks on the side that was hit, and the whole crew staggers (visuals only)
+    void InteriorReaction(Transform ship, Vector2 point, Vector2 crewDir, float strength) {
+        if (!enableInteriorReactions || ship == null) return;
+        if (ship.TryGetComponent(out ShipJuice sj)) sj.InteriorSparks(point, strength);
+        CrewJuice.JoltAll(crewDir, strength);
+    }
+
+    void HandleBoosted(MovementModule m, Vector2 dir) {
+        if (Enabled && m != null && m.GetComponentInParent<ShipJuice>() is { } sj) sj.Boosted(dir);
+    }
+
+    void HandleBoostReady(MovementModule m) {
+        if (Enabled && m != null && m.GetComponentInParent<ShipJuice>() is { } sj) sj.BoostReady();
     }
 
     void HandleCrash(Collision2D c) {
@@ -692,6 +779,8 @@ public class JuiceCoordinator : MonoBehaviour {
         if (!Enabled) return;
         Vector2 tangent = new Vector2(-b.normal.y, b.normal.x);
         Color hot = Color.Lerp(JuiceVfx.Amber, Color.white, 0.4f);
+        // Inertia throws the crew toward the wall
+        InteriorReaction(b.ship != null ? b.ship.transform : null, b.point, -b.normal, b.damage <= 0f ? 0.35f : Mathf.Lerp(0.7f, 1.1f, b.speed / 10f));
         if (b.damage <= 0f) {
             float soft = Mathf.Clamp01(b.speed / 4f);
             JuiceVfx.Burst(b.point, b.normal, 150f, 6, 16f, hot, 0.3f, 0.3f);
@@ -783,6 +872,64 @@ public class JuiceCoordinator : MonoBehaviour {
         JuiceCamera.Shake(0.15f * k);
         JuiceCamera.Kick(normal, 0.7f * k);
         JuiceRumble.Operator(ConsoleOf(s), 0.35f * k, 0.45f * k, 0.15f);
+    }
+
+    static readonly Color ReflectCyan = new(0.25f, 1f, 1f);
+
+    // Hydro-Pulse: the arc throws a wall of water outward
+    void HandleShieldPulsed(ShieldModule s) {
+        if (!Enabled || s == null || s.Ship == null) return;
+        ShieldFx(s)?.Pulse();
+        Vector2 center = s.Ship.position, facing = s.CenterDirection;
+        Color bright = Color.Lerp(JuiceVfx.Aqua, JuiceVfx.Turquoise, 0.5f);
+        for (int i = -3; i <= 3; i++) {
+            Vector2 dir = Quaternion.Euler(0f, 0f, s.ArcDegrees * 0.45f * i / 3f) * facing;
+            Vector2 p = center + dir * s.OuterRadius;
+            JuiceVfx.Flash(p, 3.2f, JuiceVfx.Hdr(Color.Lerp(bright, Color.white, 0.25f), 1.6f), 0.22f);
+            JuiceVfx.Burst(p, dir, 50f, 6, 52f, Color.Lerp(bright, Color.white, 0.3f), 0.45f, 0.5f);
+            JuiceVfx.Emit(JuiceVfx.Layer.Bubbles, p, dir, 60f, 4, 18f, new Color(0.75f, 0.95f, 1f), 0.7f, 1.3f);
+        }
+        Vector2 mid = center + facing * (s.OuterRadius + 0.5f);
+        JuiceAudio.Play(Sfx.ShieldPulse, mid);
+        JuiceCamera.Shake(0.22f);
+        JuiceCamera.Kick(facing, 0.8f);
+        JuiceRumble.Operator(ConsoleOf(s), 0.5f, 0.6f, 0.2f);
+
+        if (s.PulseHits.Count == 0) return;
+        foreach (var hit in s.PulseHits) {
+            JuiceVfx.Impact(hit, (hit - center).normalized, bright, 1.1f);
+            JuiceVfx.Bubbles(hit, 6, 1f, 0.9f);
+        }
+        JuiceCamera.Shake(0.15f);
+        JuiceTime.Hitstop(0.04f);
+    }
+
+    // The bolt is ours now: same shot, flying back out in bright cyan
+    void HandleShieldReflected(ShieldModule s, Projectile shot, Vector2 point) {
+        if (!Enabled || s == null || shot == null) return;
+        foreach (var sr in shot.GetComponentsInChildren<SpriteRenderer>()) {
+            bool halo = sr.gameObject.name == "JuiceBoltHalo";
+            sr.color = halo ? JuiceVfx.Hdr(ReflectCyan, 2.2f) * new Color(1f, 1f, 1f, 0.85f)
+                            : JuiceVfx.Hdr(Color.Lerp(ReflectCyan, Color.white, 0.35f), boltGlow * 1.4f);
+        }
+        if (trails.TryGetValue(shot, out var trail) && trail != null) {
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.Lerp(ReflectCyan, Color.white, 0.5f), 0f), new GradientColorKey(ReflectCyan, 0.4f), new GradientColorKey(ReflectCyan, 1f) },
+                      new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.6f, 0.5f), new GradientAlphaKey(0f, 1f) });
+            trail.colorGradient = g;
+            trail.widthMultiplier = enemyTrailWidth * 1.3f;
+            trail.Clear(); // no pink trace left pointing the old way
+        }
+
+        Vector2 dir = shot.Velocity.normalized;
+        ShieldFx(s)?.Ripple(point, 1f);
+        JuiceVfx.Impact(point, dir, ReflectCyan, 0.9f);
+        JuiceVfx.Ring(point, 0.3f, 3.5f, JuiceVfx.Hdr(ReflectCyan, 4f), 0.3f, 0.25f);
+        JuiceVfx.Burst(point, dir, 30f, 10, 60f, Color.Lerp(ReflectCyan, Color.white, 0.5f), 0.4f, 0.4f);
+        JuiceAudio.Play(Sfx.ShieldReflect, point);
+        JuiceCamera.Shake(0.15f);
+        JuiceTime.Hitstop(0.04f);
+        JuiceRumble.Operator(ConsoleOf(s), 0.3f, 0.7f, 0.12f);
     }
 
     // The big one: a hydro-blast that pops a latched enemy off the hull

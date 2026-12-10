@@ -42,6 +42,11 @@ public static class JuiceSynth {
             Sfx.Jump => Jump(),
             Sfx.Land => Land(),
             Sfx.Charge => Charge(),
+            Sfx.Boost => Boost(),
+            Sfx.BoostReady => BoostReady(),
+            Sfx.ShieldPulse => ShieldPulse(),
+            Sfx.ShieldReflect => ShieldReflect(),
+            Sfx.Ambience => Ambience(),
             _ => new float[2]
         };
         return r;
@@ -293,6 +298,76 @@ public static class JuiceSynth {
         return Finish(t, wet: 0.45f, rt60: 0.9f, damp: 3000f, preDelayMs: 8f, lowPass: 5000f);
     }
 
+    // Hydro-jet surge: a sub-bass shove, a rush of water that opens up and closes again, and a trail of cavitation bubbles
+    static float[] Boost() {
+        var t = new Track(1f, 33);
+        Curve rush = f => 260f + 1900f * Smooth(MathF.Min(f / 0.09f, 1f)) * MathF.Exp(-MathF.Max(0f, f - 0.09f) / 0.22f);
+        Curve body = f => Smooth(MathF.Min(f / 0.05f, 1f)) * MathF.Exp(-MathF.Max(0f, f - 0.05f) / 0.3f);
+        t.Noise(0f, 1f, NoiseColor.Brown, Filter.LowPass, rush, 1.1f, body, 1f);
+        t.Noise(0f, 0.9f, NoiseColor.Pink, Filter.BandPass, f => rush(f) * 0.8f, 1.6f, body, 0.5f);
+        t.Sine(0f, 0.7f, Glide(120f, 40f, 0.09f), Env(0.004f, 0.22f), 1f);
+        t.Saw(0f, 0.5f, Glide(95f, 48f, 0.12f), Glide(700f, 160f, 0.15f), 2f, Env(0.01f, 0.14f), 0.22f, voices: 2, detuneCents: 9f);
+        t.Bubbles(0.04f, 0.75f, 34, 180f, 900f, 0.32f, decayScale: 1.2f);
+        return Finish(t, wet: 0.6f, rt60: 1.5f, damp: 1700f, preDelayMs: 12f, lowPass: 2600f);
+    }
+
+    // Recharged: one round bubble and two soft glass notes (a rising fifth)
+    static float[] BoostReady() {
+        var t = new Track(0.7f, 34);
+        t.Sine(0f, 0.2f, f => 300f * (1f + 2.2f * f), Env(0.006f, 0.05f), 0.45f);
+        t.Fm(0.04f, 0.6f, C(587.33f), 2f, Glide(0.8f, 0f, 0.1f), Env(0.012f, 0.3f), 0.3f);
+        t.Fm(0.13f, 0.55f, C(880f), 2f, Glide(0.7f, 0f, 0.1f), Env(0.012f, 0.32f), 0.26f);
+        return Finish(t, wet: 0.9f, rt60: 1.4f, damp: 2600f, preDelayMs: 15f, lowPass: 3200f);
+    }
+
+    // Pressurized hydro-blast: a deep punch, a jet of water bursting open, and a low glass shimmer
+    static float[] ShieldPulse() {
+        var t = new Track(0.9f, 35);
+        t.Sine(0f, 0.6f, Glide(150f, 42f, 0.05f), Env(0.002f, 0.2f), 1f);
+        t.Noise(0f, 0.5f, NoiseColor.Brown, Filter.LowPass, Glide(2400f, 250f, 0.1f), 1f, Env(0.001f, 0.11f), 0.9f);
+        t.Noise(0f, 0.4f, NoiseColor.Pink, Filter.BandPass, Glide(450f, 2400f, 0.07f), 1.5f, Env(0.002f, 0.1f), 0.6f);
+        t.Sine(0f, 0.25f, f => 220f * MathF.Pow(2.6f, MathF.Min(f / 0.12f, 1f)), Env(0.002f, 0.07f), 0.45f);
+        t.Fm(0.01f, 0.85f, C(523.25f), 2f, Glide(1.8f, 0.1f, 0.08f), Env(0.003f, 0.4f), 0.2f);
+        t.Fm(0.02f, 0.8f, C(783.99f), 2f, Glide(1.4f, 0.1f, 0.08f), Env(0.003f, 0.35f), 0.15f);
+        t.Bubbles(0.02f, 0.5f, 24, 250f, 1300f, 0.32f);
+        return Finish(t, wet: 0.85f, rt60: 1.9f, damp: 2800f, preDelayMs: 14f, lowPass: 4500f);
+    }
+
+    // Bright crystalline ricochet: a struck glass rod with a quick watery zip away
+    static float[] ShieldReflect() {
+        var t = new Track(0.8f, 36);
+        t.Fm(0f, 0.8f, C(1567.98f), 2f, Glide(3f, 0.1f, 0.05f), Env(0.001f, 0.4f), 0.5f);
+        t.Sine(0f, 0.7f, C(2349.32f), Env(0.001f, 0.3f), 0.22f);
+        t.Sine(0.02f, 0.7f, C(3135.96f), Env(0.004f, 0.35f), 0.1f);
+        t.Sine(0.02f, 0.7f, C(3149f), Env(0.004f, 0.35f), 0.1f);
+        t.Sine(0f, 0.22f, f => 500f * MathF.Pow(4f, MathF.Min(f / 0.12f, 1f)), Env(0.002f, 0.06f), 0.35f);
+        t.Sine(0f, 0.15f, Glide(170f, 90f, 0.02f), Env(0.001f, 0.05f), 0.4f);
+        t.Bubbles(0.01f, 0.2f, 6, 700f, 1600f, 0.18f);
+        return Finish(t, wet: 0.8f, rt60: 1.7f, damp: 5500f, preDelayMs: 12f, lowPass: 8500f);
+    }
+
+    // Loop (12 s): the open deep. Slow currents of dark noise, a warm low pad that breathes, a few far-off bubbles; all < 500 Hz.
+    // Every swell has a whole number of cycles per loop, and the pad and bubbles rest during the crossfade, so there is no seam.
+    static float[] Ambience() {
+        const float len = 12f, xf = 1.5f;
+        var t = new Track(len + xf, 37);
+        float Swell(float f, int cycles, float phase) => 0.5f + 0.5f * MathF.Sin(TwoPi * (cycles * f / len + phase));
+        t.Noise(0f, len + xf, NoiseColor.Brown, Filter.LowPass, f => 130f + 110f * Swell(f, 2, 0f), 0.8f, f => 0.65f + 0.35f * Swell(f, 1, 0.2f), 1f, edges: false);
+        t.Noise(0f, len + xf, NoiseColor.Pink, Filter.BandPass, f => 210f + 90f * Swell(f, 1, 0.6f), 0.8f, f => 0.35f + 0.65f * Swell(f, 3, 0.4f), 0.55f, edges: false);
+        (float freq, float start, float dur, float gain)[] pad = {
+            (55f, 1.6f, 10.2f, 0.1f), (82.5f, 2f, 7f, 0.07f), (110f, 3.5f, 8f, 0.06f), (165f, 5f, 6f, 0.03f), (220f, 1.8f, 5f, 0.018f),
+        };
+        foreach (var p in pad) {
+            Curve breath = Ar(p.dur * 0.45f, 0f, p.dur * 0.55f);
+            t.Sine(p.start, p.dur, C(p.freq), breath, p.gain);
+            t.Sine(p.start, p.dur, C(p.freq * 1.004f), breath, p.gain * 0.7f); // slow beating
+        }
+        t.Bubbles(2.5f, 1.2f, 4, 160f, 340f, 0.05f, decayScale: 1.2f, skew: 1f);
+        t.Bubbles(7.8f, 1.8f, 5, 140f, 300f, 0.045f, decayScale: 1.2f, skew: 1f);
+        t.LowPass(450f);
+        return FinishLoop(t, wet: 0.7f, rt60: 3f, damp: 500f, lowPass: 450f, crossfade: xf, equalPower: true, drive: 0.7f);
+    }
+
     // ------------------------------------------------------------------------------------------------
     // Envelope / curve helpers (t = seconds since the layer started)
     // ------------------------------------------------------------------------------------------------
@@ -532,22 +607,24 @@ public static class JuiceSynth {
         return stereo;
     }
 
-    // Seamless loop with reverb: crossfade the dry tail into its head, tile it 3x, reverb the whole thing,
-    // and keep the middle period, where the reverb is already in its periodic steady state.
-    static float[] FinishLoop(Track t, float wet, float rt60, float damp, float lowPass) {
+    // Seamless loop with reverb: crossfade the dry tail into its head, tile it, reverb the whole thing,
+    // and keep the second period, where the reverb is already in its periodic steady state.
+    // equalPower: for noise beds (uncorrelated, so a linear crossfade would dip); linear for steady tones.
+    static float[] FinishLoop(Track t, float wet, float rt60, float damp, float lowPass, float crossfade = LoopCrossfade, bool equalPower = false, float drive = 1.6f) {
         t.LowPass(lowPass);
         DcBlock(t.b);
-        int len = (int)(LoopLength * Rate), xf = t.b.Length - len;
+        int xf = (int)(crossfade * Rate), len = t.b.Length - xf;
         var loop = new float[len];
         for (int i = 0; i < len; i++) {
             if (i < xf) {
                 float k = i / (float)xf;
-                loop[i] = t.b[i] * k + t.b[len + i] * (1f - k);
+                float a = equalPower ? MathF.Sin(k * MathF.PI * 0.5f) : k, b = equalPower ? MathF.Cos(k * MathF.PI * 0.5f) : 1f - k;
+                loop[i] = t.b[i] * a + t.b[len + i] * b;
             } else {
                 loop[i] = t.b[i];
             }
         }
-        var tiled = new float[len * 3];
+        var tiled = new float[len * (len > rt60 * 2f * Rate ? 2 : 3)]; // a loop longer than its reverb settles after one pass
         for (int i = 0; i < tiled.Length; i++) tiled[i] = loop[i % len];
         var l = new float[tiled.Length];
         var r = new float[tiled.Length];
@@ -556,7 +633,7 @@ public static class JuiceSynth {
         var mr = new float[len];
         Array.Copy(l, len, ml, 0, len);
         Array.Copy(r, len, mr, 0, len);
-        return Master(ml, mr);
+        return Master(ml, mr, drive);
     }
 
     static void DcBlock(float[] b) {
@@ -570,10 +647,9 @@ public static class JuiceSynth {
     }
 
     // Normalize, then a gentle tanh saturation for density/punch (peak ends at 0.9)
-    static float[] Master(float[] l, float[] r) {
+    static float[] Master(float[] l, float[] r, float drive = 1.6f) {
         float peak = 1e-5f;
         for (int i = 0; i < l.Length; i++) peak = MathF.Max(peak, MathF.Max(MathF.Abs(l[i]), MathF.Abs(r[i])));
-        const float drive = 1.6f;
         float norm = 1f / peak, outScale = 0.9f / MathF.Tanh(drive);
         var s = new float[l.Length * 2];
         for (int i = 0; i < l.Length; i++) {

@@ -22,6 +22,7 @@ using Random = UnityEngine.Random;
 // and a grid that plays any sound.
 // Phase 3 toggles (hands-free combat testing): F7 auto-fire (every turret aims at the nearest enemy and fires)
 //   · F8 god mode (ship HP refills) · F9 thrust demo (the ship cruises in a slow loop) · F10 ship HP to 25 % (low-HP state)
+// Upgrades (buttons only): Hydro-Boost · Shield pulse · Test reflect (a shot at the shield, pulsed back at a dummy enemy).
 // Phase 4: F11 = choreographed ~25 s showcase (overlay hidden): crew → combat → shield → damage → win.
 //   Shift+F11 also records it in real time (async GPU readback, JPEG encoded off the main thread, so the game keeps
 //   its frame rate) into Temp/JuiceShowcase/ + a timestamped frames.ffconcat for ffmpeg:
@@ -42,7 +43,7 @@ public class JuiceSandbox : MonoBehaviour {
         public Command(Key key, string label, Action run) { this.key = key; this.label = label; this.run = run; }
     }
 
-    Command[] levelCommands, effectCommands, extraCommands, combatCommands;
+    Command[] levelCommands, effectCommands, extraCommands, combatCommands, upgradeCommands;
     bool autoFire, godMode, thrustDemo;
     Vector2 thrustHome;
     ShieldModule shield;
@@ -88,6 +89,12 @@ public class JuiceSandbox : MonoBehaviour {
             new Command(Key.F9, "F9 Thrust demo", ToggleThrustDemo),
             new Command(Key.F10, "F10 HP 25%", LowHealth),
         };
+        // Buttons only (no key)
+        upgradeCommands = new[] {
+            new Command(Key.None, "Hydro-Boost", HydroBoost),
+            new Command(Key.None, "Shield pulse", ShieldPulse),
+            new Command(Key.None, "Test reflect", TestReflect),
+        };
         // Buttons only (no key): the remaining VFX primitives
         extraCommands = new[] {
             new Command(Key.None, "Impact", () => Effect("Impact", Impact)),
@@ -108,6 +115,71 @@ public class JuiceSandbox : MonoBehaviour {
 
     void Start() {
         shield = FindAnyObjectByType<ShieldModule>();
+        spawner = FindAnyObjectByType<EnemySpawner>();
+    }
+
+    // --- Hydro-Boost / Hydro-Pulse (public: also callable from tooling) ---
+
+    static readonly FieldInfo LauncherPrefabField = typeof(ProjectileLauncher).GetField("projectilePrefab", BindingFlags.Instance | BindingFlags.NonPublic);
+    Coroutine reflectTest;
+
+    public void HydroBoost() {
+        var ship = LevelManager.Instance != null ? LevelManager.Instance.Ship : null;
+        if (ship == null || !ship.TryGetComponent(out MovementModule movement)) return;
+        lastEffect = movement.TryBoost() ? "Hydro-Boost" : $"Hydro-Boost recharging ({movement.BoostCooldown01 * 100f:0} %) or off";
+    }
+
+    public void ShieldPulse() {
+        if (shield == null) return;
+        lastEffect = shield.TryPulse() ? $"Shield pulse: {shield.PulseHits.Count} blasted" : $"Shield pulse recharging ({shield.PulseCooldown01 * 100f:0} %) or off";
+    }
+
+    public void TestReflect() {
+        if (reflectTest != null || shield == null || shield.Ship == null || !LevelGate.IsPlaying) return;
+        reflectTest = StartCoroutine(ReflectTest());
+    }
+
+    // An enemy waits in front of the arc and "fires" at it; the shield pulses just before the shot lands
+    IEnumerator ReflectTest() {
+        lastEffect = "Test reflect";
+        yield return null; // so reflectTest is set before anything below can clear it
+        Projectile prefab = EnemyShotPrefab();
+        Vector2 dir = shield.CenterDirection;
+        GameObject dummy = FindEnemyPrefab("Basic") ?? FindEnemyPrefab("Shooter");
+        if (prefab == null || dummy == null) {
+            lastEffect = "Test reflect: no enemy shot found in the spawner's list";
+            reflectTest = null;
+            yield break;
+        }
+        Vector2 shipPos = shield.Ship.position;
+        dummy = Instantiate(dummy, shipPos + dir * (shield.OuterRadius + 11f), Quaternion.identity);
+        JuiceCoordinator.WarpIn(dummy);
+        if (dummy.TryGetComponent(out EnemyMover mover)) mover.PauseSteering(4f); // holds still for the demo
+        yield return new WaitForSeconds(0.5f);
+        if (shield == null || dummy == null) { reflectTest = null; yield break; }
+
+        Vector2 from = dummy.transform.position;
+        var shot = Instantiate(prefab, from, Quaternion.identity);
+        shot.Launch(shield.Ship.position - from, dummy);
+        while (shot != null && shield != null) {
+            float gap = Vector2.Distance(shot.transform.position, shield.Ship.position) - shield.OuterRadius;
+            if (gap < shot.Velocity.magnitude * 0.08f) {
+                shield.TryPulse(true);
+                break;
+            }
+            yield return null;
+        }
+        reflectTest = null;
+    }
+
+    Projectile EnemyShotPrefab() {
+        if (spawner == null || SpawnerEntriesField == null || LauncherPrefabField == null) return null;
+        if (SpawnerEntriesField.GetValue(spawner) is not EnemySpawner.Entry[] entries) return null;
+        foreach (var e in entries) {
+            var launcher = e != null && e.prefab != null ? e.prefab.GetComponentInChildren<ProjectileLauncher>(true) : null;
+            if (launcher != null && LauncherPrefabField.GetValue(launcher) is Projectile p && p != null) return p;
+        }
+        return null;
     }
 
     void Update() {
@@ -289,7 +361,9 @@ public class JuiceSandbox : MonoBehaviour {
         Reload();
     }
 
-    static void Reload() {
+    static void Reload() => JuiceFade.Out(ReloadNow);
+
+    static void ReloadNow() {
         Time.timeScale = 1f;
         Scene scene = SceneManager.GetActiveScene();
 #if UNITY_EDITOR
@@ -642,7 +716,7 @@ public class JuiceSandbox : MonoBehaviour {
         }
 
         const float width = 560f;
-        float height = showSfxGrid ? 272f : 178f;
+        float height = showSfxGrid ? 326f : 204f;
         GUI.Box(new Rect(6, 6, width + 8, height), GUIContent.none);
         GUILayout.BeginArea(new Rect(10, 10, width, height - 4));
 
@@ -666,6 +740,9 @@ public class JuiceSandbox : MonoBehaviour {
         GUILayout.EndHorizontal();
         GUILayout.BeginHorizontal();
         foreach (var c in extraCommands) if (GUILayout.Button(c.label, buttonStyle)) c.run();
+        GUILayout.EndHorizontal();
+        GUILayout.BeginHorizontal();
+        foreach (var c in upgradeCommands) if (GUILayout.Button(c.label, buttonStyle)) c.run();
         GUILayout.EndHorizontal();
         GUILayout.BeginHorizontal();
         string[] state3 = { autoFire ? " ●" : "", godMode ? " ●" : "", thrustDemo ? " ●" : "", "" };

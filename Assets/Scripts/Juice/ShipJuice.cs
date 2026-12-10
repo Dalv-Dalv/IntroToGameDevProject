@@ -5,6 +5,7 @@ using UnityEngine;
 //   glow and blow glowing cavitation bubbles plus a turquoise wake of soft motes that drag and drift (world-space
 //   particles, so they stay behind as a wake). Thruster loop + a light rumble for the pilot.
 // - Low HP (< 30 %): Alarm loop, pulsing red screen-edge glow, dark murk, bubbles and sparks leaking from the hull.
+// - Hydro-Boost burst + recharge glow, and the electrical sparks inside the cabin when the hull is hit.
 public class ShipJuice : MonoBehaviour {
     [SerializeField] float jetSpeed = 16f;
     [SerializeField] float bubbleRate = 55f;   // per second per nozzle at full thrust
@@ -55,6 +56,7 @@ public class ShipJuice : MonoBehaviour {
         float amount = Mathf.Clamp01(thrust.magnitude);
 
         UpdateJets(thrust, amount, dt);
+        UpdateBoost(dt);
 
         if (amount > 0.05f) {
             JuiceAudio.Loop(Sfx.Thruster, this, 0.55f + 0.45f * amount, 0.9f + 0.2f * amount);
@@ -66,6 +68,119 @@ public class ShipJuice : MonoBehaviour {
         }
 
         if (playing && IsLowHealth) LowHealth(dt);
+    }
+
+    // --- Hydro-Boost ---
+
+    const float BoostWakeTime = 0.4f;
+    float boostWake, boostAcc, readyT = 1f;
+    Vector2 boostDir;
+    LineRenderer readyRing;
+
+    public void Boosted(Vector2 dir) {
+        boostDir = dir;
+        boostWake = BoostWakeTime;
+        boostAcc = 0f;
+        Vector2 center = transform.position, side = new Vector2(-dir.y, dir.x);
+        Vector2 rear = center - dir * (hullRadius + 0.5f);
+
+        // Cavitation shockwave behind the ship (kept off the hull, so the crew stays readable)
+        Vector2 wake = rear - dir * 3.5f;
+        JuiceVfx.Flash(rear - dir, 4.5f, JuiceVfx.Hdr(Color.Lerp(JuiceVfx.Turquoise, Color.white, 0.4f), 2.5f), 0.18f);
+        JuiceVfx.Ring(wake, 1f, 8f, JuiceVfx.Hdr(Color.Lerp(JuiceVfx.Turquoise, Color.white, 0.4f), 3.5f), 0.45f, 0.4f);
+        JuiceVfx.Ring(wake - dir * 2f, 0.5f, 5f, JuiceVfx.Hdr(JuiceVfx.Turquoise, 2.5f), 0.55f, 0.3f);
+        JuiceVfx.GlowRing(wake, 1f, 6f, JuiceVfx.Hdr(JuiceVfx.Turquoise, 1.2f) * new Color(1f, 1f, 1f, 0.5f), 0.6f);
+        JuiceVfx.Emit(JuiceVfx.Layer.Bubbles, rear, -dir, 80f, 34, 26f, new Color(0.7f, 1f, 0.95f), 1f, 1.7f);
+        JuiceVfx.Emit(JuiceVfx.Layer.Motes, rear, -dir, 60f, 22, 34f, JuiceVfx.Turquoise, 1f, 1.2f);
+        // Speed streaks sliding back along the flanks
+        for (int i = 0; i < 26; i++) {
+            float flank = (i % 2 == 0 ? 1f : -1f) * hullRadius * Random.Range(1.05f, 1.6f); // past the hull, not across the cabin
+            Vector2 p = center + side * flank + dir * Random.Range(-4f, 14f);
+            JuiceVfx.Emit(JuiceVfx.Layer.Sparks, p, -dir, 4f, 1, Random.Range(60f, 110f), Color.Lerp(JuiceVfx.Aqua, Color.white, 0.4f), Random.Range(0.3f, 0.5f), 0.5f);
+        }
+        for (int i = 0; i < 4; i++) {
+            float w = Mathf.Max(0f, Vector2.Dot(-dir, transform.TransformDirection(NozzleDirs[i])));
+            glow[i] = Mathf.Max(glow[i], 1.2f * w);
+        }
+
+        JuiceAudio.Play(Sfx.Boost, center);
+        JuiceCamera.ZoomPunch(0.09f);
+        JuiceCamera.Kick(-dir, 1.3f);
+        JuiceCamera.Shake(0.2f);
+        JuiceRumble.Operator(pilotConsole, 0.7f, 0.5f, 0.3f);
+    }
+
+    // Someone took the helm: every nozzle lights up for a moment
+    public void EnginePulse() {
+        for (int i = 0; i < 4; i++) glow[i] = Mathf.Max(glow[i], 0.8f);
+    }
+
+    public void BoostReady() {
+        readyT = 0f;
+        for (int i = 0; i < 4; i++) glow[i] = Mathf.Max(glow[i], 0.55f);
+        JuiceAudio.Play(Sfx.BoostReady, transform.position);
+        JuiceRumble.Operator(pilotConsole, 0f, 0.15f, 0.08f);
+    }
+
+    void UpdateBoost(float dt) {
+        // The rest of the wash, streaming out behind while the surge lasts
+        if (boostWake > 0f && dt > 0f) {
+            boostWake -= dt;
+            boostAcc += 110f * Mathf.Clamp01(boostWake / BoostWakeTime) * dt;
+            int n = Mathf.FloorToInt(boostAcc);
+            boostAcc -= n;
+            Vector2 side = new Vector2(-boostDir.y, boostDir.x);
+            for (int i = 0; i < n; i++) {
+                Vector2 p = (Vector2)transform.position - boostDir * (hullRadius + 0.5f) + side * Random.Range(-3.5f, 3.5f);
+                if (Random.value < 0.5f) JuiceVfx.Emit(JuiceVfx.Layer.Bubbles, p, -boostDir, 40f, 1, 14f, new Color(0.7f, 1f, 0.95f), Random.Range(0.4f, 1f), 1.5f);
+                else JuiceVfx.Emit(JuiceVfx.Layer.Motes, p, -boostDir, 30f, 1, 22f, JuiceVfx.Turquoise, Random.Range(0.6f, 1.2f), 1f);
+            }
+        }
+
+        // Recharged: a soft ring breathes out of the hull once (a child, so it rides along)
+        if (readyT >= 1f) return;
+        readyT += dt / 0.5f;
+        if (readyRing == null) {
+            var mat = JuiceVfx.LineMaterial(1.6f);
+            if (mat == null) { readyT = 1f; return; }
+            var go = new GameObject("JuiceBoostReady");
+            go.transform.SetParent(transform, false);
+            readyRing = go.AddComponent<LineRenderer>();
+            readyRing.sharedMaterial = mat;
+            readyRing.useWorldSpace = false;
+            readyRing.loop = true;
+            readyRing.textureMode = LineTextureMode.Stretch;
+            readyRing.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            readyRing.sortingOrder = 4;
+            const int n = 72;
+            float r = hullRadius / Mathf.Max(0.01f, Mathf.Abs(transform.lossyScale.x));
+            readyRing.positionCount = n;
+            for (int i = 0; i < n; i++) {
+                float a = i * Mathf.PI * 2f / n;
+                readyRing.SetPosition(i, new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f));
+            }
+        }
+        readyRing.enabled = readyT < 1f;
+        float k = Mathf.Clamp01(readyT);
+        readyRing.transform.localScale = Vector3.one * Mathf.Lerp(1.01f, 1.06f, k);
+        readyRing.widthMultiplier = 0.9f;
+        Color c = JuiceVfx.Turquoise;
+        readyRing.startColor = readyRing.endColor = new Color(c.r, c.g, c.b, 0.7f * Mathf.Sin(k * Mathf.PI));
+    }
+
+    // --- Cabin sparks: short electrical crackles just inside the hull, on the side that was hit (ship space) ---
+
+    public void InteriorSparks(Vector2 worldPoint, float strength) {
+        Vector2 toward = worldPoint - (Vector2)transform.position;
+        toward = toward.sqrMagnitude > 1e-4f ? toward.normalized : Vector2.up;
+        Color hot = new Color(1f, 0.85f, 0.45f), electric = new Color(0.6f, 0.95f, 1f);
+        int spots = strength > 0.6f ? 3 : 2;
+        for (int i = 0; i < spots; i++) {
+            Vector2 dir = Quaternion.Euler(0f, 0f, Random.Range(-32f, 32f)) * toward;
+            Vector2 p = (Vector2)transform.position + dir * (hullRadius * Random.Range(0.52f, 0.7f));
+            JuiceVfx.ShipBurst(p, -dir, 120f, Mathf.RoundToInt(Mathf.Lerp(4f, 9f, strength)), 14f, i % 2 == 0 ? electric : hot, 0.28f, 0.4f, transform, true);
+            JuiceVfx.ShipBurst(p, -dir, 60f, 2, 1f, electric, 0.9f, 0.14f, transform, true); // the short circuit's own flash
+        }
     }
 
     void UpdateJets(Vector2 thrust, float amount, float dt) {
@@ -138,5 +253,6 @@ public class ShipJuice : MonoBehaviour {
 
     void OnDestroy() {
         foreach (var n in nozzles) if (n != null) Destroy(n.gameObject);
+        if (readyRing != null) Destroy(readyRing.gameObject);
     }
 }

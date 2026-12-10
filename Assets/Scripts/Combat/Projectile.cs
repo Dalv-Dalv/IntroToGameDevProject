@@ -107,6 +107,21 @@ public class Projectile : MonoBehaviour {
         Impact(by);
     }
 
+    // Bounce this shot back: it flies along newDir as newOwner's shot, on newLayer, hurting newHitLayers instead
+    public void Reflect(Vector2 newDir, GameObject newOwner, int newLayer, LayerMask newHitLayers, float speedMultiplier = 1.25f) {
+        if (spent || newDir.sqrMagnitude < 0.0001f) return;
+        float oldSpeed = velocity.sqrMagnitude > 0.0001f ? velocity.magnitude : speed;
+        velocity = newDir.normalized * (oldSpeed * speedMultiplier);
+        Owner = newOwner;
+        hitLayers = newHitLayers;
+        gameObject.layer = newLayer;
+        age = 0f;
+        if (!rotateToDirection) return;
+        float angle = Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg;
+        transform.rotation = Quaternion.Euler(0f, 0f, angle);
+        rb.rotation = angle;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetJuiceHooks() {
         AnyLaunched = null;

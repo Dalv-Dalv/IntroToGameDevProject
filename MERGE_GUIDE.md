@@ -1,7 +1,7 @@
 # MERGE_GUIDE.md: `feat/juice-and-shield` → `main` (≈ 2 minutes)
 
 ## What this branch touches
-- **Ours (new):** `Scripts/Juice/**`, `Scripts/Spaceship/Shield/**`, `Prefabs/Juice/**`, `Resources/Juice/**`,
+- **Ours (new):** `Scripts/Juice/**` (incl. `ThreatPings`, `JuiceFade`), `Scripts/Spaceship/Shield/**`, `Prefabs/Juice/**`, `Resources/Juice/**`,
   `Art/Juice/**`, `UI/Juice/**`, `Scenes/JuiceTestScene*`, `JUICE_AND_SHIELD_PLAN.md`, this file.
 - **Shared, append-only edits:** `Damageable`, `Projectile`, `ProjectileLauncher`, `WeaponFire`, `MovementModule`,
   `SpaceshipController`, `PlayerMovement`, `PlayerInteract`, `EnemyBrain`, `EnemySpawner`, `HullAttacher`,
@@ -19,6 +19,7 @@
      variant's overrides onto `Spaceship.prefab` together.
    - Re-link `LevelManager.ship`, the camera's `SecondOrderFollower` target, and any other scene reference to the old ship.
    - Do the same in every level scene/prefab that spawns its own ship.
+   - ⚠️ On `main`, SampleScene's **`LevelManager` object is saved inactive**. Re-enable it, or levels (and all the juice) never start.
 3. **Nothing else to wire.** `JuiceRoot` bootstraps itself in every scene; enemies (layer 13 + `Damageable`), turrets,
    consoles, players and the combat HUD get juice at runtime. Real sounds: drop `Shoot.wav`, `ShipHit.ogg`, … into
    `Resources/Juice/Sfx/` (names = the `Sfx` enum).
@@ -45,7 +46,18 @@
 7. **Walls no longer kill on touch:** with `Spaceship_Juice` (it has a `Damageable`), the hull bounces off walls and loses
    15–25 HP, and a shield arc facing the wall bounces it for free. The plain `Spaceship` (no `Damageable`) keeps the instant
    fail. Tuning: `ShipCrashDetector` and `ShieldModule` Inspector fields. Layer 17 now also collides with Default (0) and Ground (6).
-8. **Smoke test** (SampleScene, then MainMenu → Map → Level): shoot, get hit, shield scrape, bounce off a wall (hull and shield), win, lose. Expect no console
+8. **New moves on Interact** (they work in every scene, also with the plain `Spaceship`):
+   - **Hydro-Boost** at the steering console. Append-only block at the end of `MovementModule` (`TryBoost`, `BoostCooldown01`,
+     `AnyBoosted`, `AnyBoostReady`; Inspector: `boostCooldown` 2.5 s, `boostImpulse` 18 u/s). The thrust code is unchanged.
+     The plain `Spaceship` still fails the level on any wall touch, so boosting is risky until step 2 (`Spaceship_Juice` bounces instead).
+   - **Hydro-Pulse** at the shield console (`ShieldModule`, ours). It uses the new `Projectile.Reflect(...)`, appended to the end
+     of `Projectile`: the shot keeps flying as the ship's own (layer 15, hits layer 13). Nothing else in `Projectile` changed.
+9. **Feature toggles:** `Resources/Juice/JuiceRoot` > `JuiceCoordinator` > **Feature toggles**, one checkbox each (all on):
+   `enableBoost`, `enableShieldPulse` (these two change gameplay), `enableConsoleTether`, `enablePlayerColoredModules`,
+   `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableUnderwaterAmbience` + `ambienceVolume`, `enableSceneFade`.
+   In Play Mode, flip them on the `JuiceRoot` under *DontDestroyOnLoad*; to keep a choice, set it on the prefab.
+   `enableSceneFade` also fades **in** the menu and map (`sceneLoaded` only; `RunManager` and the menu code are untouched).
+10. **Smoke test** (SampleScene, then MainMenu → Map → Level): shoot, get hit, boost, shield scrape, pulse a shot back, bounce off a wall (hull and shield), win, lose. Expect no console
    errors, only one AudioListener, and `Time.timeScale == 1` after each result screen.
 
 Sandbox extras: `JuiceTestScene` **F11** plays a ~25 s choreographed showcase of every feature (Shift+F11 also records

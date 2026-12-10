@@ -49,8 +49,9 @@ public class JuiceVfx : MonoBehaviour {
     Texture2D haloTex, bubbleTex, murkTex, lineTex;
     Material lineMat, shipDustMat;
     ParticleSystem sparks, motes, bubbles, debris, murk;
-    ParticleSystem shipDust;
-    Transform shipDustOwner;
+    ParticleSystem shipDust, shipSparks;
+    Transform shipDustOwner, shipSparksOwner;
+    Material shipSparkMat;
 
     readonly List<RingFx> rings = new();
     readonly List<SpriteFx> sprites = new();
@@ -192,12 +193,13 @@ public class JuiceVfx : MonoBehaviour {
         }
     }
 
-    // Like Burst, but in the ship's local space, so dust inside the hull moves with it (pos/dir are world space)
-    public static void ShipBurst(Vector2 pos, Vector2 dir, float spreadDeg, int count, float speed, Color color, float size = 0.35f, float life = 0.45f, Transform ship = null) {
+    // Like Burst, but in the ship's local space, so dust inside the hull moves with it (pos/dir are world space).
+    // sparks = crisp glowing streaks (electrical sparks) instead of soft dust.
+    public static void ShipBurst(Vector2 pos, Vector2 dir, float spreadDeg, int count, float speed, Color color, float size = 0.35f, float life = 0.45f, Transform ship = null, bool sparks = false) {
         if (!On) return;
         if (ship == null && LevelManager.Instance != null && LevelManager.Instance.Ship != null) ship = LevelManager.Instance.Ship.transform;
         if (ship == null) return;
-        var ps = instance.ShipEmitter(ship);
+        var ps = sparks ? instance.ShipSparkEmitter(ship) : instance.ShipEmitter(ship);
         instance.EmitCone(ps, ship.InverseTransformPoint(pos), ship.InverseTransformDirection(dir), spreadDeg, count, speed, color, size, life, false);
     }
 
@@ -265,6 +267,7 @@ public class JuiceVfx : MonoBehaviour {
         murk = BuildSystem("Murk", Mat(alphaMaterial, murkTex, 1f), stretched: false, drag: 2f, noise: 0.8f, order: sortingOrder - 2,
             size: Curve((0f, 0.5f), (1f, 1.8f)), alpha: Fade((0f, 0f), (0.15f, 1f), (1f, 0f)));
         shipDustMat = Mat(alphaMaterial, haloTex, 1f);
+        shipSparkMat = Mat(glowMaterial, haloTex, sparkGlow);
 
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
@@ -478,6 +481,17 @@ public class JuiceVfx : MonoBehaviour {
             shipDustOwner = ship;
         }
         return shipDust;
+    }
+
+    ParticleSystem ShipSparkEmitter(Transform ship) {
+        if (shipSparks == null || shipSparksOwner != ship) {
+            if (shipSparks != null) Destroy(shipSparks.gameObject);
+            shipSparks = BuildSystem("JuiceShipSparks", shipSparkMat, stretched: true, drag: 5f, noise: 0.8f, order: shipSortingOrder + 1,
+                size: Curve((0f, 1f), (0.6f, 0.8f), (1f, 0f)), alpha: Fade((0f, 1f), (0.7f, 0.9f), (1f, 0f)),
+                parent: ship, space: ParticleSystemSimulationSpace.Local);
+            shipSparksOwner = ship;
+        }
+        return shipSparks;
     }
 
     void EmitCone(ParticleSystem ps, Vector2 pos, Vector2 dir, float spreadDeg, int count, float speed, Color color, float size, float life, bool spin) {

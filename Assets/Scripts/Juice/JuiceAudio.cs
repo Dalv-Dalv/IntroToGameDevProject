@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -6,7 +7,8 @@ using Random = UnityEngine.Random;
 
 public enum Sfx {
     Shoot, EnemyShoot, Hit, EnemyDie, ShipHit, ShipExplode, Latch, ConsoleIn, ConsoleOut, Win, Lose, Spawn,
-    ShieldBlock, ShieldBump, ShieldScrape, ShieldHum, Thruster, Alarm, Aggro, Jump, Land, Charge
+    ShieldBlock, ShieldBump, ShieldScrape, ShieldHum, Thruster, Alarm, Aggro, Jump, Land, Charge,
+    Boost, BoostReady, ShieldPulse, ShieldReflect, Ambience // append only: Inspector overrides store the index
 }
 
 // All game sound. A voice pool of 2D AudioSources (stereo pan from the screen x only, so the physics-proxy
@@ -36,6 +38,7 @@ public class JuiceAudio : MonoBehaviour {
         public AudioSource source;
         public Sfx sfx;
         public float startTime, volume, pitch, gain;
+        public float fadeIn, fadeOut; // loops
         public bool isLoop, steadyPitch;
         public object owner;
         public int lastKeepAliveFrame;
@@ -52,18 +55,20 @@ public class JuiceAudio : MonoBehaviour {
         { Sfx.ConsoleOut, 0.4f }, { Sfx.Win, 0.75f }, { Sfx.Lose, 0.8f }, { Sfx.Spawn, 0.45f },
         { Sfx.ShieldBlock, 0.6f }, { Sfx.ShieldBump, 0.65f }, { Sfx.ShieldScrape, 0.9f }, { Sfx.ShieldHum, 0.3f },
         { Sfx.Thruster, 0.35f }, { Sfx.Alarm, 0.35f }, { Sfx.Aggro, 0.5f }, { Sfx.Jump, 0.3f },
-        { Sfx.Land, 0.4f }, { Sfx.Charge, 0.5f },
+        { Sfx.Land, 0.4f }, { Sfx.Charge, 0.5f }, { Sfx.Boost, 0.85f }, { Sfx.BoostReady, 0.35f },
+        { Sfx.ShieldPulse, 0.85f }, { Sfx.ShieldReflect, 0.75f }, { Sfx.Ambience, 1.6f },
     };
 
     readonly AudioClip[] clips = new AudioClip[SfxCount];
     readonly float[] lastPlayed = new float[SfxCount];
     readonly List<Voice> voices = new();
     AudioListener fallbackListener;
-    Task<JuiceSynth.Rendered[]> rendering;
+    Task rendering;
+    readonly ConcurrentQueue<JuiceSynth.Rendered> rendered = new(); // filled by the workers, drained on the main thread
     float renderStart;
 
     public static int Count => SfxCount;
-    public static bool IsLoop(Sfx s) => s == Sfx.ShieldHum || s == Sfx.Thruster || s == Sfx.Alarm;
+    public static bool IsLoop(Sfx s) => s == Sfx.ShieldHum || s == Sfx.Thruster || s == Sfx.Alarm || s == Sfx.Ambience;
     public static bool Ready => instance != null && instance.rendering == null;
     public static float LastRenderMs { get; private set; }
 
@@ -86,7 +91,13 @@ public class JuiceAudio : MonoBehaviour {
     // One loop per (sfx, owner), so no handles are needed.
     public static void Loop(Sfx sfx, object owner, float volume = 1f, float pitch = 1f) {
         if (instance == null || !JuiceCoordinator.Enabled || owner == null) return;
-        instance.LoopInternal(sfx, owner, volume, pitch);
+        instance.LoopInternal(sfx, owner, volume, pitch, 0.06f, 0.1f, false);
+    }
+
+    // Background bed: same keep-alive rule, but slow fades, and slow motion doesn't bend its pitch
+    public static void LoopAmbient(Sfx sfx, object owner, float volume = 1f, float fadeIn = 2.5f, float fadeOut = 0.8f) {
+        if (instance == null || !JuiceCoordinator.Enabled || owner == null) return;
+        instance.LoopInternal(sfx, owner, volume, 1f, fadeIn, fadeOut, true);
     }
 
     void Awake() {
@@ -113,11 +124,7 @@ public class JuiceAudio : MonoBehaviour {
         // Synthesis is pure C#, so it runs off the main thread; clips are created when it finishes
         if (toRender.Count > 0) {
             renderStart = Time.realtimeSinceStartup;
-            rendering = Task.Run(() => {
-                var result = new JuiceSynth.Rendered[toRender.Count];
-                Parallel.For(0, toRender.Count, i => result[i] = JuiceSynth.Render(toRender[i]));
-                return result;
-            });
+            rendering = Task.Run(() => Parallel.ForEach(Partitioner.Create(toRender, EnumerablePartitionerOptions.NoBuffering), sfx => rendered.Enqueue(JuiceSynth.Render(sfx))));
         }
     }
 
@@ -143,15 +150,18 @@ public class JuiceAudio : MonoBehaviour {
     }
 
     void CollectRendered() {
-        if (rendering == null || !rendering.IsCompleted) return;
+        if (rendering == null) return;
+        bool done = rendering.IsCompleted; // read before draining, so nothing is left behind
+        // Each sound is usable as soon as it's rendered (the long ambience loop doesn't hold up the rest)
+        while (rendered.TryDequeue(out var r)) {
+            var clip = AudioClip.Create("sfx_" + r.sfx, r.stereo.Length / 2, 2, JuiceSynth.Rate, false);
+            clip.SetData(r.stereo, 0);
+            clips[(int)r.sfx] = clip;
+        }
+        if (!done) return;
         if (rendering.IsFaulted) {
             Debug.LogError($"[Juice] Sound synthesis failed: {rendering.Exception?.GetBaseException()}");
         } else {
-            foreach (var r in rendering.Result) {
-                var clip = AudioClip.Create("sfx_" + r.sfx, r.stereo.Length / 2, 2, JuiceSynth.Rate, false);
-                clip.SetData(r.stereo, 0);
-                clips[(int)r.sfx] = clip;
-            }
             LastRenderMs = (Time.realtimeSinceStartup - renderStart) * 1000f;
         }
         rendering = null;
@@ -182,7 +192,7 @@ public class JuiceAudio : MonoBehaviour {
         v.source.Play();
     }
 
-    void LoopInternal(Sfx sfx, object owner, float volume, float pitch) {
+    void LoopInternal(Sfx sfx, object owner, float volume, float pitch, float fadeIn, float fadeOut, bool steady) {
         Voice v = null;
         foreach (var candidate in voices) {
             if (candidate.isLoop && candidate.sfx == sfx && Equals(candidate.owner, owner)) { v = candidate; break; }
@@ -194,7 +204,9 @@ public class JuiceAudio : MonoBehaviour {
             if (v == null) return;
             v.sfx = sfx;
             v.isLoop = true;
-            v.steadyPitch = false;
+            v.steadyPitch = steady;
+            v.fadeIn = fadeIn;
+            v.fadeOut = fadeOut;
             v.owner = owner;
             v.startTime = Time.unscaledTime;
             v.gain = 0f; // fades in, so a loop never starts with a click
@@ -249,11 +261,11 @@ public class JuiceAudio : MonoBehaviour {
 
     void Update() {
         CollectRendered();
-        float dt = Time.unscaledDeltaTime;
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f); // a scene-load hitch can't skip a fade
         foreach (var v in voices) {
             if (v.isLoop) {
                 bool alive = Time.frameCount - v.lastKeepAliveFrame <= 1;
-                v.gain = Mathf.MoveTowards(v.gain, alive ? 1f : 0f, dt / (alive ? 0.06f : 0.1f));
+                v.gain = Mathf.MoveTowards(v.gain, alive ? 1f : 0f, dt / (alive ? v.fadeIn : v.fadeOut));
                 if (!alive && v.gain <= 0f) {
                     Release(v);
                     continue;

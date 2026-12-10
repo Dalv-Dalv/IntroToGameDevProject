@@ -7,6 +7,8 @@ using UnityEngine;
 // the hull when it sweeps over them. Lives on its own Kinematic body (unparented in Awake) so it never changes the
 // ship's collider, mass, or ClosestPoint. Follows the ship's predicted pose each FixedUpdate (same trick as HullAttacher).
 // It also cushions walls: when the band touches a solid wall, the ship bounces off it with no damage.
+// Interact at the console = Hydro-Pulse: for a moment the band reflects enemy shots back out, and it blasts away
+// every enemy just ahead of it.
 // Layer: ShipShield (17), which collides only with Enemy (13), EnemyProjectile (14), and walls (Default 0, Ground 6).
 [RequireComponent(typeof(Rigidbody2D), typeof(PolygonCollider2D), typeof(LineRenderer))]
 public class ShieldModule : SpaceshipModule {
@@ -45,6 +47,15 @@ public class ShieldModule : SpaceshipModule {
     [SerializeField] float wallMaxBounceSpeed = 14f;
     [SerializeField] float wallBounceCooldown = 0.25f;
 
+    [Header("Hydro-Pulse (Interact at the shield console)")]
+    [SerializeField] float pulseCooldown = 3f;
+    [SerializeField] float pulseDuration = 0.25f;       // shots touching the band during this window are reflected
+    [SerializeField] float reflectSpeedMultiplier = 1.25f;
+    [SerializeField] LayerMask enemyLayers = 1 << 13;
+    [SerializeField] float pulseRange = 4f;             // past the outer edge of the band
+    [SerializeField] float pulseBlastSpeed = 18f;
+    [SerializeField] float pulseSteeringPause = 0.8f;
+
     [Header("Placeholder visual (Phase 3 replaces it)")]
     [SerializeField] Color color = new Color(0.35f, 0.85f, 1f, 0.9f);
 
@@ -52,6 +63,15 @@ public class ShieldModule : SpaceshipModule {
     public static event Action<ShieldModule, Rigidbody2D, Vector2> AnyBumped;      // shield, enemy, point
     public static event Action<ShieldModule, HullAttacher, Vector2> AnyScraped;    // shield, attacher, point
     public static event Action<ShieldModule, Vector2, Vector2, float> AnyWallBounced; // shield, point, wall normal, impact speed
+
+    public static event Action<ShieldModule> AnyPulsed;                            // PulseHits holds what it blasted
+    public static event Action<ShieldModule, Projectile, Vector2> AnyReflected;    // shield, shot (already turned around), point
+    public static bool PulseEnabled = true; // JuiceRoot > JuiceCoordinator > Enable Shield Pulse
+
+    public float PulseCooldown01 => Mathf.Clamp01((pulseReadyTime - Time.time) / Mathf.Max(0.01f, pulseCooldown)); // 1 = just pulsed, 0 = ready
+    public bool IsPulsing => PulseEnabled && Time.time < pulseEndTime;
+    public float PulseRange => pulseRange;
+    public IReadOnlyList<Vector2> PulseHits => pulseHits; // where the last pulse blasted enemies
 
     public Rigidbody2D Ship => ship;
     public float Angle => angle;                 // ship-local degrees, unwrapped
@@ -76,6 +96,12 @@ public class ShieldModule : SpaceshipModule {
     static readonly List<ShieldModule> active = new List<ShieldModule>();
     readonly RaycastHit2D[] wallHits = new RaycastHit2D[8];
     float nextWallBounce = -1f;
+    float pulseReadyTime = -1f, pulseEndTime = -1f;
+    bool interactWasDown;
+    int grabbedFrame = -1;
+    readonly List<Vector2> pulseHits = new List<Vector2>();
+    readonly List<Collider2D> pulseOverlap = new List<Collider2D>();
+    const int EnemyProjectileLayer = 14, ShipProjectileLayer = 15;
 
     float ShipRotation => ship != null ? ship.rotation : 0f;
 
@@ -117,7 +143,9 @@ public class ShieldModule : SpaceshipModule {
     }
 
     void HandleOccupied(SpaceshipController console, PlayerInteract player) {
-        if (console.Module == this) IsManned = true;
+        if (console.Module != this) return;
+        IsManned = true;
+        grabbedFrame = Time.frameCount; // the press that grabs the console isn't a pulse
     }
 
     void HandleReleased(SpaceshipController console, PlayerInteract player) {
@@ -153,6 +181,81 @@ public class ShieldModule : SpaceshipModule {
 
         FollowShip(dt);
         if (playing) ScrapeAttached();
+    }
+
+    // ---------- Hydro-Pulse ----------
+    void Update() {
+        bool pressed = currentInteractInput && !interactWasDown;
+        interactWasDown = currentInteractInput;
+        if (Time.frameCount <= grabbedFrame + 1) {
+            interactWasDown = true;
+            pressed = false;
+        }
+        if (pressed) TryPulse();
+    }
+
+    // False while recharging, switched off, or the level isn't running
+    public bool TryPulse(bool ignoreCooldown = false) {
+        if (!PulseEnabled || !enabled || ship == null || !LevelGate.IsPlaying) return false;
+        if (!ignoreCooldown && Time.time < pulseReadyTime) return false;
+        pulseReadyTime = Time.time + pulseCooldown;
+        pulseEndTime = Time.time + pulseDuration;
+
+        pulseHits.Clear();
+        BlastLatched();
+        BlastFree();
+        AnyPulsed?.Invoke(this);
+        return true;
+    }
+
+    void BlastLatched() {
+        var attached = HullAttacher.Attached;
+        for (int i = attached.Count - 1; i >= 0; i--) { // ForceDetach removes from the list
+            if (i >= attached.Count) continue;
+            HullAttacher a = attached[i];
+            if (a == null || a.AttachedShip != ship) continue;
+            Vector2 pos = a.transform.position;
+            if (!InPulse(pos, a.BodyRadius, out Vector2 outward)) continue;
+            if (a.TryGetComponent(out Rigidbody2D body)) bumpTimes[body] = Time.time; // the band doesn't bump it again on its way out
+            a.ForceDetach(outward * pulseBlastSpeed, pulseSteeringPause);
+            pulseHits.Add(pos);
+        }
+    }
+
+    void BlastFree() {
+        var filter = new ContactFilter2D { useTriggers = true };
+        filter.SetLayerMask(enemyLayers);
+        Physics2D.OverlapCircle(ship.position, OuterRadius + pulseRange, filter, pulseOverlap);
+        foreach (var col in pulseOverlap) {
+            Rigidbody2D body = col.attachedRigidbody;
+            if (body == null || body.bodyType != RigidbodyType2D.Dynamic) continue;
+            if (bumpTimes.TryGetValue(body, out float last) && last == Time.time) continue; // already blasted just now
+            if (!InPulse(body.position, Mathf.Max(col.bounds.extents.x, col.bounds.extents.y), out Vector2 outward)) continue;
+            bumpTimes[body] = Time.time;
+            body.linearVelocity = outward * pulseBlastSpeed;
+            if (body.TryGetComponent(out EnemyMover mover)) mover.PauseSteering(pulseSteeringPause);
+            pulseHits.Add(body.position);
+        }
+        if (bumpTimes.Count > 64) PruneBumpTimes();
+    }
+
+    // In the arc's direction (counting the body's width)?
+    bool InPulse(Vector2 pos, float radius, out Vector2 outward) {
+        Vector2 d = pos - ship.position;
+        outward = d.sqrMagnitude > 0.0001f ? d.normalized : CenterDirection;
+        float margin = Mathf.Asin(Mathf.Clamp01(radius / Mathf.Max(0.01f, d.magnitude))) * Mathf.Rad2Deg;
+        return Vector2.Angle(CenterDirection, outward) <= arcDegrees * 0.5f + margin;
+    }
+
+    // Mirror the shot off the band; a grazing shot is still turned well outward
+    void ReflectShot(Projectile shot, Vector2 point) {
+        Vector2 outward = point - ship.position;
+        outward = outward.sqrMagnitude > 0.0001f ? outward.normalized : CenterDirection;
+        Vector2 dir = shot.Velocity.sqrMagnitude > 0.0001f ? shot.Velocity.normalized : -outward;
+        dir -= 2f * Mathf.Min(0f, Vector2.Dot(dir, outward)) * outward;
+        if (Vector2.Dot(dir, outward) < 0.6f) dir = (dir + outward).normalized;
+        shot.Reflect(dir, ship.gameObject, ShipProjectileLayer, enemyLayers, reflectSpeedMultiplier);
+        AnyReflected?.Invoke(this, shot, point);
     }
 
     void UpdateTargetAngle(float dt) {
@@ -233,6 +336,10 @@ public class ShieldModule : SpaceshipModule {
         if (body.TryGetComponent(out Projectile shot)) {
             if (shot.IsSpent || shot.Owner == ship.gameObject) return;
             Vector2 point = other.ClosestPoint(rb.position);
+            if (IsPulsing && body.gameObject.layer == EnemyProjectileLayer) {
+                ReflectShot(shot, point);
+                return;
+            }
             AnyBlocked?.Invoke(this, point);
             shot.Block(band);
             return;
@@ -253,7 +360,7 @@ public class ShieldModule : SpaceshipModule {
         if (inward > 0f) v += outward * inward;                       // cancel motion into the ship
         Vector2 tangent = new Vector2(-outward.y, outward.x) * Mathf.Sign(angularSpeed);
         float swing = BatSpeed();
-        body.linearVelocity = v + outward * bumpSpeed + tangent * swing;
+        body.linearVelocity = v + outward * (IsPulsing ? pulseBlastSpeed : bumpSpeed) + tangent * swing;
 
         if (body.TryGetComponent(out EnemyMover mover)) mover.PauseSteering(bumpSteeringPause);
         AnyBumped?.Invoke(this, body, ship.position + outward * InnerRadius);
@@ -382,6 +489,9 @@ public class ShieldModule : SpaceshipModule {
         AnyBumped = null;
         AnyScraped = null;
         AnyWallBounced = null;
+        AnyPulsed = null;
+        AnyReflected = null;
+        PulseEnabled = true;
         active.Clear();
     }
 

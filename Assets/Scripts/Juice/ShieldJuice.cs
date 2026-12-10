@@ -5,6 +5,7 @@ using UnityEngine;
 // with glowing end-caps at the tips. Brightness rises with spin speed and dims when nobody mans the console;
 // shimmer bands travel along the arc while it spins and crackle at high speed. Above ~60 % of max spin the
 // trailing tip sheds plankton sparkles and tiny bubbles. Flash() gives an impact ripple (brightness + width bump).
+// While manned, the outer glow's edges and the end-caps take the operator's player color. Pulse() fires the Hydro-Pulse wave.
 // The ShieldHum loop's pitch follows the spin. Purely visual: the collider and ShieldModule logic are untouched.
 [DefaultExecutionOrder(100)]
 public class ShieldJuice : MonoBehaviour {
@@ -23,6 +24,10 @@ public class ShieldJuice : MonoBehaviour {
     float thickness;
     readonly Gradient scratch = new();
     readonly GradientColorKey[] colorKeys = new GradientColorKey[2];
+    readonly GradientColorKey[] edgeKeys = new GradientColorKey[4]; // operator color at both ends, the shield's own in the middle
+    SpaceshipController console;
+    Color operatorColor = JuiceVfx.Turquoise;
+    float operatorTint;
     readonly GradientAlphaKey[] alphaKeys = new GradientAlphaKey[8];
     readonly GradientAlphaKey[] scaledKeys = new GradientAlphaKey[8];
 
@@ -43,6 +48,9 @@ public class ShieldJuice : MonoBehaviour {
         for (int i = 0; i < 2; i++) {
             caps[i] = Cap($"JuiceShieldCap{i}", order + 3);
             capCores[i] = Cap($"JuiceShieldCapCore{i}", order + 4);
+        }
+        if (shield.Ship != null) {
+            foreach (var c in shield.Ship.GetComponentsInChildren<SpaceshipController>(true)) if (c.Module == shield) { console = c; break; }
         }
         source.enabled = false; // the placeholder stays on the object (ShieldModule rebuilds it), just hidden
         SyncPoints();
@@ -105,6 +113,60 @@ public class ShieldJuice : MonoBehaviour {
         rippleT = 0f;
     }
 
+    // --- Hydro-Pulse: arc-shaped waves that expand outward from the band, riding along with it ---
+
+    const float WaveTime = 0.42f;
+    const int WaveCount = 3; // a hot thin front, a soft wide body, a trailing echo
+    LineRenderer[] waves;
+    float waveT = -1f;
+
+    public void Pulse() {
+        Flash(1.1f, 0.8f);
+        if (points.Length < 2 || JuiceVfx.LineMaterial(1f) == null) return;
+        if (waves == null) {
+            waves = new LineRenderer[WaveCount];
+            for (int i = 0; i < WaveCount; i++) {
+                waves[i] = Line("JuicePulseWave" + i, JuiceVfx.LineMaterial(i == 0 ? 4f : i == 1 ? 1.6f : 2.2f), JuiceVfx.EffectSortingOrder + 2 - i);
+            }
+        }
+        foreach (var w in waves) {
+            w.positionCount = points.Length;
+            w.enabled = true;
+        }
+        waveT = 0f;
+        UpdateWaves(0f);
+    }
+
+    void UpdateWaves(float dt) {
+        if (waveT < 0f) return;
+        waveT += dt;
+        if (waveT >= WaveTime) {
+            waveT = -1f;
+            foreach (var w in waves) w.enabled = false;
+            return;
+        }
+        float mid = Mathf.Max(0.01f, points[0].magnitude);
+        float reach = shield.PulseRange + 1.5f;
+        for (int i = 0; i < WaveCount; i++) {
+            float k = Mathf.Clamp01(waveT / WaveTime - i * 0.07f);
+            float ease = 1f - Mathf.Pow(1f - k, 3f);
+            waves[i].transform.localScale = Vector3.one * ((mid + reach * ease * (i == 2 ? 0.7f : 1f)) / mid);
+            waves[i].SetPositions(points);
+            float fade = (1f - k) * (1f - k);
+            waves[i].widthMultiplier = thickness * (i == 1 ? Mathf.Lerp(2f, 6f, ease) : Mathf.Lerp(1.6f, 0.5f, ease));
+            Color c = Color.Lerp(JuiceVfx.Aqua, i == 0 ? Color.white : JuiceVfx.Turquoise, i == 0 ? 0.6f : 0.5f);
+            for (int j = 0; j < scaledKeys.Length; j++) {
+                float u = j / (float)(scaledKeys.Length - 1);
+                float ends = Mathf.SmoothStep(0f, 1f, Mathf.Min(u, 1f - u) * 5f); // tapered tips
+                scaledKeys[j] = new GradientAlphaKey(fade * ends * (i == 1 ? 0.5f : 0.95f), u);
+            }
+            colorKeys[0] = new GradientColorKey(c, 0f);
+            colorKeys[1] = new GradientColorKey(c, 1f);
+            scratch.SetKeys(colorKeys, scaledKeys);
+            waves[i].colorGradient = scratch;
+        }
+    }
+
     const float RippleTime = 0.45f;
     float rippleU, rippleT = -1f; // 0..1 along the arc; seconds (< 0 = none)
     readonly Keyframe[] rippleKeys = new Keyframe[25];
@@ -144,6 +206,12 @@ public class ShieldJuice : MonoBehaviour {
         }
 
         bool manned = shield.IsManned;
+        UpdateWaves(dt);
+
+        var op = console != null && JuiceCoordinator.PlayerColoredModulesOn ? console.CurrentOperator : null;
+        if (op != null) operatorColor = CrewJuice.ColorOf(op);
+        operatorTint = Mathf.MoveTowards(operatorTint, op != null ? 1f : 0f, dt * 5f);
+
         float dim = manned ? 1f : unmannedDim;
         float bright = dim * (1f + speed01 * spinGlow / coreGlow) + flash * 1.6f;
         float t = Time.time;
@@ -166,23 +234,28 @@ public class ShieldJuice : MonoBehaviour {
         }
         colorKeys[0] = new GradientColorKey(tint, 0f);
         colorKeys[1] = new GradientColorKey(tint, 1f);
+        Color edgeTint = Color.Lerp(tint, Color.Lerp(operatorColor, Color.white, Mathf.Clamp01(flashWhite)), operatorTint * 0.9f);
+        edgeKeys[0] = new GradientColorKey(edgeTint, 0f);
+        edgeKeys[1] = new GradientColorKey(tint, 0.3f);
+        edgeKeys[2] = new GradientColorKey(tint, 0.7f);
+        edgeKeys[3] = new GradientColorKey(edgeTint, 1f);
 
-        ApplyLine(membrane, w * 4.2f, 0.10f * Mathf.Min(bright, 2f));
-        ApplyLine(glow, w * 2.2f, 0.42f * Mathf.Min(bright, 2.2f));
+        ApplyLine(membrane, w * 4.2f, 0.10f * Mathf.Min(bright, 2f), edgeKeys);
+        ApplyLine(glow, w * 2.2f, 0.42f * Mathf.Min(bright, 2.2f), edgeKeys);
         ApplyLine(core, w * 0.6f, Mathf.Min(1f, 0.55f * bright + 0.25f));
         core.widthMultiplier = w * (0.6f + 0.15f * speed01);
         UpdateRipple(dt);
 
-        // End-caps at the arc tips (they pulse; a scrape or block makes them pop)
-        float pulse = 1f + 0.12f * Mathf.Sin(t * 5f) + 0.3f * flash;
+        // End-caps at the arc tips (they pulse; a scrape or block makes them pop). Small while the Hydro-Pulse recharges
+        float pulse = (1f + 0.12f * Mathf.Sin(t * 5f) + 0.3f * flash) * (1f - 0.45f * shield.PulseCooldown01);
         for (int i = 0; i < 2; i++) {
             Vector3 p = i == 0 ? points[0] : points[points.Length - 1];
             caps[i].transform.localPosition = p;
             caps[i].transform.localScale = Vector3.one * (w * 4.2f * pulse);
-            caps[i].color = JuiceVfx.Hdr(tint, 4f * Mathf.Min(bright, 2f) * 0.6f) * new Color(1f, 1f, 1f, 0.9f);
+            caps[i].color = JuiceVfx.Hdr(edgeTint, 4f * Mathf.Min(bright, 2f) * 0.6f) * new Color(1f, 1f, 1f, 0.9f);
             capCores[i].transform.localPosition = p;
             capCores[i].transform.localScale = Vector3.one * (w * 1.5f * pulse);
-            capCores[i].color = JuiceVfx.Hdr(Color.Lerp(tint, Color.white, 0.6f), 4f * Mathf.Min(bright, 1.6f));
+            capCores[i].color = JuiceVfx.Hdr(Color.Lerp(edgeTint, Color.white, 0.6f), 4f * Mathf.Min(bright, 1.6f));
         }
 
         Shed(dt);
@@ -193,10 +266,10 @@ public class ShieldJuice : MonoBehaviour {
         }
     }
 
-    void ApplyLine(LineRenderer line, float width, float alpha) {
+    void ApplyLine(LineRenderer line, float width, float alpha, GradientColorKey[] colors = null) {
         line.widthMultiplier = width;
         for (int i = 0; i < alphaKeys.Length; i++) scaledKeys[i] = new GradientAlphaKey(alphaKeys[i].alpha * alpha, alphaKeys[i].time);
-        scratch.SetKeys(colorKeys, scaledKeys);
+        scratch.SetKeys(colors ?? colorKeys, scaledKeys);
         line.colorGradient = scratch; // copied by the renderer, so one scratch gradient serves every line
     }
 

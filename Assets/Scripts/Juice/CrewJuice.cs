@@ -9,6 +9,7 @@ using UnityEngine.InputSystem;
 //   a walk hop (|sin|) + tilt toward the move direction, and squash/stretch impulses (console grab/release,
 //   jump, land) on one 2-D spring. Everything pivots around the feet, so the player never sinks or floats.
 // - Jump/land dust + tiny bubbles in ship space at the visual feet (they ride along with the ship).
+// - Jolt(): a visual-only stagger when the hull takes a hit (moves Bob, never the physics body).
 // - Tells the console it is looking at to glow in this player's color (ConsoleJuice), and exposes Focus for the
 //   HUD's interact prompt.
 [DefaultExecutionOrder(100)] // after JuiceSandbox's showcase puppeting
@@ -144,7 +145,7 @@ public class CrewJuice : MonoBehaviour {
         }
 
         float hop = Mathf.Abs(Mathf.Sin(phase)) * hopHeight * walk;
-        float angle = lean + Mathf.Sin(phase * 2f) * 2f * walk;
+        float angle = lean + Mathf.Sin(phase * 2f) * 2f * walk - jolt.x * 30f;
         // A little squash at the bottom of every hop
         float hopSquash = (1f - Mathf.Abs(Mathf.Sin(phase))) * 0.06f * walk;
 
@@ -158,7 +159,8 @@ public class CrewJuice : MonoBehaviour {
         float rad = angle * Mathf.Deg2Rad;
         bob.localRotation = Quaternion.Euler(0f, 0f, angle);
         bob.localScale = new Vector3(s.x, s.y, 1f);
-        bob.localPosition = new Vector3(-f * s.y * Mathf.Sin(rad), -f + f * s.y * Mathf.Cos(rad) + hop, 0f);
+        if (dt > 0f) UpdateJolt(dt);
+        bob.localPosition = new Vector3(-f * s.y * Mathf.Sin(rad) + jolt.x, -f + f * s.y * Mathf.Cos(rad) + hop + jolt.y, 0f);
 
         if (halo != null) {
             float breathe = 0.85f + 0.15f * Mathf.Sin(Time.time * 2.4f + Color.r * 7f);
@@ -182,6 +184,39 @@ public class CrewJuice : MonoBehaviour {
     // Spring impulse: start the spring at `scale` and let it overshoot back to 1
     void Impulse(Vector2 scale) {
         squash = new V2SecondOrderDynamics(springF, springZ, 0f, scale);
+    }
+
+    // --- Hull jolt: the crew is thrown toward worldDir and hops. Visual only. ---
+    const float JoltF = 4f, JoltZ = 0.3f;
+    Vector2 jolt, joltVelocity; // Bob offset, player-local units
+
+    public static void JoltAll(Vector2 worldDir, float strength) {
+        foreach (var crew in all) if (crew != null) crew.Jolt(worldDir, strength);
+    }
+
+    public void Jolt(Vector2 worldDir, float strength) {
+        if (bob == null || worldDir.sqrMagnitude < 1e-6f) return;
+        float k = Mathf.Clamp(strength, 0f, 1.5f);
+        Vector2 d = transform.InverseTransformDirection(worldDir.normalized);
+        // Always some hop, so even a hit from below reads as a stagger
+        joltVelocity += new Vector2(d.x * 11f, 7f + 5f * Mathf.Abs(d.y)) * (k * Random.Range(0.85f, 1.15f));
+        Impulse(new Vector2(1f - 0.2f * k, 1f + 0.22f * k));
+    }
+
+    void UpdateJolt(float dt) {
+        float w = 2f * Mathf.PI * JoltF;
+        int steps = Mathf.CeilToInt(dt / (1f / 120f));
+        float h = dt / Mathf.Max(1, steps);
+        for (int i = 0; i < steps; i++) {
+            joltVelocity += (-w * w * jolt - 2f * JoltZ * w * joltVelocity) * h;
+            jolt += joltVelocity * h;
+        }
+        jolt.x = Mathf.Clamp(jolt.x, -0.45f, 0.45f);
+        if (jolt.y < 0f) { // feet stay on the deck: bounce instead of sinking through it
+            jolt.y = 0f;
+            joltVelocity.y = Mathf.Abs(joltVelocity.y) * 0.35f;
+        }
+        if (jolt.sqrMagnitude < 1e-6f && joltVelocity.sqrMagnitude < 1e-3f) jolt = joltVelocity = Vector2.zero;
     }
 
     public void Grabbed() => Impulse(new Vector2(1.25f, 0.8f));

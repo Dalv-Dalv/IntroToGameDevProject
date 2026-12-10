@@ -384,3 +384,8 @@ juice (Teammate 4), new enemy types (Teammate 3), real art, and real audio (drop
   event `AnyWallBounce`; < 2.5 u/s is free, 0.5 s cooldown); a shield arc facing the wall bounces the ship for 0 HP
   (`ShieldModule.BounceOffWall`, event `AnyWallBounced`). Layer 17 now also collides with Default and Ground. A ship
   without a `Damageable` still fails on touch. New juice: `HandleHullWallBounce`, `HandleShieldWallBounced`, `ShieldJuice.Ripple`.
+- [x] Extra: five upgrades (2026-12-10). **Hydro-Boost** (Interact at the steering console), **Hydro-Pulse** (Interact at the
+  shield console: reflects shots, blasts enemies), **co-op clarity** (console tether, player-colored modules, turret aim sight),
+  **interior reactions + threat pings** (`ThreatPings`), **ambience + scene fade** (`JuiceFade`). One checkbox each on
+  `JuiceRoot` > `JuiceCoordinator`. The scene fade was out of scope in the original plan and lives entirely in `JuiceFade`.
+  Both Interact moves ignore the press that grabs the console. Sandbox: F1 panel buttons Hydro-Boost / Shield pulse / Test reflect.
