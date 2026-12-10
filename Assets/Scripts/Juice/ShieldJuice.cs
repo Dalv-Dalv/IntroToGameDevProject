@@ -96,6 +96,38 @@ public class ShieldJuice : MonoBehaviour {
         widthBump = Mathf.Max(widthBump, strength);
     }
 
+    // Wall bounce: a flash plus two bulges that race along the arc from the contact point to the tips
+    public void Ripple(Vector2 worldPoint, float strength = 1f) {
+        Flash(strength, 0.6f);
+        float half = Mathf.Max(1f, shield.ArcDegrees) * 0.5f;
+        float a = Vector2.SignedAngle(transform.right, worldPoint - (Vector2)transform.position);
+        rippleU = Mathf.InverseLerp(-half, half, a);
+        rippleT = 0f;
+    }
+
+    const float RippleTime = 0.45f;
+    float rippleU, rippleT = -1f; // 0..1 along the arc; seconds (< 0 = none)
+    readonly Keyframe[] rippleKeys = new Keyframe[25];
+
+    void UpdateRipple(float dt) {
+        if (rippleT < 0f) return;
+        rippleT += dt;
+        if (rippleT >= RippleTime) {
+            rippleT = -1f;
+            glow.widthCurve = core.widthCurve = AnimationCurve.Constant(0f, 1f, 1f);
+            return;
+        }
+        float k = rippleT / RippleTime;
+        float travel = 1f - (1f - k) * (1f - k); // ease out
+        float amp = 1.1f * (1f - k);
+        for (int i = 0; i < rippleKeys.Length; i++) {
+            float u = i / (float)(rippleKeys.Length - 1);
+            float l = (u - rippleU + travel) / 0.12f, r = (u - rippleU - travel) / 0.12f;
+            rippleKeys[i] = new Keyframe(u, 1f + amp * Mathf.Max(Mathf.Exp(-l * l), Mathf.Exp(-r * r)));
+        }
+        glow.widthCurve = core.widthCurve = new AnimationCurve(rippleKeys);
+    }
+
     void LateUpdate() {
         if (shield == null) { Destroy(this); return; }
         float dt = Time.deltaTime;
@@ -139,6 +171,7 @@ public class ShieldJuice : MonoBehaviour {
         ApplyLine(glow, w * 2.2f, 0.42f * Mathf.Min(bright, 2.2f));
         ApplyLine(core, w * 0.6f, Mathf.Min(1f, 0.55f * bright + 0.25f));
         core.widthMultiplier = w * (0.6f + 0.15f * speed01);
+        UpdateRipple(dt);
 
         // End-caps at the arc tips (they pulse; a scrape or block makes them pop)
         float pulse = 1f + 0.12f * Mathf.Sin(t * 5f) + 0.3f * flash;

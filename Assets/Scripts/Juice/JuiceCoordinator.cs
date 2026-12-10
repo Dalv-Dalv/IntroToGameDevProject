@@ -132,9 +132,11 @@ public class JuiceCoordinator : MonoBehaviour {
             EnemyBrain.AnyStateChanged += HandleBrainState;
             HullAttacher.AnyAttached += HandleAttached;
             ShipCrashDetector.AnyCrash += HandleCrash;
+            ShipCrashDetector.AnyWallBounce += HandleHullWallBounce;
             ShieldModule.AnyBlocked += HandleShieldBlocked;
             ShieldModule.AnyBumped += HandleShieldBumped;
             ShieldModule.AnyScraped += HandleShieldScraped;
+            ShieldModule.AnyWallBounced += HandleShieldWallBounced;
             PlayerMovement.AnyJumped += HandleJumped;
             PlayerMovement.AnyLanded += HandleLanded;
             SpaceshipController.AnyOccupied += HandleOccupied;
@@ -153,9 +155,11 @@ public class JuiceCoordinator : MonoBehaviour {
             EnemyBrain.AnyStateChanged -= HandleBrainState;
             HullAttacher.AnyAttached -= HandleAttached;
             ShipCrashDetector.AnyCrash -= HandleCrash;
+            ShipCrashDetector.AnyWallBounce -= HandleHullWallBounce;
             ShieldModule.AnyBlocked -= HandleShieldBlocked;
             ShieldModule.AnyBumped -= HandleShieldBumped;
             ShieldModule.AnyScraped -= HandleShieldScraped;
+            ShieldModule.AnyWallBounced -= HandleShieldWallBounced;
             PlayerMovement.AnyJumped -= HandleJumped;
             PlayerMovement.AnyLanded -= HandleLanded;
             SpaceshipController.AnyOccupied -= HandleOccupied;
@@ -657,6 +661,7 @@ public class JuiceCoordinator : MonoBehaviour {
     // =================================================================================================
 
     void ShipHit(Damageable ship, DamageInfo hit) {
+        if (hit.source == ship.gameObject) return; // flew into a wall: HandleHullWallBounce covers it
         Vector2 center = ship.transform.position;
         Vector2 from = hit.sourcePos ?? center + Random.insideUnitCircle.normalized * 20f;
         Vector2 toSource = from - center;
@@ -679,6 +684,36 @@ public class JuiceCoordinator : MonoBehaviour {
         if (!Enabled || c == null) return;
         Vector2 point = c.contactCount > 0 ? c.GetContact(0).point : (Vector2)c.otherCollider.transform.position;
         ShipExplosion(point);
+    }
+
+    // Bare hull against a wall: hot metal sparks skidding both ways along the surface, a shove away from it, and a clang.
+    // Scaled by impact speed; a gentle brush (no damage) is only a scuff.
+    void HandleHullWallBounce(ShipCrashDetector.WallBounce b) {
+        if (!Enabled) return;
+        Vector2 tangent = new Vector2(-b.normal.y, b.normal.x);
+        Color hot = Color.Lerp(JuiceVfx.Amber, Color.white, 0.4f);
+        if (b.damage <= 0f) {
+            float soft = Mathf.Clamp01(b.speed / 4f);
+            JuiceVfx.Burst(b.point, b.normal, 150f, 6, 16f, hot, 0.3f, 0.3f);
+            JuiceVfx.Bubbles(b.point, 3, 0.8f, 0.6f);
+            JuiceAudio.Play(Sfx.ShipHit, b.point, 0.2f + 0.2f * soft, 1.25f);
+            JuiceCamera.Kick(b.normal, 0.3f);
+            JuiceRumble.All(0.1f, 0.15f, 0.08f);
+            return;
+        }
+
+        float k = Mathf.Lerp(0.6f, 1f, Mathf.InverseLerp(2.5f, 10f, b.speed));
+        JuiceVfx.Impact(b.point, b.normal, JuiceVfx.Amber, 1.2f * k);
+        JuiceVfx.Burst(b.point, tangent + b.normal * 0.35f, 45f, Mathf.RoundToInt(22 * k), 46f * k, hot, 0.4f, 0.5f);
+        JuiceVfx.Burst(b.point, -tangent + b.normal * 0.35f, 45f, Mathf.RoundToInt(22 * k), 46f * k, hot, 0.4f, 0.5f);
+        JuiceVfx.Debris(b.point, b.normal, 120f, Mathf.RoundToInt(7 * k), 18f, new Color(0.25f, 0.35f, 0.45f), 0.45f, 0.8f);
+        JuiceVfx.Emit(JuiceVfx.Layer.Bubbles, b.point, b.normal, 120f, 10, 10f, new Color(0.75f, 0.95f, 1f), 0.8f, 1.4f);
+        JuiceCamera.Shake(0.5f * k);
+        JuiceCamera.Kick(b.normal, 1.7f * k);
+        JuiceCamera.Vignette(0.45f, new Color(1f, 0.1f, 0.12f));
+        JuiceAudio.Play(Sfx.ShipHit, b.point, 1f, 0.85f);
+        JuiceAudio.Play(Sfx.Latch, b.point, 0.6f * k, 0.7f);
+        JuiceRumble.All(0.7f * k, 0.6f * k, 0.3f);
     }
 
     void ShipExplosion(Vector2 point) {
@@ -731,6 +766,23 @@ public class JuiceCoordinator : MonoBehaviour {
         JuiceAudio.Play(Sfx.ShieldBump, point);
         JuiceCamera.Shake(0.1f);
         JuiceRumble.Operator(ConsoleOf(s), 0.25f, 0.2f, 0.1f);
+    }
+
+    // The arc cushions a wall: bright ripple racing along the arc, cyan sparks + bubbles, a bouncy crystalline thud
+    void HandleShieldWallBounced(ShieldModule s, Vector2 point, Vector2 normal, float speed) {
+        if (!Enabled || s == null) return;
+        float k = Mathf.Lerp(0.6f, 1f, Mathf.Clamp01(speed / 10f));
+        ShieldFx(s)?.Ripple(point, 1.1f * k);
+        Color bright = Color.Lerp(JuiceVfx.Aqua, JuiceVfx.Turquoise, 0.4f);
+        JuiceVfx.Flash(point, 4f * k, JuiceVfx.Hdr(Color.white, 4f), 0.12f);
+        JuiceVfx.GlowRing(point, 0.5f, 5f * k, JuiceVfx.Hdr(bright, 2.6f), 0.4f);
+        JuiceVfx.Burst(point, normal, 150f, Mathf.RoundToInt(22 * k), 32f * k, bright, 0.4f, 0.45f);
+        JuiceVfx.Bubbles(point, Mathf.RoundToInt(12 * k), 1.6f, 0.9f);
+        JuiceAudio.Play(Sfx.ShieldBump, point, 1f, 0.9f);
+        JuiceAudio.Play(Sfx.ShieldBlock, point, 0.6f * k, 1.15f);
+        JuiceCamera.Shake(0.15f * k);
+        JuiceCamera.Kick(normal, 0.7f * k);
+        JuiceRumble.Operator(ConsoleOf(s), 0.35f * k, 0.45f * k, 0.15f);
     }
 
     // The big one: a hydro-blast that pops a latched enemy off the hull

@@ -42,7 +42,10 @@
      `FailLevelOnDeath` and `DamageFlash`. Re-check that its overrides list contains nothing else after the merge.
    - Juice VFX use unlit/additive materials, so they stay visible outside the vision cone (by design: hits and
      explosions should read). Tell us if that clashes with the darkness mechanic.
-7. **Smoke test** (SampleScene, then MainMenu → Map → Level): shoot, get hit, shield scrape, win, lose. Expect no console
+7. **Walls no longer kill on touch:** with `Spaceship_Juice` (it has a `Damageable`), the hull bounces off walls and loses
+   15–25 HP, and a shield arc facing the wall bounces it for free. The plain `Spaceship` (no `Damageable`) keeps the instant
+   fail. Tuning: `ShipCrashDetector` and `ShieldModule` Inspector fields. Layer 17 now also collides with Default (0) and Ground (6).
+8. **Smoke test** (SampleScene, then MainMenu → Map → Level): shoot, get hit, shield scrape, bounce off a wall (hull and shield), win, lose. Expect no console
    errors, only one AudioListener, and `Time.timeScale == 1` after each result screen.
 
 Sandbox extras: `JuiceTestScene` **F11** plays a ~25 s choreographed showcase of every feature (Shift+F11 also records

@@ -6,7 +6,8 @@ using UnityEngine;
 // A curved band just outside the hull: eats enemy projectiles, bounces free enemies, and scrapes latched enemies off
 // the hull when it sweeps over them. Lives on its own Kinematic body (unparented in Awake) so it never changes the
 // ship's collider, mass, or ClosestPoint. Follows the ship's predicted pose each FixedUpdate (same trick as HullAttacher).
-// Layer: ShipShield (17), which collides only with Enemy (13) and EnemyProjectile (14).
+// It also cushions walls: when the band touches a solid wall, the ship bounces off it with no damage.
+// Layer: ShipShield (17), which collides only with Enemy (13), EnemyProjectile (14), and walls (Default 0, Ground 6).
 [RequireComponent(typeof(Rigidbody2D), typeof(PolygonCollider2D), typeof(LineRenderer))]
 public class ShieldModule : SpaceshipModule {
     public enum ControlMode { Rotate, Point }
@@ -37,12 +38,20 @@ public class ShieldModule : SpaceshipModule {
     [SerializeField] float scrapeSpeed = 9f;
     [SerializeField] float scrapeSteeringPause = 0.6f;
 
+    [Header("Bounce off walls (no damage)")]
+    [SerializeField] LayerMask wallLayers = (1 << 0) | (1 << 6); // Default (obstacles) + Ground; solid colliders only
+    [SerializeField] float wallBounceFactor = 1f;                // share of the impact speed returned
+    [SerializeField] float wallMinBounceSpeed = 6f;
+    [SerializeField] float wallMaxBounceSpeed = 14f;
+    [SerializeField] float wallBounceCooldown = 0.25f;
+
     [Header("Placeholder visual (Phase 3 replaces it)")]
     [SerializeField] Color color = new Color(0.35f, 0.85f, 1f, 0.9f);
 
     public static event Action<ShieldModule, Vector2> AnyBlocked;                  // shield, point
     public static event Action<ShieldModule, Rigidbody2D, Vector2> AnyBumped;      // shield, enemy, point
     public static event Action<ShieldModule, HullAttacher, Vector2> AnyScraped;    // shield, attacher, point
+    public static event Action<ShieldModule, Vector2, Vector2, float> AnyWallBounced; // shield, point, wall normal, impact speed
 
     public Rigidbody2D Ship => ship;
     public float Angle => angle;                 // ship-local degrees, unwrapped
@@ -64,6 +73,9 @@ public class ShieldModule : SpaceshipModule {
     float prevAngle;
     float angularSpeed;
     readonly Dictionary<Rigidbody2D, float> bumpTimes = new Dictionary<Rigidbody2D, float>();
+    static readonly List<ShieldModule> active = new List<ShieldModule>();
+    readonly RaycastHit2D[] wallHits = new RaycastHit2D[8];
+    float nextWallBounce = -1f;
 
     float ShipRotation => ship != null ? ship.rotation : 0f;
 
@@ -93,11 +105,13 @@ public class ShieldModule : SpaceshipModule {
     }
 
     void OnEnable() {
+        active.Add(this);
         SpaceshipController.AnyOccupied += HandleOccupied;
         SpaceshipController.AnyReleased += HandleReleased;
     }
 
     void OnDisable() {
+        active.Remove(this);
         SpaceshipController.AnyOccupied -= HandleOccupied;
         SpaceshipController.AnyReleased -= HandleReleased;
     }
@@ -209,6 +223,10 @@ public class ShieldModule : SpaceshipModule {
 
     void HandleContact(Collider2D other) {
         if (!enabled || ship == null || !LevelGate.IsPlaying) return;
+        if (IsWall(other)) {
+            TouchWall(other);
+            return;
+        }
         Rigidbody2D body = other.attachedRigidbody;
         if (body == null) return;
 
@@ -249,6 +267,71 @@ public class ShieldModule : SpaceshipModule {
         var stale = new List<Rigidbody2D>();
         foreach (var kv in bumpTimes) if (kv.Key == null || Time.time > kv.Value + bumpCooldown) stale.Add(kv.Key);
         foreach (var key in stale) bumpTimes.Remove(key);
+    }
+
+    // ---------- Walls (safe cushion bounce) ----------
+    bool IsWall(Collider2D other) {
+        if (other.isTrigger || (wallLayers.value & (1 << other.gameObject.layer)) == 0) return false; // Goal, consoles: triggers
+        if (other.attachedRigidbody == ship || other.transform.IsChildOf(ship.transform)) return false;
+        return other.GetComponentInParent<PlayerMovement>() == null;
+    }
+
+    void TouchWall(Collider2D other) {
+        if ((rb.position - ship.position).sqrMagnitude > 9f) return; // the ship was just teleported and the band is catching up
+        if (!FindWallContact(out Vector2 point, out Vector2 normal)) {
+            // Thinner than the gap between rays
+            point = other.ClosestPoint(ship.position + CenterDirection * MidRadius);
+            normal = (ship.position - point).normalized;
+        }
+        BounceOffWall(point, normal, Mathf.Max(0f, -Vector2.Dot(ship.linearVelocity, normal)));
+    }
+
+    // Nearest wall surface under the arc. Triggers have no contact points, and ClosestPoint on a big concave cave wall
+    // can land on the far side of the ship, so look outward from the ship's center instead.
+    bool FindWallContact(out Vector2 point, out Vector2 normal) {
+        point = normal = Vector2.zero;
+        float nearest = float.MaxValue;
+        var filter = new ContactFilter2D { useTriggers = false };
+        filter.SetLayerMask(wallLayers);
+
+        Vector2 center = rb.position;
+        int rays = Mathf.Max(2, Mathf.CeilToInt(arcDegrees / 2.5f));
+        for (int i = 0; i <= rays; i++) {
+            Vector2 dir = Dir(rb.rotation + Mathf.Lerp(-0.5f, 0.5f, i / (float)rays) * arcDegrees);
+            int count = Physics2D.Raycast(center, dir, filter, wallHits, OuterRadius + 0.1f);
+            for (int h = 0; h < count; h++) {
+                if (wallHits[h].distance >= nearest || !IsWall(wallHits[h].collider)) continue;
+                nearest = wallHits[h].distance;
+                point = wallHits[h].point;
+                normal = (wallHits[h].normal - dir).normalized; // half surface, half straight back to the ship: corners bounce cleanly
+            }
+        }
+        return nearest < float.MaxValue;
+    }
+
+    // Throw the ship off the wall (normal points out of it). Within the cooldown it only stops moving into the wall.
+    public void BounceOffWall(Vector2 point, Vector2 normal, float impactSpeed) {
+        float leaving = Vector2.Dot(ship.linearVelocity, normal);
+        bool ready = Time.time >= nextWallBounce;
+        float speed = ready ? Mathf.Clamp(impactSpeed * wallBounceFactor, wallMinBounceSpeed, Mathf.Max(wallMinBounceSpeed, wallMaxBounceSpeed)) : 0f;
+        if (leaving >= speed) return; // already on its way out
+        ship.linearVelocity += normal * (speed - leaving); // keeps the sideways motion
+        if (!ready) return;
+
+        nextWallBounce = Time.time + wallBounceCooldown;
+        AnyWallBounced?.Invoke(this, point, normal, impactSpeed);
+    }
+
+    // Is this world point in the arc's direction?
+    public bool Covers(Vector2 worldPoint) {
+        Vector2 d = worldPoint - ship.position;
+        return Mathf.Abs(Mathf.DeltaAngle(ShipRotation + angle, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg)) <= arcDegrees * 0.5f;
+    }
+
+    // The ship's shield if its arc covers this point, else null (shields unparent themselves, so they aren't in the ship's hierarchy)
+    public static ShieldModule Covering(Rigidbody2D ship, Vector2 worldPoint) {
+        foreach (var s in active) if (s != null && s.ship != null && s.ship == ship && s.Covers(worldPoint)) return s;
+        return null;
     }
 
     // ---------- Shape (collider + placeholder line share the same arc) ----------
@@ -298,6 +381,8 @@ public class ShieldModule : SpaceshipModule {
         AnyBlocked = null;
         AnyBumped = null;
         AnyScraped = null;
+        AnyWallBounced = null;
+        active.Clear();
     }
 
     void OnDrawGizmosSelected() {

@@ -380,3 +380,7 @@ juice (Teammate 4), new enemy types (Teammate 3), real art, and real audio (drop
   shafts now spawn **only in `JuiceTestScene`**; real levels keep the team's map art/lighting, and the transparent ambient
   layers sit behind `JuiceCoordinator.enableAmbientParticles` on `JuiceRoot`. Sandbox: **F11** choreographed ~25 s
   showcase (Shift+F11 records frames to `Temp/JuiceShowcase/` for ffmpeg; `demo_showcase.mp4` stays untracked).
+- [x] Extra: wall bounce + shield cushion (2026-12-10). A bare hull bounces off walls for 15–25 HP (`ShipCrashDetector`,
+  event `AnyWallBounce`; < 2.5 u/s is free, 0.5 s cooldown); a shield arc facing the wall bounces the ship for 0 HP
+  (`ShieldModule.BounceOffWall`, event `AnyWallBounced`). Layer 17 now also collides with Default and Ground. A ship
+  without a `Damageable` still fails on touch. New juice: `HandleHullWallBounce`, `HandleShieldWallBounced`, `ShieldJuice.Ripple`.
