@@ -50,7 +50,12 @@ public class JuiceCoordinator : MonoBehaviour {
 
     // --- Runtime state (all juice-only) ---
     class ScaleAnim { public Transform t; public Vector3 baseScale; public float time; public bool warp; }
-    class ChargeOrb { public ProjectileLauncher launcher; public SpriteRenderer halo, core; public float time, dur, moteTimer; }
+    class ChargeOrb {
+        public ProjectileLauncher launcher; public SpriteRenderer halo, core; public float time, dur, moteTimer;
+        // Halo and core are siblings: show/hide their parent, so the core never lingers after the shot
+        GameObject Root => halo.transform.parent.gameObject;
+        public bool Visible { get => Root.activeSelf; set => Root.SetActive(value); }
+    }
 
     readonly Dictionary<Projectile, TrailRenderer> trails = new();
     readonly Dictionary<Transform, ScaleAnim> scaleAnims = new();
@@ -225,7 +230,7 @@ public class JuiceCoordinator : MonoBehaviour {
     void ClearSceneState() {
         trails.Clear();
         scaleAnims.Clear();
-        foreach (var o in orbs) if (o.halo != null) o.halo.gameObject.SetActive(false);
+        foreach (var o in orbs) if (o.halo != null) o.Visible = false;
         enemyColors.Clear();
         lastHitDir.Clear();
         lastAlert.Clear();
@@ -507,7 +512,7 @@ public class JuiceCoordinator : MonoBehaviour {
         if (layer != EnemyLayer) return;
 
         ChargeOrb orb = null;
-        foreach (var o in orbs) if (!o.halo.gameObject.activeSelf) { orb = o; break; }
+        foreach (var o in orbs) if (!o.Visible) { orb = o; break; }
         if (orb == null) {
             var go = new GameObject("JuiceChargeOrb");
             go.transform.SetParent(transform, false);
@@ -519,7 +524,7 @@ public class JuiceCoordinator : MonoBehaviour {
         orb.time = 0f;
         orb.dur = duration;
         orb.moteTimer = 0f;
-        orb.halo.gameObject.SetActive(true);
+        orb.Visible = true;
         UpdateOrb(orb, 0f);
         JuiceAudio.Play(Sfx.Charge, launcher.MuzzlePosition, 0.7f, 0.35f / Mathf.Max(0.1f, duration));
     }
@@ -542,7 +547,7 @@ public class JuiceCoordinator : MonoBehaviour {
             if (l != null && orb.time >= orb.dur * 0.9f) {
                 JuiceVfx.Flash(root.position, 3f, JuiceVfx.Hdr(Color.Lerp(JuiceVfx.Jelly, Color.white, 0.5f), 5f), 0.12f);
             }
-            orb.halo.gameObject.SetActive(false);
+            orb.Visible = false;
             return;
         }
         orb.time += dt;
@@ -782,7 +787,7 @@ public class JuiceCoordinator : MonoBehaviour {
         }
         foreach (var t in finished) scaleAnims.Remove(t);
 
-        foreach (var orb in orbs) if (orb.halo.gameObject.activeSelf) UpdateOrb(orb, dt);
+        foreach (var orb in orbs) if (orb.Visible) UpdateOrb(orb, dt);
 
         if (dt <= 0f) return;
 
