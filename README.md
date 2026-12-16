@@ -57,6 +57,7 @@ Inputs change behavior depending on whether the player is moving on foot or oper
 4. **Pilot the Ship:** While occupying the movement console, directional inputs apply physics forces to the spaceship's `Rigidbody2D`.
 5. **Release Consoles:** Press **Back** to leave the station and return to platforming. Moving beyond `1.5x` the interaction radius also forces an automatic release.
 6. **Avoid Enemies:** Levels contain enemies that chase and ram the ship. A hit enemy shows a small health bar, and a destroyed one ends in a short pop effect.
+7. **Complete the Objective:** Every level has an objective, listed in the top-left corner. The exit (goal zone) stays grey and locked until it is done. Current objective: **relight the beacons**. Fly the ship so its hull is next to a dark beacon (inside its faint circle) for 2 seconds to relight it. Leaving early drains the charge. Relight the required number, then reach the exit.
 
 ---
 
@@ -98,8 +99,12 @@ Movement smoothing, camera tracking, and sprite deformation use a second-order s
 | `PlayerAndSpaceshipSync.cs` | Clones the static physics interior and syncs visual player transforms onto the moving ship. |
 | `LevelManager.cs` | Per-scene win/lose state. `Complete()` / `Fail()` freeze the ship, show a result, then hand it to `RunManager`. |
 | `ShipCrashDetector.cs` | On the Spaceship root: any non-trigger collision calls `LevelManager.Fail()`. |
-| `GoalZone.cs` | Green trigger zone: the ship entering it calls `LevelManager.Complete()`. |
-| `LevelDebugKeys.cs` | Editor/dev only: F9 = win, F10 = lose. |
+| `GoalZone.cs` | Green trigger zone: the ship entering it calls `LevelManager.Complete()`, once every level objective is done (grey and locked until then). |
+| `LevelObjective.cs` | Base class for a level objective (description, progress, completion). Registers with `LevelManager`. |
+| `BeaconObjective.cs` | Objective "relight N of the beacons" under the layout. |
+| `Beacon.cs` | A dark lamp that relights after receiving light for 2 s (for now: the ship hull staying close to it). |
+| `ObjectiveHUD.cs` | Lists the level objectives in the top-left corner. |
+| `LevelDebugKeys.cs` | Editor/dev only: F8 = relight all beacons, F9 = win, F10 = lose. |
 | `PlayerRoster.cs` | Static list of joined device/scheme pairs, so players survive scene loads. `SpawnAll` recreates the players. |
 | `JoinScreenController.cs` | Join screen UI; any joined player pressing Interact starts a run and loads the map. |
 | `SceneNames.cs` | Scene name constants. |
@@ -107,7 +112,7 @@ Movement smoothing, camera tracking, and sprite deformation use a second-order s
 | `RunState.cs` | Current run data: map, visited nodes, pending node and the nodes that can be picked next. |
 | `RunConfig.cs` | ScriptableObject with run/map tuning (`Assets/Resources/RunConfig.asset`). |
 | `RunResultScreen.cs` | Shows "RUN COMPLETE" / "RUN FAILED" on the map after a run ends. |
-| `LevelConfig.cs` | ScriptableObject describing a level: display name and layout prefab. |
+| `LevelConfig.cs` | ScriptableObject describing a level: display name, layout prefab and objective hint. |
 | `LevelLayout.cs` | On the root of a layout prefab (obstacles + goal), points to where the ship starts. |
 | `LevelBootstrap.cs` | In the gameplay scene: spawns the picked level's layout and moves the ship to its start. |
 | `MapGenerator.cs` | Deterministic (seeded) generator for the branching node map. |
