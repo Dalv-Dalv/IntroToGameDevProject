@@ -56,6 +56,7 @@ Inputs change behavior depending on whether the player is moving on foot or oper
 3. **Operate Consoles:** Stand near an available console and press **Interact**. The player character aligns with the station's `standPoint`, and on-foot movement is locked.
 4. **Pilot the Ship:** While occupying the movement console, directional inputs apply physics forces to the spaceship's `Rigidbody2D`.
 5. **Release Consoles:** Press **Back** to leave the station and return to platforming. Moving beyond `1.5x` the interaction radius also forces an automatic release.
+6. **Avoid Enemies:** Levels contain enemies that chase and ram the ship. A hit enemy shows a small health bar, and a destroyed one ends in a short pop effect.
 
 ---
 
@@ -126,6 +127,9 @@ Movement smoothing, camera tracking, and sprite deformation use a second-order s
 | `SpaceshipController.cs` | Represents an interactable station inside the ship; forwards operator input to a `SpaceshipModule`. |
 | `SpaceshipModule.cs` | Abstract base class for ship systems controlled via consoles. |
 | `MovementModule.cs` | Applies directional forces to the spaceship `Rigidbody2D` based on operator input. |
+| `ChaseAvoidBehavior.cs` | Enemy behaviour used by `Enemy_Chaser`: flies at the ship and steers around obstacles in the way (picks a side and keeps it; no pathfinding). |
+| `EnemyHealthBar.cs` | World-space HP bar above an enemy, shown for 2 s after it is hit (listens to `Damageable.OnHealthChanged`). |
+| `DeathPop.cs`, `DeathPopAnimation.cs` | Expanding, fading circle spawned at an enemy's position when its `Damageable` dies. |
 | `SecondOrderFollower.cs` | Smoothly interpolates a transform toward a target using 3D second-order dynamics (used on the Main Camera). |
 | `SquashAndStretch.cs` | Deforms local scale procedurally based on frame-to-frame `Rigidbody2D` velocity deltas. |
 | `V2/V3SecondOrderDynamics.cs` | Solvers for 2D and 3D second-order differential equations. |

@@ -149,6 +149,15 @@ ctor `DamageInfo(float amount, DamageType type = Generic, Vector2? sourcePos = n
 
 **`FailLevelOnDeath`** (RC Damageable) — `OnDied` → `LevelManager.Instance.Fail()` (null-safe). For the ship.
 
+**`EnemyHealthBar`** (RC Damageable) — thin world-space HP bar built at runtime (square sprites) above the object; subscribes
+to `Damageable.OnHealthChanged`, shown `showTime` seconds after a hit, hidden at full/0 HP and while `!LevelGate.IsPlaying`.
+Does not rotate or scale with the enemy. Inspector: `offset` = (0, 0.9) · `size` = (1, 0.12) · `showTime` = 2 ·
+`sortingOrder` = 50 · `backgroundColor` = (0.05, 0.05, 0.05, 0.6) · `lowColor` red · `highColor` green.
+
+**`DeathPop`** (RC Damageable) — on `OnDied` spawns an unparented circle sprite at the object's position that expands and
+fades (driven by the internal `DeathPopAnimation`, then destroyed). Inspector: `color` = (1, 0.85, 0.4, 0.9) ·
+`duration` = 0.35 · `startSize` = 0.6 · `endSize` = 2.2 · `sortingOrder` = 40.
+
 **`LevelGate`** (static) — `bool IsPlaying` (LevelManager exists and State == Playing) · `Rigidbody2D Ship` (null unless
 Playing). Everything that moves/attacks/spawns/collects halts when `!IsPlaying`.
 
@@ -211,7 +220,18 @@ Rigidbody2D (Dynamic, mass 1, damping 1, gravity 0, freeze Z, interpolate) + the
   `virtual OnDisengage()` · `virtual bool HoldAggro => false`.
 
 **`ApproachBehavior`** (`Behaviors/`) — fly at the ship, hover near the hull. `speed` = 6 · `acceleration` = 10 ·
-`stopDistance` = 1 (0 = ram) · `slowDownDistance` = 3.
+`stopDistance` = 1 (0 = ram) · `slowDownDistance` = 3. Subclasses change only the heading by overriding
+`protected virtual Vector2 Steer(Vector2 direct)` (unit direction to fly; speed, easing and stopping stay here).
+
+**`ChaseAvoidBehavior : ApproachBehavior`** (`Behaviors/`) — overrides `Steer` to go around obstacles. With a clear line to
+the ship it flies straight; when the line is blocked it picks a side (the better-looking one; a random per-enemy side on
+a tie, so groups split) and keeps it until the line clears (+`sideHoldTime`). Each step it circle-casts a fan on that side
+(`probeAngles` 25–150° from the line, wide enough to slide along walls): a clear probe always beats a blocked one, the
+clear probe closest to the ship wins, and with none clear the one that gets furthest. If it moves slower than a quarter
+of `speed` for `stuckSwitchTime` it tries the other side. Local only (no pathfinding): rounds pillars, long and diagonal
+walls and L-corners, but a dead-end pocket can still hold it. Avoidance fields: `obstacleLayers` = Default (non-trigger
+only) · `lookAhead` = 4 (never past the hull) · `probeRadiusScale` = 0.8 · `sideHoldTime` = 0.4 · `turnRate` = 540°/s ·
+`stuckSwitchTime` = 1.
 
 **`LatchBehavior`** (`Behaviors/`, RC HullAttacher) — fly in and latch. `speed` = 6 · `acceleration` = 12 ·
 `attachReach` = 0.25 · `waitDistance` = 2.5 (hover when refused) · `retryInterval` = 1 · `reattachDelay` = 2.
@@ -241,7 +261,11 @@ Rigidbody2D (Dynamic, mass 1, damping 1, gravity 0, freeze Z, interpolate) + the
 - Rejects spots at Y ≤ −400, too close to the hull, or overlapping solid colliders. Paused while not Playing.
 - API: `int AliveCount`, `SpawnedTotal`, `bool IsFinished` · event `Action<GameObject> OnSpawned`.
 
-**Prefabs** — `Prefabs/Enemies/Enemy_Basic` (30 HP, Approach, DamageFlash, EnemyKnockback, drops 2–3 Light orbs).
+**Prefabs** — `Prefabs/Enemies/Enemy_Basic` (30 HP, Approach, DamageFlash, EnemyKnockback, `EnemyHealthBar`, `DeathPop`,
+drops 2–3 Light orbs). `Prefabs/Enemies/Enemy_Chaser` (variant of Enemy_Basic, production chaser, orange tint (1, 0.55, 0.15)):
+ContactDamage 5 / 0.75 s (targets Spaceship) · EnemyBrain `detectRadius` 14, `loseRadius` 22, `useLineOfSight` off ·
+`ChaseAvoidBehavior` (speed 5, `stopDistance` 0 = rams) instead of the inherited ApproachBehavior (removed in the variant) · 30 HP. The ship currently has no `IDamageable`, so
+its contact damage has no effect until something on the ship root implements `IDamageable`.
 Samples in `Prefabs/Enemies/Samples/` (variants of Enemy_Basic, **demo only, not final mobs**): `Enemy_Sample_Rammer`
 (ContactDamage 5 / 0.75 s), `Enemy_Sample_Shooter` (DebugShooterBehavior + ProjectileLauncher), `Enemy_Sample_Latcher`
 (LatchBehavior + HullAttacher + ContactDamage 3 / 1 s).
@@ -354,7 +378,12 @@ grace period, in this order:
 **`LevelDebugKeys`** — debug builds only: F9 = Complete, F10 = Fail.
 
 Prefabs: `Levels/Obstacle` (Default, solid BoxCollider2D, red sprite, no `ShadowCaster2D`) · `Levels/Goal` (Default, trigger box, GoalZone) ·
-`Levels/Layout_*` (LevelLayout + ShipStart + Obstacles + Goal).
+`Levels/Layout_*` (LevelLayout + ShipStart + Obstacles + Goal + `Enemies` child with `Enemy_Chaser` spawners/instances):
+- `Layout_OpenSpace`: 1 spawner, maxAlive 2, total 4.
+- `Layout_NarrowGap`: 2 placed chasers waiting past the gap.
+- `Layout_Zigzag`: 1 spawner, maxAlive 3, endless, `activationDistance` 20 (wakes as the ship approaches).
+- `Layout_Pillars`: 2 spawners (Left/Right), maxAlive 2, total 4 each, `activationDistance` 20.
+- `Layout_Gauntlet` (boss): 3 spawners, maxAlive 4 each, endless while the ship is within `activationDistance` 16.
 
 ### Player — `Assets/Scripts/Player/`
 
