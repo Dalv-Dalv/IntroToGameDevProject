@@ -24,22 +24,23 @@ MonoBehaviour:
     probeSamplingDebugMesh: {fileID: 0}
     probeSamplingDebugTexture: {fileID: 0}
     probeVolumeBlendStatesCS: {fileID: 0}
-  m_RendererFeatures: []
-  m_RendererFeatureMap: 
+  m_RendererFeatures:
+  - {fileID: 1647362927114686889}
+  m_RendererFeatureMap: a991d1a6da9bdc16l
   m_LayerMask:
     serializedVersion: 2
     m_Bits: 4294967295
   m_TransparencySortMode: 0
   m_TransparencySortAxis: {x: 0, y: 1, z: 0}
   m_HDREmulationScale: 1
-  m_LightRenderTextureScale: 0.5
+  m_LightRenderTextureScale: 1
   m_LightBlendStyles:
   - name: Multiply
     maskTextureChannel: 0
     blendMode: 1
-  - name: Additive
+  - name: VisionMask
     maskTextureChannel: 0
-    blendMode: 0
+    blendMode: 1
   - name: Multiply with Mask
     maskTextureChannel: 1
     blendMode: 1
@@ -55,3 +56,17 @@ MonoBehaviour:
   m_PostProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_DefaultMaterialType: 0
   m_DefaultCustomMaterial: {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
+--- !u!114 &1647362927114686889
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e8b1c4d51f275894e8586cf5ffb88ef3, type: 3}
+  m_Name: VisionConeMaskFeature
+  m_EditorClassIdentifier: Assembly-CSharp::VisionConeMaskFeature
+  m_Active: 1
+  shadowColor: {r: 0, g: 0, b: 0, a: 1}
