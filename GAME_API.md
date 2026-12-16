@@ -36,8 +36,8 @@ MapScene ──pick Level/Boss node──► SampleScene (gameplay) ──Comple
 | `EnemyTestScene` (not in build) | Enemy sandbox: ship with test-only overrides, sample enemies, spawners (see §5) |
 | `JuiceTestScene` (not in build) | Juice + shield sandbox: `Spaceship_Juice`, `JuiceSandbox` debug keys, `LevelManager.sandboxMode` on (see §5) |
 
-⚠️ **`SampleScene` is not playable yet on this branch:** its `LevelManager` object is saved inactive, it still uses the plain
-`Spaceship`, and it contains an art-test cave that isn't connected to any `Layout_*`. See `MAP_AND_INTEGRATION_PLAN.md`.
+`SampleScene` holds only what every level shares (`Spaceship_Juice`, managers, camera, volume, the parallax `Background`).
+The cave itself comes from the level's `Layout_*` prefab, so never build level geometry in the scene.
 
 **Run state (static, survives scene loads):** `RunManager` (current `RunState`, `RunConfig` from `Resources/RunConfig`),
 `PlayerRoster` (joined device + control scheme pairs). Players are **not** kept between scenes; each scene re-spawns them
@@ -52,7 +52,7 @@ creates a run + a `KeyboardP1` player when the active scene is `MapScene` or `Sa
 `CompletePendingNode()`.
 
 **RunConfig** (`Assets/Resources/RunConfig.asset`): rows 7, nodes/row 2–3, columns 4, weights Level 6 / Items 2 / Discard 1,
-seed 0 (random). Levels: Open Space, Narrow Gap, Zigzag, Pillars; boss: The Gauntlet (`Layout_Gauntlet`).
+seed 0 (random). Levels: Open Space, Narrow Gap, Zigzag, Pillars, Cavern; boss: The Gauntlet (`Layout_Gauntlet`).
 
 ### PlayerAndSpaceshipSync (players inside a moving ship)
 - `Awake`: `shipInstanceCounter++` (static, never reset → grows every Play session because domain reload is off), clones
@@ -264,8 +264,8 @@ only) · `lookAhead` = 4 (never past the hull) · `probeRadiusScale` = 0.8 · `s
 **Prefabs** — `Prefabs/Enemies/Enemy_Basic` (30 HP, Approach, DamageFlash, EnemyKnockback, `EnemyHealthBar`, `DeathPop`,
 drops 2–3 Light orbs). `Prefabs/Enemies/Enemy_Chaser` (variant of Enemy_Basic, production chaser, orange tint (1, 0.55, 0.15)):
 ContactDamage 5 / 0.75 s (targets Spaceship) · EnemyBrain `detectRadius` 14, `loseRadius` 22, `useLineOfSight` off ·
-`ChaseAvoidBehavior` (speed 5, `stopDistance` 0 = rams) instead of the inherited ApproachBehavior (removed in the variant) · 30 HP. The ship currently has no `IDamageable`, so
-its contact damage has no effect until something on the ship root implements `IDamageable`.
+`ChaseAvoidBehavior` (speed 5, `stopDistance` 0 = rams) instead of the inherited ApproachBehavior (removed in the variant) · 30 HP. Its contact
+damage needs a `Damageable` on the ship root: `Spaceship_Juice` has one, the plain `Spaceship` doesn't.
 Samples in `Prefabs/Enemies/Samples/` (variants of Enemy_Basic, **demo only, not final mobs**): `Enemy_Sample_Rammer`
 (ContactDamage 5 / 0.75 s), `Enemy_Sample_Shooter` (DebugShooterBehavior + ProjectileLauncher), `Enemy_Sample_Latcher`
 (LatchBehavior + HullAttacher + ContactDamage 3 / 1 s).
@@ -346,8 +346,8 @@ API: `HandlePlayerJoined(GameObject)`.
 
 **Spaceship.prefab wiring:** SteeringConsole → `MovementModule`; Left/Right/Top/Bottom TurretConsole → that turret's
 `WeaponFire`. Turrets sit at local (±9.61, 0) / (0, ±9.61). On the root, outside `Interior`: two point `Light2D`s with soft
-shadows, both 360° — `VisibilityCone` (blend style 1, the vision mask) and `Light` (style 0). `SampleScene` overrides their
-colour, radius and haze on its instance and adds 2 fog particle systems there; **the prefab doesn't have that look yet**.
+shadows, both 360° — `VisibilityCone` (blend style 1, the vision mask; carries the `VisionConeSource`) and `Light` (style 0) —
+plus 2 fog particle systems. Tune the cave look here, not on a scene instance.
 
 **`Prefabs/Juice/Spaceship_Juice`** — the ship to use in levels: a **variant** of `Spaceship.prefab` that adds `Damageable`
 (100 HP, `destroyOnDeath` off, i-frames 0.3 s, all damage types), `FailLevelOnDeath`, `DamageFlash`, `ShipShield` and `ShieldConsole`.
@@ -360,13 +360,13 @@ API: `static Instance` · `Rigidbody2D Ship` · `LevelState State` (`Playing, Wo
 change) · `static bool ShowResultText` (false while `ShipHud` exists).
 
 **`LevelBootstrap`** (RC LevelManager, order −100) — `nameShowTime` = 2. Spawns the pending node's layout and places the ship.
-Needs `RunManager.State.PendingNode` (no run → exception).
+Without a `RunManager.State.PendingNode` it logs a warning and loads no layout.
 
 **`LevelConfig`** (ScriptableObject, menu *Run/Level Config*) — `string displayName`, `GameObject layoutPrefab`.
 
 **`LevelLayout`** — on a layout prefab root: `public Transform shipStart`.
 
-**`GoalZone`** (RC Collider2D) — forces its collider to trigger; the ship's Rigidbody2D entering → `Complete()`.
+**`GoalZone`** (RC Collider2D) — forces its collider to trigger; the ship's Rigidbody2D entering → `Complete()`. The HUD's goal arrow points at it.
 
 **`ShipCrashDetector`** (RC Rigidbody2D, ship root) — `crashLayers` = ~0 (**prefab: Default only**). On a solid hit after the
 grace period, in this order:
@@ -377,12 +377,17 @@ grace period, in this order:
 
 **`LevelDebugKeys`** — debug builds only: F9 = Complete, F10 = Fail.
 
-Prefabs: `Levels/Obstacle` (Default, solid BoxCollider2D, red sprite, no `ShadowCaster2D`) · `Levels/Goal` (Default, trigger box, GoalZone) ·
-`Levels/Layout_*` (LevelLayout + ShipStart + Obstacles + Goal + `Enemies` child with `Enemy_Chaser` spawners/instances):
+Prefabs (`Prefabs/Levels/`):
+- **`CaveRock`** — the one building block for cave walls and obstacles: layer Default, solid `PolygonCollider2D` + textured mesh
+  (`PolygonTextureClipper2D`, material `CaveRock.mat`) + `ShadowCaster2D`. **Edit only the collider points;** mesh and shadow follow.
+- **`Goal`** — trigger box + `GoalZone` + beacon: `VisionLight` (style 1, opens the dark around it), `GlowLight` (style 0), pulse and motes.
+- `Obstacle` — the old red box (solid, with `ShadowCaster2D`). Only the two test scenes still use it; use `CaveRock` in levels.
+- `Layout_*` — `LevelLayout` + ShipStart + `CaveRock` walls and obstacles + Goal + `Enemies` child (`Enemy_Chaser` spawners/instances):
 - `Layout_OpenSpace`: 1 spawner, maxAlive 2, total 4.
 - `Layout_NarrowGap`: 2 placed chasers waiting past the gap.
 - `Layout_Zigzag`: 1 spawner, maxAlive 3, endless, `activationDistance` 20 (wakes as the ship approaches).
 - `Layout_Pillars`: 2 spawners (Left/Right), maxAlive 2, total 4 each, `activationDistance` 20.
+- `Layout_Cavern`: 2 spawners, maxAlive 2, total 4 each, `activationDistance` 20.
 - `Layout_Gauntlet` (boss): 3 spawners, maxAlive 4 each, endless while the ship is within `activationDistance` 16.
 
 ### Player — `Assets/Scripts/Player/`
@@ -424,25 +429,29 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
 ### Level graphics & vision cone — `Assets/Rendering/`, `Assets/Scripts/Map/`
 - **`VisionConeMaskFeature`** (renderer feature on the URP 2D renderer) — full-screen pass after transparents, before
   post-processing. Replaces everything the vision light doesn't reach with `shadowColor` (black), whatever its material.
-  IMGUI and UI Toolkit draw on top and are not masked. ⚠️ Runs for **every** non-preview camera (§5 #16).
+  IMGUI and UI Toolkit draw on top and are not masked. `maskShader` must stay assigned, or builds lose the darkness (§5 #17).
+- **`VisionConeSource`** — marker on a vision-cone light (the ship's `VisibilityCone`). The mask runs only on Game cameras while at
+  least one is active, so menus, the map and the Scene view are never masked. API: `static bool HasActive`.
 - **Light blend styles:** 0 `Multiply` = normal light · **1 `VisionMask`** = what the crew can see (only the red channel is
   read). Any style-1 `Light2D` opens the dark around it.
 - **`SpriteVisionMaskedLit`** (`Custom/2D/…`, material `Custom_LightMasked`) — sprite lit by style 0 only, fading to
-  `_GlobalShadowColor`. Used by the hull, its 5 original consoles, the turrets and the cave background. No normal maps.
+  `_GlobalShadowColor`. Used by the hull, ladders, all consoles, the turrets and the cave background; `CaveRock.mat` is the same
+  shader with the rock texture. No normal maps.
 - **`ParticleVisionMaskedLit`** (shader + material) — particle version. `_LitByScene` (1 = shaded, 0 = self-lit),
   `_OutsideConeVisibility` (the full-screen mask still covers it).
 - **`ParallaxLayer2D`** — moves a background with `Camera.main` in LateUpdate. `parallaxFactor` (0.5, 0.5): 0 = world-locked,
   1 = camera-locked · `infiniteHorizontal` / `infiniteVertical` wrap (need a SpriteRenderer).
-- **`PolygonTextureClipper2D`** (`[ExecuteAlways]`, RC PolygonCollider2D, MeshFilter, MeshRenderer) — builds a textured mesh
-  from the polygon collider. `uvScale` (0.25, 0.25), `uvOffset`, `sortingLayerName`, `sortingOrder` · `RebuildMesh()`.
-  **Not used in any scene yet**, and it has a position bug (§5 #18).
+- **`PolygonTextureClipper2D`** (`[ExecuteAlways]`, RC PolygonCollider2D, MeshFilter, MeshRenderer; on `CaveRock`) — builds a textured
+  mesh from the polygon collider on load (never saved). In Edit Mode it rebuilds whenever the points or the transform change,
+  and copies the outline into the `ShadowCaster2D`. `uvScale` (0.06; **prefab 0.035**) and `uvOffset` are in world space, so
+  overlapping rocks join without a seam · `sortingLayerName`, `sortingOrder` (prefab −10) · `RebuildMesh()`.
 
 ### Juice — `Assets/Scripts/Juice/`, `Assets/Resources/Juice/`
 All feedback hangs off one persistent object. **Scenes need no setup:** `Resources/Juice/JuiceRoot.prefab` spawns before the
 first scene and adds its components to the camera, ship, turrets, consoles and players at runtime.
 - **`JuiceCoordinator`** — the only place that maps game events (§6) to effects. Kill switch: `static bool Enabled`.
   - Feature toggles (all on): `enableBoost`*, `enableShieldPulse`*, `enableConsoleTether`, `enablePlayerColoredModules`,
-    `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableUnderwaterAmbience` (+ `ambienceVolume`
+    `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableGoalArrow`, `enableUnderwaterAmbience` (+ `ambienceVolume`
     0.12), `enableSceneFade`, `enableAmbientParticles`. *Changes gameplay, and so does `enemyWindup` (0.35 s).
   - Flip them live on `JuiceRoot` under *DontDestroyOnLoad*; set them on the prefab to keep the choice.
 - **`JuiceAudio`** — `Play(Sfx, pos?, volume, pitch)`, `PlaySteady` (ignores slow-mo pitch), `Loop(Sfx, owner, …)` (call every
@@ -454,8 +463,9 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - **`JuiceVfx`** — pooled, built in code, no `Light2D`. `Explosion`, `Impact`, `Burst`, `Motes`, `Bubbles`, `Debris`, `Smoke`,
   `Ring`, `GlowRing`, `Flash`, `Alert`, `Implode`, `ShipBurst` (moves with the ship) + the colour palette. Glow needs Bloom.
 - **`JuiceRumble`** — `Player(...)`, `Operator(console, ...)`, `All(low, high, duration)`, `StopAll()`.
-- **`ShipHud`** (UI Toolkit, `UI/Juice/`) — hull HP bar (bottom centre), interact prompts, win/lose banners. Spawned in every
-  scene with a `LevelManager`. **The top-left corner is reserved for the Light counter.**
+- **`ShipHud`** (UI Toolkit, `UI/Juice/`) — hull HP bar (bottom centre), interact prompts, win/lose banners, damage vignette, and the
+  mint **goal arrow** that circles the ship while the `Goal` is off screen (not in `JuiceTestScene`). Spawned in every scene with a
+  `LevelManager`. **The top-left corner is reserved for the Light counter.**
 - Added at runtime: `ShipJuice` (thrusters, low-HP alarm), `TurretJuice`, `ShieldJuice`, `ConsoleJuice`, `CrewJuice` (player
   colours, squash), `ThreatPings` (chevrons to latched/engaged enemies), `JuiceAbyss` (ambient particles; opaque backdrop in
   `JuiceTestScene` only), `JuiceFade` (fade-in after each scene load).
@@ -520,13 +530,17 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 4. Weapons that hit enemies: use `ProjectileLauncher` + a projectile on layer 15 (`hitLayers` = Enemy) or
    `DamageUtil` overlaps **with triggers on** (attached enemies are triggers). Use `DamageType.Module` for anti-latcher tools.
 
-**Build a level layout**
-1. Prefab root + `LevelLayout`; child `ShipStart` (assign `shipStart`).
-2. Add `Obstacle` instances (Default, solid → wall hit) and one `Goal` (trigger + `GoalZone`). Keep passages ≥ 25 u wide:
-   the ship is 19.3 u, about 21.4 u with the shield on one side. Walls need a `ShadowCaster2D` to block the vision cone.
-3. Optional enemies: drop `EnemySpawner` objects (area mode, `activationDistance` so they wake up as the ship
-   approaches) or enemy prefab instances. Keep everything above Y −400.
-4. Create a `LevelConfig` (displayName + layoutPrefab) and add it to `RunConfig.levels` (or `bossLevel`).
+**Add a new cave level**
+1. Duplicate a `Layout_*` prefab (`Layout_Cavern` is the most organic) or start from a root with `LevelLayout`, plus a child
+   `ShipStart` assigned to `shipStart`.
+2. Shape the cave with `CaveRock` instances: *Edit Collider* on the `PolygonCollider2D` and move the points. **Don't scale rocks, don't
+   add a Rigidbody2D, one outline per rock (no holes).** Close the outer walls by overlapping 4 wall rocks.
+3. Keep every passage **≥ 25 u** wide (main route about 30): the ship is 19.3 u, about 21.4 u with the shield up. Flow roughly
+   bottom → top, because the goal arrow points in a straight line. Avoid deep pockets (chasers have no pathfinding).
+4. Place one `Goal` at the end. Its beacon lights and the HUD arrow need no setup.
+5. Enemies: `EnemySpawner` objects in open water (area mode, `activationDistance` about 20) or enemy prefab instances. Stay above Y −400.
+6. Create a `LevelConfig` in `Data/Levels/` (displayName + layoutPrefab) and add it to `RunConfig.levels` (or `bossLevel`).
+7. Test: press Play in `SampleScene`. `DevBootstrap` picks a random first-row level, so keep only yours in `RunConfig.levels` while testing.
 
 **Add feedback to a game event**
 1. Raise a static `Any…` event from the gameplay script (§6 pattern). Never call juice code from gameplay code.
@@ -539,23 +553,23 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 | # | Issue | Status / what to do |
 |---|---|---|
 | 1–2 | ~~Turret bullets crash the ship / have no logic~~ | **Fixed:** `Bullet.prefab` is a `Projectile` on layer 15, spawned outside the hull. |
-| 3 | **Ship HP:** `Spaceship_Juice` has a `Damageable`; the plain `Spaceship.prefab` still doesn't, so it takes no enemy damage and fails on any wall touch. | Use `Spaceship_Juice` in levels. `SampleScene` still has the plain one. |
+| 3 | **Ship HP:** `Spaceship_Juice` has a `Damageable`; the plain `Spaceship.prefab` still doesn't, so it takes no enemy damage and fails on any wall touch. | Use `Spaceship_Juice` in levels, as `SampleScene` does. |
 | 4 | **Light resource:** no `IResourceReceiver` on the ship (no ShipLight script yet); pickups stay uncollected and warn once. | Teammate's Light system implements `IResourceReceiver` on the ship root. |
 | 5 | **Attached latchers are triggers:** weapons/modules that use non-trigger queries miss them. | Use `ContactFilter2D { useTriggers = true }`; projectiles already use trigger events. |
 | 6 | **After level end the ship is `simulated = false`.** | Don't query ship physics unless `LevelGate.IsPlaying` / `State == Playing`. All enemy/pickup/spawner code already halts. |
 | 7 | **Y ≤ −400 is the hidden player-physics zone.** | Never spawn or move gameplay objects there. `EnemySpawner` rejects such spots. |
 | 8 | **Domain reload disabled:** statics persist between Play sessions. `PlayerAndSpaceshipSync.shipInstanceCounter` is never reset, so the hidden interior goes to −500, −1000, … −5500… | Harmless now; reset new statics with `RuntimeInitializeOnLoadMethod(SubsystemRegistration)`. |
 | 9 | `ShipCrashDetector.crashLayers` script default is `~0`; only the prefab value (Default) makes enemies/pickups safe. | Keep the prefab override; check it on any new ship. |
-| 10 | `GoalZone.OnTriggerEnter2D` and `LevelDebugKeys` use `LevelManager.Instance` without a null check. | NRE in scenes without a LevelManager. |
-| 11 | Gameplay scene needs a run (`LevelBootstrap` reads `PendingNode`); works in-editor only via `DevBootstrap`. `Fail()`/`Complete()` in any scene end in a scene load after 2 s (EnemyTestScene → MapScene). | Expected; for sandboxes stop Play Mode before 2 s. |
+| 10 | ~~`GoalZone` and `LevelDebugKeys` crash without a `LevelManager`~~ | **Fixed:** both check for null. |
+| 11 | Gameplay scene needs a run (`LevelBootstrap` reads `PendingNode`, else no layout loads); works in-editor only via `DevBootstrap`. `Fail()`/`Complete()` in any scene end in a scene load after 2 s (EnemyTestScene → MapScene). | Expected; for sandboxes stop Play Mode before 2 s. |
 | 12 | Items/Discard map nodes have no content (marked visited instantly). Run end immediately starts a new run on the map. | Pending design. |
 | 13 | **Editor input focus:** keyboard input only reaches the game while the Game view is focused (also for scripted key presses). | Click the Game view before testing. |
 | 14 | README out of date: hidden interior is at `Y = −500·n` (README says −5000+); the field is `interiorRoot` (README: `interiorCollidersRoot`); `ShipCrashDetector` only fails on `crashLayers` (README: any non-trigger collision). | Update README when convenient. |
 | 15 | Misc: `MovementModule.maxSpeed` is a force scale, not a speed · `PlayerJoinManager.OnPlayerJoined` is a public field (can be overwritten with `=`) · the ship's `ShipCrashDetector` component is named "WeaponConsole" in the prefab (cosmetic) · `PlayerAndSpaceshipSync` strips SpaceshipControllers from the interior copy, but consoles live outside `Interior` (no-op; if a console is ever moved under `Interior`, its collider is destroyed on the live ship and it becomes unusable). | Cleanup candidates. |
-| 16 | **The vision mask has no off switch.** Cameras in scenes without a style-1 light render black: `MapScene` is fully black, and the Scene view is masked too. | Fix planned (Phase 1 of `MAP_AND_INTEGRATION_PLAN.md`). |
-| 17 | **Shaders found only by `Shader.Find` are stripped from builds.** `VisionConeScreenMask` is one, so the darkness should be missing in a standalone build (not tested). | Reference shaders through a serialized field or material. |
-| 18 | **`PolygonCollider2D.CreateMesh` returns world-space vertices** when the collider has no Rigidbody2D. `PolygonTextureClipper2D` treats them as local, so meshes appear at double their offset. | Convert with `transform.InverseTransformPoint`. |
-| 19 | **Two lit materials look different:** `Sprite-Lit-Default` adds the white vision light on top of the normal light; `Custom_LightMasked` doesn't. The ladders and the shield console still use the default one. | Use `Custom_LightMasked` on ship and cave art. |
+| 16 | **The vision mask needs an active `VisionConeSource`.** No source = no darkness (menus, map, and both test scenes, which keep the ship's `VisibilityCone` off). Empty pixels always count as unseen, so a masked scene also needs a backdrop that fills the view (`Background` in `SampleScene`). | A new ship or vision light needs the component; to turn the dark off in a scene, disable `VisibilityCone` and add a Global Light 2D. |
+| 17 | **Shaders found only by `Shader.Find` are stripped from builds.** `VisionConeMaskFeature.maskShader` references the mask shader directly, and the build log shows it is packed. | Reference shaders through a serialized field or material. |
+| 18 | **`PolygonCollider2D.CreateMesh` returns world-space vertices** when the collider has no Rigidbody2D. `PolygonTextureClipper2D` converts them to local. | Never put a Rigidbody2D on a `CaveRock`: the mesh would shift. |
+| 19 | **Two lit materials look different:** `Sprite-Lit-Default` adds the white vision light on top of the normal light; `Custom_LightMasked` doesn't. | Use `Custom_LightMasked` on ship and cave art. |
 | 20 | **Unlit VFX don't show through the darkness.** The mask covers the finished image. | Only UI is safe. Put must-see feedback in `ShipHud`. |
 | 21 | **The shield isn't in the ship's hierarchy at runtime** (it unparents in `Awake`). | Use `ShieldModule.Covering(ship, point)`, not `GetComponentInChildren`. |
 | 22 | **The press that grabs a console is still held** when its module first sees `currentInteractInput`. | Ignore that press, as `MovementModule` and `ShieldModule` do. |
@@ -568,7 +582,7 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 ### Test sandbox: `EnemyTestScene`
 Not in the build. Its ship instance has **scene-only** overrides (Spaceship.prefab is untouched): Damageable (100 HP,
 Projectile/Contact/Explosion, i-frames 0), FailLevelOnDeath, DamageFlash, DebugShipDriver (WASD), DebugDamager K
-(Generic, r 12) + M (Module, r 18), DebugSelfDamage H, DebugResourceReceiver. Contains the sample enemies, 5 latchers and
+(Generic, r 12) + M (Module, r 18), DebugSelfDamage H, DebugResourceReceiver. Its cave lights are off (a Global Light 2D lights the scene instead). Contains the sample enemies, 5 latchers and
 two spawners (`EnemySpawner_Area`; `EnemySpawner_ShipRing` inactive). Enemy-system planning notes live in `.plans/` (local, gitignored).
 
 ### Test sandbox: `JuiceTestScene`

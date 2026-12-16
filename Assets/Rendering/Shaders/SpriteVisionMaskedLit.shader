@@ -57,7 +57,7 @@ Shader "Custom/2D/SpriteVisionMaskedLit"
                 Varyings output;
                 output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
                 output.uv = input.uv;
-                output.lightingUV = ComputeNormalizedDeviceCoordinates(output.positionCS);
+                output.lightingUV = ComputeNormalizedDeviceCoordinates(output.positionCS.xyz);
                 output.color = input.color * _Color;
                 return output;
             }
