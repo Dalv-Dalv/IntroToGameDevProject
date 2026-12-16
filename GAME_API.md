@@ -1,11 +1,12 @@
 # GAME_API.md — Lumens in a Dangerous Space
 
 Team + AI reference for how the game is wired. Every field, default, layer and signature below was checked against the
-actual files on 2026-11-19. **"Default"** = the C# default in the script; prefab/scene values are given where they differ.
+actual files on 2026-11-19; everything from `juice-and-shield` and `map-and-graphics` was added on 2026-12-16 (branch
+`feat/map-graphics-and-juice`). **"Default"** = the C# default in the script; prefab/scene values are given where they differ.
 
 **Contents:** [1. Game & scene flow](#1-game--scene-flow) · [2. Layers & physics](#2-layers--physics2d) ·
 [3. Component guide](#3-component--inspector-guide) · [4. Recipes](#4-quick-recipes) ·
-[5. Gotchas & pending hooks](#5-known-integration-gotchas--pending-hooks)
+[5. Gotchas & pending hooks](#5-known-integration-gotchas--pending-hooks) · [6. Static hooks](#6-static-hooks)
 
 **Project facts that bite:** Unity 6 (use `linearVelocity`, `linearDamping`, `FindAnyObjectByType`) · 2D gravity
 **(0, −24)** · fixed timestep **0.02** · **domain reload disabled** (Enter Play Mode Options = 1 → statics survive Play
@@ -33,6 +34,10 @@ MapScene ──pick Level/Boss node──► SampleScene (gameplay) ──Comple
 | `SampleScene` (= `SceneNames.Gameplay`) | Spaceship prefab, `LevelManager` + `LevelBootstrap`, `PlayerJoinManager` (maxPlayers 4), `LevelDebugKeys`, camera `SecondOrderFollower` |
 | `MapScene` | `MapView`, `MapCursor`, `MapCamera`, `MapPlayerSpawner`, `RunResultScreen`, `MapDebugView` |
 | `EnemyTestScene` (not in build) | Enemy sandbox: ship with test-only overrides, sample enemies, spawners (see §5) |
+| `JuiceTestScene` (not in build) | Juice + shield sandbox: `Spaceship_Juice`, `JuiceSandbox` debug keys, `LevelManager.sandboxMode` on (see §5) |
+
+⚠️ **`SampleScene` is not playable yet on this branch:** its `LevelManager` object is saved inactive, it still uses the plain
+`Spaceship`, and it contains an art-test cave that isn't connected to any `Layout_*`. See `MAP_AND_INTEGRATION_PLAN.md`.
 
 **Run state (static, survives scene loads):** `RunManager` (current `RunState`, `RunConfig` from `Resources/RunConfig`),
 `PlayerRoster` (joined device + control scheme pairs). Players are **not** kept between scenes; each scene re-spawns them
@@ -43,7 +48,7 @@ and moves the ship to `LevelLayout.shipStart`. Play-in-editor works because `Dev
 creates a run + a `KeyboardP1` player when the active scene is `MapScene` or `SampleScene`.
 
 **Level end:** `LevelManager.Fail()` / `Complete()` → `State` = Lost/Won, ship frozen (`linearVelocity = 0`,
-`simulated = false`), big text via `OnGUI`, then after `resultDelay` (2 s, realtime) → `RunManager.FailRun()` or
+`simulated = false`), result text (the `ShipHud` banner, or `OnGUI` if `ShowResultText`), then after `resultDelay` (2 s, realtime) → `RunManager.FailRun()` or
 `CompletePendingNode()`.
 
 **RunConfig** (`Assets/Resources/RunConfig.asset`): rows 7, nodes/row 2–3, columns 4, weights Level 6 / Items 2 / Discard 1,
@@ -67,7 +72,7 @@ seed 0 (random). Levels: Open Space, Narrow Gap, Zigzag, Pillars; boss: The Gaun
 
 | # | Layer | Used for |
 |---|---|---|
-| 0 | Default | Level obstacles/walls (solid), Goal (trigger), ship consoles (trigger). **Only crash layer.** |
+| 0 | Default | Level obstacles, cave walls (solid), Goal (trigger), ship consoles (trigger). **Only crash layer.** |
 | 1/2/4/5 | TransparentFX / Ignore Raycast / Water / UI | Unity built-ins (unused by gameplay) |
 | 6 | Ground | Ship interior floors/walls (live in the hidden static copy at runtime) |
 | 7 | Player | Players (visual Kinematic body on the ship + proxy body in the static room) |
@@ -78,8 +83,9 @@ seed 0 (random). Levels: Open Space, Narrow Gap, Zigzag, Pillars; boss: The Gaun
 | 12 | Ladder | Interior ladders (triggers) |
 | 13 | Enemy | Enemy bodies (solid Dynamic; Kinematic trigger while hull-attached) |
 | 14 | EnemyProjectile | Enemy shots (Kinematic triggers) |
-| 15 | ShipProjectile | **Reserved** for ship weapons (Bullet.prefab is still on Default) |
+| 15 | ShipProjectile | Ship shots (`Bullet.prefab`) and enemy shots reflected by the shield (Kinematic triggers) |
 | 16 | Pickup | Drops (Kinematic triggers) |
+| 17 | ShipShield | The rotating shield band (`ShieldModule`, Kinematic trigger on its own body) |
 
 **Collision matrix (layers each one ignores):**
 
@@ -87,20 +93,22 @@ seed 0 (random). Levels: Open Space, Narrow Gap, Zigzag, Pillars; boss: The Gaun
 |---|---|
 | 0 Default | 10, 16 |
 | 6 Ground | 10, 16 |
-| 7 Player | 7, 8, 9, 13, 14, 15, 16 |
-| 8 Spaceship | 7, 8, 9, 15 |
-| 10 ProxySpaceship | 0, 1, 2, 4, 5, 6, 13–16 (collides with Player, Spaceship, 9–12) |
-| 11 OneWayPlatform / 12 Ladder | 13–16 |
-| 13 Enemy | 7, 9, 10, 11, 12, 14, 16 → collides with **0, 6, 8, 13, 15** (+ built-ins) |
-| 14 EnemyProjectile | everything except **0, 6, 8** |
+| 7 Player | 7, 8, 9, 13–17 |
+| 8 Spaceship | 7, 8, 9, 15, 17 |
+| 10 ProxySpaceship | 0, 1, 2, 4, 5, 6, 13–17 (collides with Player, Spaceship, 9–12) |
+| 11 OneWayPlatform / 12 Ladder | 13–17 |
+| 13 Enemy | 7, 9, 10, 11, 12, 14, 16 → collides with **0, 6, 8, 13, 15, 17** (+ built-ins) |
+| 14 EnemyProjectile | everything except **0, 6, 8, 17** |
 | 15 ShipProjectile | everything except **0, 6, 13** |
 | 16 Pickup | everything except **8** |
+| 17 ShipShield | everything except **0, 6, 13, 14** (Default, Ground, Enemy, EnemyProjectile) |
 
 **Rules**
-- `ShipCrashDetector.crashLayers` on `Spaceship.prefab` = **1 (Default only)**. Any *solid* (non-trigger) Default collider
-  touching the hull after the 0.5 s grace period → `LevelManager.Fail()`. (Script default is `~0` = everything — a new
-  ship that keeps the default would also crash on enemies.)
-- Triggers never crash the ship (only `OnCollisionEnter2D` is checked).
+- `ShipCrashDetector.crashLayers` on `Spaceship.prefab` = **1 (Default only)**. A *solid* (non-trigger) Default collider
+  touching the hull after the 0.5 s grace period → bounce + damage if the ship has a `Damageable` (`Spaceship_Juice`),
+  instant `LevelManager.Fail()` if it doesn't (plain `Spaceship`). (Script default is `~0` = everything — a new
+  ship that keeps the default would also react to enemies.)
+- Triggers never crash the ship (only `OnCollisionEnter2D`/`Stay2D` are checked).
 - Never put projectiles, pickups or attached enemies on Default. Projectiles/pickups are always triggers.
 - Kinematic triggers that must hit static walls need `Rigidbody2D.useFullKinematicContacts = true` (see `EnemyProjectile_Basic`).
 - `Physics2D.queriesHitTriggers = true` project-wide; enemy line-of-sight explicitly ignores triggers.
@@ -133,7 +141,7 @@ ctor `DamageInfo(float amount, DamageType type = Generic, Vector2? sourcePos = n
   `DealDamage(DamageInfo)` · `Heal(float)` (clamped, no-op when dead) · `Kill()` (ignores filter/i-frames).
 - Events: `Action<DamageInfo> OnDamaged` · `Action<DamageInfo> OnDamageBlocked` (wrong type / invulnerable; nothing
   fires once dead) · `Action<float,float> OnHealthChanged` (current, max) · `Action OnDied` (once, before Destroy).
-- Order per hit: Health −= amount → OnHealthChanged → OnDamaged → (0 HP) OnDied → Destroy.
+- Order per hit: Health −= amount → OnHealthChanged → OnDamaged → (0 HP) OnDied → Destroy. Static twins: §6.
 
 **`DamageFlash`** (RC Damageable) — tints sprites on hit.
 - Inspector: `renderers[]` = empty → all child SpriteRenderers · `flashColor` = white · `flashDuration` = 0.1 ·
@@ -157,13 +165,20 @@ Playing). Everything that moves/attacks/spawns/collects halts when `!IsPlaying`.
 - Behaviour: forces own colliders to trigger; `MovePosition` each FixedUpdate; frozen while not Playing. On trigger:
   owner ignored → `hitLayers`: damage (if damageable) + despawn → `obstacleLayers`: despawn on **non-trigger** only.
 - API: `Launch(Vector2 direction, GameObject owner = null)` (call right after Instantiate) · `GameObject Owner`,
-  `Vector2 Velocity`, `float Damage` · event `Action<Projectile, Collider2D> OnImpact` (not on lifetime expiry).
+  `Vector2 Velocity`, `float Damage`, `bool IsSpent` · event `Action<Projectile, Collider2D> OnImpact` (not on lifetime expiry).
+- `Block(Collider2D by)`: stops the shot with no damage (raises `AnyBlocked`, then the impact events).
+- `Reflect(Vector2 newDir, GameObject newOwner, int newLayer, LayerMask newHitLayers, float speedMultiplier = 1.25)`: the
+  same shot keeps flying as `newOwner`'s, on the new layer; its lifetime restarts. Used by the shield's Hydro-Pulse.
+- **`Bullet.prefab`** (ship shots): `Projectile` on **layer 15**, Kinematic trigger, speed 40, damage 10, `hitLayers` =
+  Enemy, `obstacleLayers` = Default, lifetime 2.
 
 **`ProjectileLauncher`** — fires `Projectile` prefabs.
 - Inspector: `projectilePrefab` · `muzzle` = this transform if empty · `spawnOffset` = 0.7 · `cooldown` = 1.2 ·
   `spreadDegrees` = 0. Owner = GameObject of the parent Rigidbody2D.
 - API: `bool TryFire(Vector2 direction)` (false: cooldown / no prefab / not Playing / zero dir) · `bool IsReady`,
-  `float Cooldown`, `Vector2 MuzzlePosition` · event `Action<Projectile> OnFired`.
+  `float Cooldown`, `Vector2 MuzzlePosition`, `float Windup`, `bool IsWindingUp` · event `Action<Projectile> OnFired`.
+- **Wind-up telegraph:** `windup` = −1 → uses static `DefaultWindup` (0, but `JuiceCoordinator` sets **0.35 s**; set
+  `windup` = 0 for no telegraph). During it `TryFire` returns false; the shot leaves when it ends, in the latest direction passed.
 
 ### Enemy — `Assets/Scripts/Enemy/`
 
@@ -213,7 +228,9 @@ Rigidbody2D (Dynamic, mass 1, damping 1, gravity 0, freeze Z, interpolate) + the
 - While attached: EnemyMover disabled, RB Kinematic, own colliders `isTrigger = true`, position = ship-relative anchor
   using the ship's predicted pose each FixedUpdate. Stays attached when the level ends.
 - API: `bool TryAttach(Rigidbody2D ship)` · `Detach()` · `bool IsAttached`, `Rigidbody2D AttachedShip`,
-  `Vector2 LocalAnchor`, `bool StackOutward`, `float BodyRadius` · events `Action OnAttached`, `OnDetached`.
+  `Vector2 LocalAnchor`, `bool StackOutward`, `float BodyRadius` · events `Action OnAttached`, `OnDetached` ·
+  `ForceDetach(Vector2 velocity, float steeringPause)` (knocked off by the shield) · `static IReadOnlyList<HullAttacher>
+  Attached` (everything currently latched, on any ship; loop backwards, `ForceDetach` removes from it).
 
 **`EnemySpawner`** — keeps up to `maxAlive` of **its own** spawns alive (no manager, no pooling).
 - Inspector: `entries[]` {`prefab`, `weight` = 1} · `maxAlive` = 4 · `totalToSpawn` = 0 (endless) · `initialDelay` = 1 ·
@@ -264,13 +281,33 @@ Prefab: `Prefabs/Pickups/Pickup_Light` (yellow orb, Light ×1). Projectile prefa
 **`MovementModule : SpaceshipModule`** (RC Rigidbody2D, on the ship root) — `maxSpeed` = 8 (**prefab: 1000**). Each
 FixedUpdate: `AddForce(input · maxSpeed · mass · fixedDeltaTime)`. It is really a force scale: 1000 with damping 2.01 →
 top speed ≈ 10 u/s.
+- **Hydro-Boost:** Interact at the steering console adds `boostImpulse` = 18 u/s in the steering direction (motion the
+  other way is cancelled first; with no input it uses the last direction). `boostCooldown` = 2.5 s.
+- API: `Vector2 Thrust` · `bool TryBoost()` · `float BoostCooldown01` (1 = just used, 0 = ready) · `static bool BoostEnabled`.
 
 **`WeaponFire : SpaceshipModule`** (on each `ShipTurret`) — aims and fires `bullet`.
 - Inspector (default → `ShipTurret.prefab`): `cooldown` 2 → 0.1 · `force` 0 → 20.1 · `rotationSpeed` 10 → 102.8 (deg/s) ·
   `centerPoint` (spawn + aim transform) · `minRotation` −50 → −74.5 · `maxRotation` 50 → 74.3 (each turret instance
   overrides these) · `gizmoRadius` 2 · `bullet` (Bullet.prefab).
-- Fire: while interact is held and the timer > cooldown → `Instantiate(bullet, centerPoint.position)` +
-  `AddForce(-centerPoint.right · force, Impulse)`. Aim: move input (in parent space) → clamped local Z angle.
+- Fire: while interact is held and the timer > cooldown → spawns `bullet` at `MuzzlePosition` (`muzzleDistance` = 2.8
+  along the barrel, clear of the hull) and calls `Launch` with the ship as owner. `force` is only used if `bullet` has no
+  `Projectile`. Aim: move input (in parent space) → clamped local Z angle.
+- API: `Transform Muzzle` · `Vector2 AimDirection`, `MuzzlePosition`.
+
+**`ShieldModule : SpaceshipModule`** (`Shield/`, RC Rigidbody2D, PolygonCollider2D, LineRenderer; `ShipShield.prefab`,
+layer 17) — a rotating arc just outside the hull. It **unparents itself in `Awake`** and follows the ship on its own body.
+- **Shape:** `gap` 1.35 · `thickness` 0.7 · `arcDegrees` 100 · `startAngle` 90 (up). Radius comes from the hull circle: inner
+  ≈ 11.0, outer ≈ 11.7 u from the ship's centre.
+- **Rotate:** move left/right at its console; `controlMode` Rotate (or Point), `maxAngularSpeed` 220°/s, spring `dynamics` (2.5, 0.6, 0).
+- **Block:** any `Projectile` not fired by the ship is stopped (`Projectile.Block`).
+- **Bump:** free (Dynamic) enemies are thrown outward at `bumpSpeed` 8, plus part of the swing speed; their steering pauses.
+- **Scrape:** latched `HullAttacher`s the arc sweeps over are flung off (`ForceDetach`, `scrapeSpeed` 9).
+- **Wall cushion:** if the arc touches a solid wall (`wallLayers` = Default + Ground), the ship bounces off at 6–14 u/s with **0 damage**.
+- **Hydro-Pulse** (Interact at its console): for `pulseDuration` 0.25 s the arc **reflects** enemy shots back as ship shots
+  (×1.25 speed, layer 15), and once blasts enemies in front of it (`pulseRange` 4 past the arc, speed 18). `pulseCooldown` 3 s.
+- API: `bool TryPulse(bool ignoreCooldown = false)` · `bool Covers(Vector2)` · `static ShieldModule Covering(Rigidbody2D
+  ship, Vector2 point)` · `BounceOffWall(point, normal, impactSpeed)` · `Angle`, `AngularSpeed`, `ArcDegrees`,
+  `InnerRadius`, `OuterRadius`, `CenterDirection`, `IsManned`, `IsPulsing`, `PulseCooldown01` · `static bool PulseEnabled`.
 
 **`SpaceshipController`** — a console the player operates.
 - Attach to: a console GameObject on the ship with a **trigger** collider (found by `PlayerInteract`'s overlap).
@@ -278,19 +315,25 @@ top speed ≈ 10 u/s.
   (player is snapped to its X).
 - API: `PlayerInteract CurrentOperator`, `bool IsOccupied`, `Transform VisualTransform` · `bool TryOccupy(PlayerInteract)`
   · `Release()` · `virtual SetMoveInput(Vector2)`, `SetInteractInput(bool)` · `virtual Initialize(SpaceshipModule,
-  Transform)` · protected `virtual OnOperatorEntered/OnOperatorExited` (exit zeroes the module's inputs).
+  Transform)` · `SpaceshipModule Module` · protected `virtual OnOperatorEntered/OnOperatorExited` (exit zeroes the module's inputs).
 
 **`PlayerAndSpaceshipSync`** (ship root) — see §1. Inspector: `interiorRoot`, `localSpawnPoint`.
 API: `HandlePlayerJoined(GameObject)`.
 
 **Spaceship.prefab wiring:** SteeringConsole → `MovementModule`; Left/Right/Top/Bottom TurretConsole → that turret's
-`WeaponFire`. Turrets sit at local (±9.61, 0) / (0, ±9.61).
+`WeaponFire`. Turrets sit at local (±9.61, 0) / (0, ±9.61). On the root, outside `Interior`: two point `Light2D`s with soft
+shadows, both 360° — `VisibilityCone` (blend style 1, the vision mask) and `Light` (style 0). `SampleScene` overrides their
+colour, radius and haze on its instance and adds 2 fog particle systems there; **the prefab doesn't have that look yet**.
+
+**`Prefabs/Juice/Spaceship_Juice`** — the ship to use in levels: a **variant** of `Spaceship.prefab` that adds `Damageable`
+(100 HP, `destroyOnDeath` off, i-frames 0.3 s, all damage types), `FailLevelOnDeath`, `DamageFlash`, `ShipShield` and `ShieldConsole`.
 
 ### Level — `Assets/Scripts/Level/`
 
 **`LevelManager`** — one per gameplay scene. Inspector: `ship` (Rigidbody2D) · `resultDelay` = 2 · `startGracePeriod` = 0.5.
 API: `static Instance` · `Rigidbody2D Ship` · `LevelState State` (`Playing, Won, Lost`) · `bool IsInGracePeriod` ·
-`Complete()` · `Fail()` (both ignored once not Playing).
+`Complete()` · `Fail()` (both ignored once not Playing) · `sandboxMode` = false (true: no `RunManager` report, so no scene
+change) · `static bool ShowResultText` (false while `ShipHud` exists).
 
 **`LevelBootstrap`** (RC LevelManager, order −100) — `nameShowTime` = 2. Spawns the pending node's layout and places the ship.
 Needs `RunManager.State.PendingNode` (no run → exception).
@@ -301,12 +344,16 @@ Needs `RunManager.State.PendingNode` (no run → exception).
 
 **`GoalZone`** (RC Collider2D) — forces its collider to trigger; the ship's Rigidbody2D entering → `Complete()`.
 
-**`ShipCrashDetector`** (RC Rigidbody2D, ship root) — `crashLayers` = ~0 (**prefab: Default only**). Solid collision on a
-crash layer after the grace period → `Fail()`.
+**`ShipCrashDetector`** (RC Rigidbody2D, ship root) — `crashLayers` = ~0 (**prefab: Default only**). On a solid hit after the
+grace period, in this order:
+1. Ship has no `Damageable` and `instantFailIfNoDamageable` = true → `Fail()` (the original rule).
+2. The shield arc covers the contact → shield bounce, 0 damage.
+3. Otherwise the hull bounces (`bounceFactor` 1, leaves at 7–14 u/s) and takes **15–25 HP**, scaled by impact speed 2.5–10 u/s
+   (slower = free; `damageCooldown` 0.5 s). The `DamageInfo.source` is the ship itself.
 
 **`LevelDebugKeys`** — debug builds only: F9 = Complete, F10 = Fail.
 
-Prefabs: `Levels/Obstacle` (Default, solid BoxCollider2D, red sprite) · `Levels/Goal` (Default, trigger box, GoalZone) ·
+Prefabs: `Levels/Obstacle` (Default, solid BoxCollider2D, red sprite, no `ShadowCaster2D`) · `Levels/Goal` (Default, trigger box, GoalZone) ·
 `Levels/Layout_*` (LevelLayout + ShipStart + Obstacles + Goal).
 
 ### Player — `Assets/Scripts/Player/`
@@ -316,11 +363,11 @@ Inspector (default → `Player.prefab`): `playerInput`, `rb` · `moveSpeed` 0 �
 `groundCheck` · `groundCheckRadius` 0 → 0.69 · `groundMask` → Ground · `oneWayPlatformMask` → OneWayPlatform ·
 `dropThroughDuration` 0.25 · `ladderMask` → Ladder · `climbSpeed` 5 → 8 · `ladderHorizontalMultiplier` 0.6 → 0.9 ·
 `ladderSnapSpeed` 14 · `hangTime` 0 → 0.15 · `jumpBufferDuration` 0 → 0.15.
-API: `SetUsingModule(bool)` · `SetPhysicsRigidbody(Rigidbody2D proxy)`.
+API: `SetUsingModule(bool)` · `SetPhysicsRigidbody(Rigidbody2D proxy)` · `bool IsGrounded`, `IsClimbing`, `float MoveInputX`.
 
 **`PlayerInteract`** — `playerInput`, `playerMovement` · `interactRadius` 1.5 → **1.96** · `interactableLayer` → Everything.
 Interact = occupy the nearest free `SpaceshipController`; Back or moving beyond 1.5 × radius = release.
-API: `ReleaseCurrentModule()`.
+API: `ReleaseCurrentModule()` · `PlayerInput Input` · `SpaceshipController CurrentModule`, `Focus` (the console Interact would grab).
 
 **`PlayerJoinManager`** — `playerPrefab`, `maxPlayers` (scenes: 4). Join keys: Gamepad Start, Space (P1), Enter (P2),
 Right Shift (P3), Numpad Enter (P4). API: `public Action<GameObject> OnPlayerJoined` (a field, not an `event`).
@@ -345,6 +392,45 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
 - **Input:** `MapCursor` (`Move(int)`, `Confirm()`) · `MapPlayerSpawner` (`mapPlayerPrefab`) · `MapPlayerInput` (on
   `MapPlayer.prefab`: Move left/right + Interact) · `MapDebugView` (F1, debug builds).
 
+### Level graphics & vision cone — `Assets/Rendering/`, `Assets/Scripts/Map/`
+- **`VisionConeMaskFeature`** (renderer feature on the URP 2D renderer) — full-screen pass after transparents, before
+  post-processing. Replaces everything the vision light doesn't reach with `shadowColor` (black), whatever its material.
+  IMGUI and UI Toolkit draw on top and are not masked. ⚠️ Runs for **every** non-preview camera (§5 #16).
+- **Light blend styles:** 0 `Multiply` = normal light · **1 `VisionMask`** = what the crew can see (only the red channel is
+  read). Any style-1 `Light2D` opens the dark around it.
+- **`SpriteVisionMaskedLit`** (`Custom/2D/…`, material `Custom_LightMasked`) — sprite lit by style 0 only, fading to
+  `_GlobalShadowColor`. Used by the hull, its 5 original consoles, the turrets and the cave background. No normal maps.
+- **`ParticleVisionMaskedLit`** (shader + material) — particle version. `_LitByScene` (1 = shaded, 0 = self-lit),
+  `_OutsideConeVisibility` (the full-screen mask still covers it).
+- **`ParallaxLayer2D`** — moves a background with `Camera.main` in LateUpdate. `parallaxFactor` (0.5, 0.5): 0 = world-locked,
+  1 = camera-locked · `infiniteHorizontal` / `infiniteVertical` wrap (need a SpriteRenderer).
+- **`PolygonTextureClipper2D`** (`[ExecuteAlways]`, RC PolygonCollider2D, MeshFilter, MeshRenderer) — builds a textured mesh
+  from the polygon collider. `uvScale` (0.25, 0.25), `uvOffset`, `sortingLayerName`, `sortingOrder` · `RebuildMesh()`.
+  **Not used in any scene yet**, and it has a position bug (§5 #18).
+
+### Juice — `Assets/Scripts/Juice/`, `Assets/Resources/Juice/`
+All feedback hangs off one persistent object. **Scenes need no setup:** `Resources/Juice/JuiceRoot.prefab` spawns before the
+first scene and adds its components to the camera, ship, turrets, consoles and players at runtime.
+- **`JuiceCoordinator`** — the only place that maps game events (§6) to effects. Kill switch: `static bool Enabled`.
+  - Feature toggles (all on): `enableBoost`*, `enableShieldPulse`*, `enableConsoleTether`, `enablePlayerColoredModules`,
+    `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableUnderwaterAmbience` (+ `ambienceVolume`
+    0.12), `enableSceneFade`, `enableAmbientParticles`. *Changes gameplay, and so does `enemyWindup` (0.35 s).
+  - Flip them live on `JuiceRoot` under *DontDestroyOnLoad*; set them on the prefab to keep the choice.
+- **`JuiceAudio`** — `Play(Sfx, pos?, volume, pitch)`, `PlaySteady` (ignores slow-mo pitch), `Loop(Sfx, owner, …)` (call every
+  frame; stops by itself). Clip source, first match wins: Inspector override → a file in **`Resources/Juice/Sfx/`** named
+  after the `Sfx` enum (`Shoot.wav`, `ShipHit.ogg`; names in its README) → **`JuiceSynth`** (27 generated sounds).
+- **`JuiceCamera`** (added to `Camera.main`, order 1000, after the follower) — `Shake(trauma)`, `Kick(dir, strength)`,
+  `ZoomPunch(amount)`, `Vignette(intensity, color)`. The vignette is a sprite, so the vision mask hides most of it.
+- **`JuiceTime`** — `Hitstop(seconds)`, `SlowMo(scale, seconds)`, `ResetTime()`. The only writer of `Time.timeScale`.
+- **`JuiceVfx`** — pooled, built in code, no `Light2D`. `Explosion`, `Impact`, `Burst`, `Motes`, `Bubbles`, `Debris`, `Smoke`,
+  `Ring`, `GlowRing`, `Flash`, `Alert`, `Implode`, `ShipBurst` (moves with the ship) + the colour palette. Glow needs Bloom.
+- **`JuiceRumble`** — `Player(...)`, `Operator(console, ...)`, `All(low, high, duration)`, `StopAll()`.
+- **`ShipHud`** (UI Toolkit, `UI/Juice/`) — hull HP bar (bottom centre), interact prompts, win/lose banners. Spawned in every
+  scene with a `LevelManager`. **The top-left corner is reserved for the Light counter.**
+- Added at runtime: `ShipJuice` (thrusters, low-HP alarm), `TurretJuice`, `ShieldJuice`, `ConsoleJuice`, `CrewJuice` (player
+  colours, squash), `ThreatPings` (chevrons to latched/engaged enemies), `JuiceAbyss` (ambient particles; opaque backdrop in
+  `JuiceTestScene` only), `JuiceFade` (fade-in after each scene load).
+
 ### Run — `Assets/Scripts/Run/`
 - **`RunManager`** (static): `RunState State` · `RunConfig Config` · event `Action StateChanged` · `StartNewRun()` ·
   `CreateRun()` · `bool CanSelect(MapNode)` · `SelectNode(MapNode)` · `CompletePendingNode()` · `FailRun()` ·
@@ -364,7 +450,7 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
 - `DynamicsParams` — struct `f` [0.001–12], `z` [0.001–3], `r` [−5–5]; ctor default (2, 0.5, 2). Inspector shows a
   response graph (`Editor/DynamicsParamsDrawer`).
 - `V2SecondOrderDynamics` / `V3SecondOrderDynamics` — `(f, z, r, x0)`; `Update(dt, x, xd)`; `ChangeParameters(f, z, r)`.
-- `SecondOrderFollower` — `target`, `dynamics` (3, 0.6, 0); smooth-follows in LateUpdate (gameplay camera → ship).
+- `SecondOrderFollower` — `target`, `dynamics` (3, 0.6, 0); smooth-follows in LateUpdate (gameplay camera → ship). Skips frames with `deltaTime` 0 (hitstop).
 - `SquashAndStretch` — `rb`, `deformationMultiplier` 0.05, `maxDeformation` 0.5, `dynamics` (5, 0.25, 0);
   `SetPhysicsRigidbody(rb)`.
 - `UI/MainMenu/MainMenuController` (RC UIDocument) — `playerControls`; Play → PlayerJoinScreen; rebinds the
@@ -375,7 +461,7 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
 ## 4. Quick recipes
 
 **Make something damageable / destructible**
-1. Root: collider (solid if it should block; layer Default = also crashes the ship on touch, Enemy = doesn't).
+1. Root: collider (solid if it should block; layer Default = also counts as a wall for the ship, Enemy = doesn't).
 2. Add `Damageable` (set `maxHealth`, optional `acceptedTypes`, `destroyOnDeath`) + `DamageFlash`.
 3. Optional: `DropOnDeath`. Anything calling `DamageUtil` / `IDamageable` can now hurt it.
 
@@ -407,10 +493,15 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
 
 **Build a level layout**
 1. Prefab root + `LevelLayout`; child `ShipStart` (assign `shipStart`).
-2. Add `Obstacle` instances (Default, solid → crash on touch) and one `Goal` (trigger + `GoalZone`).
+2. Add `Obstacle` instances (Default, solid → wall hit) and one `Goal` (trigger + `GoalZone`). Keep passages ≥ 25 u wide:
+   the ship is 19.3 u, about 21.4 u with the shield on one side. Walls need a `ShadowCaster2D` to block the vision cone.
 3. Optional enemies: drop `EnemySpawner` objects (area mode, `activationDistance` so they wake up as the ship
    approaches) or enemy prefab instances. Keep everything above Y −400.
 4. Create a `LevelConfig` (displayName + layoutPrefab) and add it to `RunConfig.levels` (or `bossLevel`).
+
+**Add feedback to a game event**
+1. Raise a static `Any…` event from the gameplay script (§6 pattern). Never call juice code from gameplay code.
+2. Subscribe in `JuiceCoordinator.Subscribe` and call the `Juice…` facades from the handler.
 
 ---
 
@@ -418,11 +509,10 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
 
 | # | Issue | Status / what to do |
 |---|---|---|
-| 1 | **Turret bullets vs. the hull:** `WeaponFire` spawns `Bullet.prefab` at the turret pivot (9.61 from ship centre, inside the hull circle r 9.65). Bullet = solid Dynamic body on **Default** = crash layer → after the grace period it should trigger `ShipCrashDetector` → `Fail()`, and its impulse pushes the ship. | Found in the files, **not play-tested**. Fix options: spawn outside the hull, or make bullets Kinematic triggers on layer 15 with a `Projectile`. |
-| 2 | `Bullet.prefab` has no script: no damage, no lifetime (never destroyed; 10 shots/s per turret at cooldown 0.1), Discrete collision at ~20 u/s. | Add `Projectile` (`hitLayers` = Enemy, `damageType` Projectile) + lifetime. |
-| 3 | **Ship has no HP in real levels:** `Spaceship.prefab` has no `Damageable`, so enemy damage hits nothing outside `EnemyTestScene`. | Add `Damageable` (destroyOnDeath off, accepted Projectile/Contact/Explosion, i-frames 0) + `FailLevelOnDeath` + `DamageFlash` to the ship root when the team is ready. |
+| 1–2 | ~~Turret bullets crash the ship / have no logic~~ | **Fixed:** `Bullet.prefab` is a `Projectile` on layer 15, spawned outside the hull. |
+| 3 | **Ship HP:** `Spaceship_Juice` has a `Damageable`; the plain `Spaceship.prefab` still doesn't, so it takes no enemy damage and fails on any wall touch. | Use `Spaceship_Juice` in levels. `SampleScene` still has the plain one. |
 | 4 | **Light resource:** no `IResourceReceiver` on the ship (no ShipLight script yet); pickups stay uncollected and warn once. | Teammate's Light system implements `IResourceReceiver` on the ship root. |
-| 5 | **Attached latchers are triggers:** weapons/modules that use non-trigger queries miss them. | Use `ContactFilter2D { useTriggers = true }`; projectiles already use trigger events. Trigger-vs-trigger hits from ship projectiles on attached latchers are **untested**. |
+| 5 | **Attached latchers are triggers:** weapons/modules that use non-trigger queries miss them. | Use `ContactFilter2D { useTriggers = true }`; projectiles already use trigger events. |
 | 6 | **After level end the ship is `simulated = false`.** | Don't query ship physics unless `LevelGate.IsPlaying` / `State == Playing`. All enemy/pickup/spawner code already halts. |
 | 7 | **Y ≤ −400 is the hidden player-physics zone.** | Never spawn or move gameplay objects there. `EnemySpawner` rejects such spots. |
 | 8 | **Domain reload disabled:** statics persist between Play sessions. `PlayerAndSpaceshipSync.shipInstanceCounter` is never reset, so the hidden interior goes to −500, −1000, … −5500… | Harmless now; reset new statics with `RuntimeInitializeOnLoadMethod(SubsystemRegistration)`. |
@@ -433,9 +523,52 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
 | 13 | **Editor input focus:** keyboard input only reaches the game while the Game view is focused (also for scripted key presses). | Click the Game view before testing. |
 | 14 | README out of date: hidden interior is at `Y = −500·n` (README says −5000+); the field is `interiorRoot` (README: `interiorCollidersRoot`); `ShipCrashDetector` only fails on `crashLayers` (README: any non-trigger collision). | Update README when convenient. |
 | 15 | Misc: `MovementModule.maxSpeed` is a force scale, not a speed · `PlayerJoinManager.OnPlayerJoined` is a public field (can be overwritten with `=`) · the ship's `ShipCrashDetector` component is named "WeaponConsole" in the prefab (cosmetic) · `PlayerAndSpaceshipSync` strips SpaceshipControllers from the interior copy, but consoles live outside `Interior` (no-op; if a console is ever moved under `Interior`, its collider is destroyed on the live ship and it becomes unusable). | Cleanup candidates. |
+| 16 | **The vision mask has no off switch.** Cameras in scenes without a style-1 light render black: `MapScene` is fully black, and the Scene view is masked too. | Fix planned (Phase 1 of `MAP_AND_INTEGRATION_PLAN.md`). |
+| 17 | **Shaders found only by `Shader.Find` are stripped from builds.** `VisionConeScreenMask` is one, so the darkness should be missing in a standalone build (not tested). | Reference shaders through a serialized field or material. |
+| 18 | **`PolygonCollider2D.CreateMesh` returns world-space vertices** when the collider has no Rigidbody2D. `PolygonTextureClipper2D` treats them as local, so meshes appear at double their offset. | Convert with `transform.InverseTransformPoint`. |
+| 19 | **Two lit materials look different:** `Sprite-Lit-Default` adds the white vision light on top of the normal light; `Custom_LightMasked` doesn't. The ladders and the shield console still use the default one. | Use `Custom_LightMasked` on ship and cave art. |
+| 20 | **Unlit VFX don't show through the darkness.** The mask covers the finished image. | Only UI is safe. Put must-see feedback in `ShipHud`. |
+| 21 | **The shield isn't in the ship's hierarchy at runtime** (it unparents in `Awake`). | Use `ShieldModule.Covering(ship, point)`, not `GetComponentInChildren`. |
+| 22 | **The press that grabs a console is still held** when its module first sees `currentInteractInput`. | Ignore that press, as `MovementModule` and `ShieldModule` do. |
+| 23 | **Time scale:** hitstop and slow-mo change `Time.timeScale`, so `deltaTime` can be 0. | Never divide by `deltaTime` unguarded; UI and camera effects use unscaled time. Don't write `timeScale` outside `JuiceTime`. |
+| 24 | **LateUpdate order:** follower (0) → `JuiceCamera` (1000) → `JuiceAbyss` (1100). `ParallaxLayer2D` is also at 0, so it can lag the shake by a frame. | Scripts that need the final camera position run after 1000. |
+| 25 | **Sorting:** cave `Background` −81, ambient particles −98 to −96 (so hidden behind it in `SampleScene`), hull 0–2, effects about 50. | Keep new backgrounds below −81. |
+| 26 | Bloom, Tonemapping and SplitToning are off in `SampleScene`'s volume profile. MSAA is 8x, set on the **URP asset** (URP ignores the Quality settings value). | Planned for Phase 3. |
+| 27 | Unity 6000.6: `Object.GetInstanceID()` is a compile error and `FindObjectsSortMode` overloads warn. | Key dictionaries by the object; call `FindObjectsByType<T>()`. |
 
 ### Test sandbox: `EnemyTestScene`
 Not in the build. Its ship instance has **scene-only** overrides (Spaceship.prefab is untouched): Damageable (100 HP,
 Projectile/Contact/Explosion, i-frames 0), FailLevelOnDeath, DamageFlash, DebugShipDriver (WASD), DebugDamager K
 (Generic, r 12) + M (Module, r 18), DebugSelfDamage H, DebugResourceReceiver. Contains the sample enemies, 5 latchers and
 two spawners (`EnemySpawner_Area`; `EnemySpawner_ShipRing` inactive). Enemy-system planning notes live in `.plans/` (local, gitignored).
+
+### Test sandbox: `JuiceTestScene`
+Not in the build. `Spaceship_Juice`, arena walls, all sample enemies and a ring spawner; restarts itself after a win or loss.
+**F1** opens a clickable list of every key. Most useful: F2 hit ship · F3 kill enemies · F4 win · F5 lose · F6 reload ·
+F7 auto-fire · F8 god mode · F10 HP to 25 % · F11 full feature showcase.
+
+---
+
+## 6. Static hooks
+Shared scripts raise static events, so a listener needs no reference to the object. Listeners filter by layer themselves.
+**Pattern:** `public static event Action<…> AnyX;`, raised with `?.Invoke` and reset to null in a
+`[RuntimeInitializeOnLoadMethod(SubsystemRegistration)]` method, because domain reload is off. Unsubscribe in `OnDisable`/`OnDestroy`.
+
+| Class | Static events (arguments) |
+|---|---|
+| `Damageable` | `AnyDamaged`, `AnyBlocked` (damageable, hit) · `AnyDied` (damageable), before Destroy |
+| `Projectile` | `AnyLaunched`, `AnyExpired` (shot) · `AnyImpact`, `AnyBlocked` (shot, collider) |
+| `ProjectileLauncher` | `AnyWindup` (launcher, seconds) |
+| `WeaponFire` | `AnyFired` (weapon, shot) |
+| `MovementModule` | `AnyBoosted` (module, direction) · `AnyBoostReady` (module) |
+| `SpaceshipController` | `AnyOccupied`, `AnyReleased` (console, player) |
+| `ShieldModule` | `AnyBlocked` (shield, point) · `AnyBumped` (shield, enemy body, point) · `AnyScraped` (shield, attacher, point) · `AnyWallBounced` (shield, point, normal, impact speed) · `AnyPulsed` (shield) · `AnyReflected` (shield, shot, point) |
+| `EnemyBrain` | `AnyStateChanged` (brain, from, to) |
+| `EnemySpawner` | `AnySpawned` (spawner, enemy) |
+| `HullAttacher` | `AnyAttached` (attacher) · `AnyDetached` (attacher, knocked off by a shield) |
+| `ShipCrashDetector` | `AnyCrash` (collision), instant fail only · `AnyWallBounce` (`WallBounce` {ship, point, normal, speed, damage}) |
+| `LevelManager` | `AnyStateChanged` (Won or Lost) |
+| `PlayerMovement` | `AnyJumped` (player) · `AnyLanded` (player, fall speed). Use the visual player's position, never the proxy's |
+
+**Static settings:** `ProjectileLauncher.DefaultWindup`, `MovementModule.BoostEnabled`, `ShieldModule.PulseEnabled` (all three
+driven by `JuiceCoordinator`), `LevelManager.ShowResultText`, `JuiceCoordinator.Enabled`.
