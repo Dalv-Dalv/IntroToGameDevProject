@@ -1,4 +1,6 @@
+using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class LevelManager : MonoBehaviour {
@@ -14,6 +16,12 @@ public class LevelManager : MonoBehaviour {
     public LevelState State { get; private set; } = LevelState.Playing;
     public bool IsInGracePeriod => Time.time < startTime + startGracePeriod;
 
+    // The goal opens when every registered objective is complete.
+    public IReadOnlyList<LevelObjective> Objectives => objectives;
+    public bool ObjectivesComplete => objectives.TrueForAll(o => o.IsComplete);
+    public event Action OnObjectivesChanged;
+
+    private readonly List<LevelObjective> objectives = new List<LevelObjective>();
     private float startTime;
 
     void Awake() {
@@ -23,6 +31,23 @@ public class LevelManager : MonoBehaviour {
 
     void OnDestroy() {
         if (Instance == this) Instance = null;
+    }
+
+    public void Register(LevelObjective objective) {
+        if (objective == null || objectives.Contains(objective)) return;
+        objectives.Add(objective);
+        objective.Changed += RaiseObjectivesChanged;
+        RaiseObjectivesChanged();
+    }
+
+    public void Unregister(LevelObjective objective) {
+        if (!objectives.Remove(objective)) return;
+        objective.Changed -= RaiseObjectivesChanged;
+        RaiseObjectivesChanged();
+    }
+
+    private void RaiseObjectivesChanged() {
+        OnObjectivesChanged?.Invoke();
     }
 
     public void Complete() {

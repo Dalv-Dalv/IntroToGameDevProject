@@ -6,7 +6,7 @@ using UnityEngine;
 public class LevelBootstrap : MonoBehaviour {
     [SerializeField] private float nameShowTime = 2f;
 
-    private string levelName;
+    private string title;
 
     void Awake() {
         var level = RunManager.State.PendingNode.level;
@@ -16,12 +16,17 @@ public class LevelBootstrap : MonoBehaviour {
         var ship = GetComponent<LevelManager>().Ship;
         ship.transform.SetPositionAndRotation(layout.shipStart.position, layout.shipStart.rotation);
 
-        levelName = level.displayName;
+        if (layout.GetComponentInChildren<LevelObjective>(true) == null) {
+            Debug.LogWarning($"Level '{level.displayName}' has no objective: reaching the goal wins at once", layout);
+        }
+
+        title = level.displayName;
+        if (!string.IsNullOrWhiteSpace(level.objectiveHint)) title += $"\n<size=24>{level.objectiveHint}</size>";
     }
 
     void OnGUI() {
         if (Time.timeSinceLevelLoad > nameShowTime) return;
 
-        DebugText.Draw(levelName, 36, Color.white, TextAnchor.UpperCenter);
+        DebugText.Draw(title, 36, Color.white, TextAnchor.UpperCenter);
     }
 }

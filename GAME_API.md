@@ -30,7 +30,7 @@ MapScene ──pick Level/Boss node──► SampleScene (gameplay) ──Comple
 |---|---|
 | `MainMenu` | `MainMenuController` (UI Toolkit): Play → `PlayerJoinScreen`; Controls = keyboard rebinding |
 | `PlayerJoinScreen` | `PlayerJoinManager` (maxPlayers 4), `JoinScreenController` |
-| `SampleScene` (= `SceneNames.Gameplay`) | Spaceship prefab, `LevelManager` + `LevelBootstrap`, `PlayerJoinManager` (maxPlayers 4), `LevelDebugKeys`, camera `SecondOrderFollower` |
+| `SampleScene` (= `SceneNames.Gameplay`) | Spaceship prefab, `LevelManager` + `LevelBootstrap` + `ObjectiveHUD`, `PlayerJoinManager` (maxPlayers 4), `LevelDebugKeys`, camera `SecondOrderFollower` |
 | `MapScene` | `MapView`, `MapCursor`, `MapCamera`, `MapPlayerSpawner`, `RunResultScreen`, `MapDebugView` |
 | `EnemyTestScene` (not in build) | Enemy sandbox: ship with test-only overrides, sample enemies, spawners (see §5) |
 
@@ -315,28 +315,55 @@ API: `HandlePlayerJoined(GameObject)`.
 **`LevelManager`** — one per gameplay scene. Inspector: `ship` (Rigidbody2D) · `resultDelay` = 2 · `startGracePeriod` = 0.5.
 API: `static Instance` · `Rigidbody2D Ship` · `LevelState State` (`Playing, Won, Lost`) · `bool IsInGracePeriod` ·
 `Complete()` · `Fail()` (both ignored once not Playing).
+Objectives: `IReadOnlyList<LevelObjective> Objectives` · `bool ObjectivesComplete` (true when empty or all complete) ·
+`event Action OnObjectivesChanged` (on register/unregister and any objective `Changed`) · `Register` / `Unregister`.
+It never wins by itself: the `GoalZone` decides.
 
 **`LevelBootstrap`** (RC LevelManager, order −100) — `nameShowTime` = 2. Spawns the pending node's layout and places the ship.
+Shows the level name and `objectiveHint`. Warns when the layout has no `LevelObjective`.
 Needs `RunManager.State.PendingNode` (no run → exception).
 
-**`LevelConfig`** (ScriptableObject, menu *Run/Level Config*) — `string displayName`, `GameObject layoutPrefab`.
+**`LevelConfig`** (ScriptableObject, menu *Run/Level Config*) — `string displayName`, `GameObject layoutPrefab`,
+`string objectiveHint` (short line shown under the level name).
+
+**`LevelObjective`** (abstract) — `string Description` · `bool IsComplete` · `float Progress01` · `event Action Changed`
+(raise with `NotifyChanged()`). Registers with `LevelManager` in **`Start`** (the layout is spawned before
+`LevelManager.Awake`, so `Instance` is null in a layout object's `Awake`). Null-safe without a LevelManager.
+
+**`BeaconObjective`** : LevelObjective (on the layout root) — `required` = how many of the `Beacon`s under it must be lit
+(clamped to 1..count, logs an error if out of range). Description `"Relight the beacons {lit}/{required}"`.
+
+**`Beacon`** — dark lamp, **no collider** (a solid Default collider would crash the ship). Inspector: `litTime` = 2 ·
+`decayRate` = 1 (charge seconds lost per second without light) · `lightByProximity` = true · `reach` = 3 (from the hull) ·
+`radius` = 1 · `spriteRenderer` (empty = generated circle) · colours. API: `static IReadOnlyList<Beacon> All` ·
+`IsLit` · `Charge01` · `Radius` · `Illuminate(float dt)` (call every frame/step light hits it; ignored while not Playing) ·
+`ForceLight()` · `event Action<Beacon> OnLit`. With `lightByProximity` it lights itself while the hull is within
+`reach + radius`, and shows that area as a faint disc. Set it off when another light source (e.g. a module) calls
+`Illuminate`. Prefab: `Levels/Beacon`.
+
+**`ObjectiveHUD`** (on the LevelManager object) — IMGUI list of objectives top-left, then "Reach the exit" once all are done.
+
+**`GoalZone`** (RC Collider2D) — forces its collider to trigger. `requiresObjectives` = true: while
+`LevelManager.ObjectivesComplete` is false it is greyed out (`lockedColor`) and shows "Complete the objective first" when
+the ship touches it. Once open, the ship's Rigidbody2D entering or staying in it → `Complete()` (also checked the moment
+the last objective completes, if the ship is already inside). `IsOpen`.
 
 **`LevelLayout`** — on a layout prefab root: `public Transform shipStart`.
-
-**`GoalZone`** (RC Collider2D) — forces its collider to trigger; the ship's Rigidbody2D entering → `Complete()`.
 
 **`ShipCrashDetector`** (RC Rigidbody2D, ship root) — `crashLayers` = ~0 (**prefab: Default only**). Solid collision on a
 crash layer after the grace period → `Fail()`.
 
-**`LevelDebugKeys`** — debug builds only: F9 = Complete, F10 = Fail.
+**`LevelDebugKeys`** — debug builds only: F8 = light every beacon, F9 = Complete, F10 = Fail.
 
 Prefabs: `Levels/Obstacle` (Default, solid BoxCollider2D, red sprite) · `Levels/Goal` (Default, trigger box, GoalZone) ·
-`Levels/Layout_*` (LevelLayout + ShipStart + Obstacles + Goal + `Enemies` child with `Enemy_Chaser` spawners/instances):
-- `Layout_OpenSpace`: 1 spawner, maxAlive 2, total 4.
-- `Layout_NarrowGap`: 2 placed chasers waiting past the gap.
-- `Layout_Zigzag`: 1 spawner, maxAlive 3, endless, `activationDistance` 20 (wakes as the ship approaches).
-- `Layout_Pillars`: 2 spawners (Left/Right), maxAlive 2, total 4 each, `activationDistance` 20.
-- `Layout_Gauntlet` (boss): 3 spawners, maxAlive 4 each, endless while the ship is within `activationDistance` 16.
+`Levels/Beacon` (Beacon only) ·
+`Levels/Layout_*` (LevelLayout + BeaconObjective + ShipStart + Obstacles + Goal + `Beacons` child + `Enemies` child with
+`Enemy_Chaser` spawners/instances):
+- `Layout_OpenSpace`: 1 spawner, maxAlive 2, total 4. Beacons 2 of 3.
+- `Layout_NarrowGap`: 2 placed chasers waiting past the gap. Beacons 2 of 2 (one on each side of the gap).
+- `Layout_Zigzag`: 1 spawner, maxAlive 3, endless, `activationDistance` 20 (wakes as the ship approaches). Beacons 2 of 3.
+- `Layout_Pillars`: 2 spawners (Left/Right), maxAlive 2, total 4 each, `activationDistance` 20. Beacons 3 of 4.
+- `Layout_Gauntlet` (boss): 3 spawners, maxAlive 4 each, endless while the ship is within `activationDistance` 16. Beacons 4 of 5.
 
 ### Player — `Assets/Scripts/Player/`
 
@@ -437,9 +464,11 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
 **Build a level layout**
 1. Prefab root + `LevelLayout`; child `ShipStart` (assign `shipStart`).
 2. Add `Obstacle` instances (Default, solid → crash on touch) and one `Goal` (trigger + `GoalZone`).
+   Add an objective: a `BeaconObjective` on the root (`required`) and `Beacon` instances under a `Beacons` child. Leave the
+   hull room to get within `reach` of each beacon without touching an obstacle, and keep beacons ~20+ from `ShipStart`.
 3. Optional enemies: drop `EnemySpawner` objects (area mode, `activationDistance` so they wake up as the ship
    approaches) or enemy prefab instances. Keep everything above Y −400.
-4. Create a `LevelConfig` (displayName + layoutPrefab) and add it to `RunConfig.levels` (or `bossLevel`).
+4. Create a `LevelConfig` (displayName + layoutPrefab + objectiveHint) and add it to `RunConfig.levels` (or `bossLevel`).
 
 ---
 
@@ -456,7 +485,7 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
 | 7 | **Y ≤ −400 is the hidden player-physics zone.** | Never spawn or move gameplay objects there. `EnemySpawner` rejects such spots. |
 | 8 | **Domain reload disabled:** statics persist between Play sessions. `PlayerAndSpaceshipSync.shipInstanceCounter` is never reset, so the hidden interior goes to −500, −1000, … −5500… | Harmless now; reset new statics with `RuntimeInitializeOnLoadMethod(SubsystemRegistration)`. |
 | 9 | `ShipCrashDetector.crashLayers` script default is `~0`; only the prefab value (Default) makes enemies/pickups safe. | Keep the prefab override; check it on any new ship. |
-| 10 | `GoalZone.OnTriggerEnter2D` and `LevelDebugKeys` use `LevelManager.Instance` without a null check. | NRE in scenes without a LevelManager. |
+| 10 | `LevelDebugKeys` (F9/F10) uses `LevelManager.Instance` without a null check. | NRE in scenes without a LevelManager. |
 | 11 | Gameplay scene needs a run (`LevelBootstrap` reads `PendingNode`); works in-editor only via `DevBootstrap`. `Fail()`/`Complete()` in any scene end in a scene load after 2 s (EnemyTestScene → MapScene). | Expected; for sandboxes stop Play Mode before 2 s. |
 | 12 | Items/Discard map nodes have no content (marked visited instantly). Run end immediately starts a new run on the map. | Pending design. |
 | 13 | **Editor input focus:** keyboard input only reaches the game while the Game view is focused (also for scripted key presses). | Click the Game view before testing. |
