@@ -1,5 +1,5 @@
-// Plants and polyps on cave rocks (one mesh per rock, built by CaveDressing). Sways in the current and bends away from the
-// ship (_ShipWake, set by ShipJuice). Lit like the rocks, plus an unlit glow for polyps and buds. Premultiplied, so glow adds.
+// Plants and polyps on cave rocks (one mesh per rock, built by CaveDressing). Sways in the current, bends away from the
+// ship (_ShipWake, set by ShipJuice) and is thrown back by explosions (_FloraBlasts, set by CaveDressing.Blast). Lit like the rocks, plus an unlit glow for polyps and buds. Premultiplied, so glow adds.
 Shader "Custom/2D/CaveFlora"
 {
     Properties
@@ -47,6 +47,7 @@ Shader "Custom/2D/CaveFlora"
             SAMPLER(sampler_ShapeLightTexture0);
             float4 _GlobalShadowColor;
             float4 _ShipWake; // xy = ship, z = hull radius (0 = no ship), w = speed 0-1
+            float4 _FloraBlasts[4]; // xy = center, z = start time, w = strength (0 = none)
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _Color;
@@ -69,6 +70,16 @@ Shader "Custom/2D/CaveFlora"
                 float dist = max(length(away), 0.01);
                 float push = _ShipWake.z > 0.0 ? saturate(1.0 - (dist - _ShipWake.z) / 7.0) : 0.0;
                 world.xy += away / dist * push * push * min(flex, 1.2) * _Bend * (0.6 + 0.8 * _ShipWake.w);
+
+                // Pressure waves: spread out at 30 units/s, then the plant swings back
+                for (int i = 0; i < 4; i++)
+                {
+                    float2 d = world.xy - _FloraBlasts[i].xy;
+                    float len = max(length(d), 0.01);
+                    float age = t - _FloraBlasts[i].z - len / 30.0;
+                    float swing = age > 0.0 && age < 3.0 ? exp(-2.2 * age) * sin(age * 8.0) : 0.0;
+                    world.xy += d / len * swing * _FloraBlasts[i].w * saturate(1.0 - len / 20.0) * min(flex, 1.2) * 2.2;
+                }
 
                 output.positionCS = TransformWorldToHClip(world);
                 output.color = input.color * _Color;

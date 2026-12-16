@@ -8,7 +8,7 @@ using UnityEngine;
 //   Interior, which PlayerAndSpaceshipSync copies.
 // - Progressive damage: cracks near the last hit below 75 / 50 / 25 % HP, with leaking bubbles and cabin sparks from 50 %
 //   and glowing cracks from 25 %. They fade when the ship is healed; every level starts with a fresh ShipJuice.
-// - Low HP (< 30 %): Alarm loop, pulsing red screen-edge glow, dark murk, bubbles and sparks leaking from the hull.
+// - Low HP (< 30 %): Alarm loop, muffled sound, pulsing red screen-edge glow, dark murk, bubbles and sparks leaking from the hull.
 // - Hydro-Boost burst + recharge glow, and the electrical sparks inside the cabin when the hull is hit.
 public class ShipJuice : MonoBehaviour {
     [SerializeField] float jetSpeed = 16f;
@@ -68,6 +68,7 @@ public class ShipJuice : MonoBehaviour {
         float amount = Mathf.Clamp01(thrust.magnitude);
 
         UpdateHull();
+        UpdateCabinLight(dt);
         UpdateJets(thrust, amount, dt);
         UpdateWake(thrust, dt);
         UpdateBoost(dt);
@@ -118,10 +119,13 @@ public class ShipJuice : MonoBehaviour {
             glow[i] = Mathf.Max(glow[i], 1.2f * w);
         }
 
+        JuiceVfx.Blast(rear - dir * 2f, 0.9f);
+        if (JuiceCoordinator.MicroReactionsOn) CrewJuice.BraceAll(dir);
         JuiceAudio.Play(Sfx.Boost, center);
-        JuiceCamera.ZoomPunch(0.09f);
-        JuiceCamera.Kick(-dir, 1.3f);
-        JuiceCamera.Shake(0.2f);
+        JuiceCamera.Surge(dir);
+        JuiceCamera.ZoomPunch(JuiceCoordinator.SpeedCameraOn ? 0.04f : 0.09f);
+        JuiceCamera.Kick(-dir, 1f);
+        JuiceCamera.Shake(0.35f);
         JuiceRumble.Operator(pilotConsole, 0.7f, 0.5f, 0.3f);
     }
 
@@ -181,6 +185,32 @@ public class ShipJuice : MonoBehaviour {
         readyRing.widthMultiplier = 0.9f;
         Color c = JuiceVfx.Turquoise;
         readyRing.startColor = readyRing.endColor = new Color(c.r, c.g, c.b, 0.7f * Mathf.Sin(k * Mathf.PI));
+    }
+
+    // --- The warm cabin light stutters when the hull is hit ---
+
+    const float FlickerTime = 0.6f;
+    UnityEngine.Rendering.Universal.Light2D cabinLight;
+    float cabinIntensity, flicker, flickerPower;
+
+    public void FlickerLights(float strength) {
+        if (!JuiceCoordinator.MicroReactionsOn) return;
+        if (cabinLight == null) {
+            var lamp = transform.Find("CabinLight");
+            if (lamp == null || !lamp.TryGetComponent(out cabinLight)) return;
+            cabinIntensity = cabinLight.intensity;
+        }
+        flicker = FlickerTime;
+        flickerPower = Mathf.Clamp01(0.45f + 0.5f * strength);
+    }
+
+    void UpdateCabinLight(float dt) {
+        if (flicker <= 0f || cabinLight == null) return;
+        flicker = Mathf.Max(0f, flicker - dt);
+        // Out at once, then a few uneven stutters that settle. 1 again exactly when it ends
+        float k = flicker / FlickerTime;
+        float dark = k > 0.85f ? 1f : Mathf.PerlinNoise(flicker * 26f, 7.7f) > 0.5f ? 1f : 0.2f;
+        cabinLight.intensity = cabinIntensity * (1f - dark * flickerPower * Mathf.Sqrt(k));
     }
 
     // --- Cabin sparks: short electrical crackles just inside the hull, on the side that was hit (ship space) ---
@@ -445,6 +475,7 @@ public class ShipJuice : MonoBehaviour {
 
         // Lamps breathe; they stutter when the ship is about to go down
         float lamp = 1.1f + 0.1f * Mathf.Sin(Time.time * 1.7f);
+        if (flicker > 0f && cabinLight != null) lamp *= Mathf.Lerp(0.25f, 1f, cabinLight.intensity / Mathf.Max(0.01f, cabinIntensity));
         if (stage >= 3 && Mathf.PerlinNoise(Time.time * 9f, 0.3f) < 0.42f) lamp *= 0.3f;
         lamps.color = JuiceVfx.Hdr(Color.white, lamp);
     }
@@ -544,6 +575,7 @@ public class ShipJuice : MonoBehaviour {
 
     void LowHealth(float dt) {
         JuiceAudio.Loop(Sfx.Alarm, this, 1f, 1f);
+        JuiceAudio.Muffle();
 
         pulseTimer -= Time.unscaledDeltaTime;
         if (pulseTimer <= 0f) {

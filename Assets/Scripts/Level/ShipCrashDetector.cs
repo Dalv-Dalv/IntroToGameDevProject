@@ -16,14 +16,14 @@ public class ShipCrashDetector : MonoBehaviour {
         HandleWall(c, false);
     }
 
-    [Header("Wall bounce (the ship's top speed is about 10)")]
+    [Header("Wall bounce (the ship's top speed is about 12)")]
     [SerializeField] private float bounceFactor = 1f;        // share of the impact speed returned
-    [SerializeField] private float minBounceSpeed = 7f;      // always leaves the wall at least this fast
-    [SerializeField] private float maxBounceSpeed = 14f;
+    [SerializeField] private float minBounceSpeed = 8.5f;      // always leaves the wall at least this fast
+    [SerializeField] private float maxBounceSpeed = 17f;
 
     [Header("Wall damage")]
-    [SerializeField] private float minDamageSpeed = 2.5f;    // slower touches don't hurt
-    [SerializeField] private float fullDamageSpeed = 10f;
+    [SerializeField] private float minDamageSpeed = 3.5f;    // slower touches don't hurt: at full speed, anything flatter than ~17 degrees
+    [SerializeField] private float fullDamageSpeed = 12f;
     [SerializeField] private float minDamage = 15f;
     [SerializeField] private float maxDamage = 25f;
     [SerializeField] private float damageCooldown = 0.5f;

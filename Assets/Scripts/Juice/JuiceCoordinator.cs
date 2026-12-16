@@ -92,6 +92,27 @@ public class JuiceCoordinator : MonoBehaviour {
     public static bool HullDamageOn => Enabled && Instance != null && Instance.enableHullDamage;
     public static bool HydroWakeOn => Enabled && Instance != null && Instance.enableHydroWake;
     public static bool PickupGlowOn => Enabled && Instance != null && Instance.enablePickupGlow;
+    [Header("Game feel, combat and sound")]
+    [Tooltip("Look-ahead, zoom-out at speed, a tiny roll while turning and the surge on a boost. Off = the camera stays glued to the ship")]
+    [SerializeField] bool enableSpeedCamera = true;
+    [Tooltip("Enemies die in 3 beats that follow their size and the killing shot. Off = the same round explosion for all")]
+    [SerializeField] bool enableVariedDeaths = true;
+    [Tooltip("Cabin light flickers on hits, plants and plankton are thrown back by blasts, the crew braces on boosts and looks at threats")]
+    [SerializeField] bool enableMicroReactions = true;
+    [Tooltip("Calm pad in every level, plus a combat pulse while enemies are engaged (own tracks: Resources/Juice/Music)")]
+    [SerializeField] bool enableMusic = true;
+    [SerializeField, Range(0f, 1f)] float musicVolume = 0.35f;
+    [Tooltip("Music, ambience and engine loops dip under big impacts")]
+    [SerializeField] bool enableDucking = true;
+    [Tooltip("Everything sounds muffled while the hull is below 30 %")]
+    [SerializeField] bool enableLowHullMuffle = true;
+
+    public static bool SpeedCameraOn => Enabled && Instance != null && Instance.enableSpeedCamera;
+    public static bool MicroReactionsOn => Enabled && Instance != null && Instance.enableMicroReactions;
+    public static bool DuckingOn => Enabled && Instance != null && Instance.enableDucking;
+    public static bool LowHullMuffleOn => Enabled && Instance != null && Instance.enableLowHullMuffle;
+    public static float MusicVolume => Enabled && Instance != null && Instance.enableMusic ? Instance.musicVolume : 0f;
+
     public static HullSprites HullArt => Instance != null ? Instance.hullSprites : null;
 
     [Header("Gameplay-affecting (documented in MERGE_GUIDE.md)")]
@@ -142,7 +163,7 @@ public class JuiceCoordinator : MonoBehaviour {
     readonly Dictionary<WeaponFire, TurretJuice> turretJuice = new();
     readonly List<Projectile> stale = new();
     readonly List<Transform> finished = new();
-    float attachTick, bubbleTick, lastAggroSfx = -10f;
+    float attachTick, bubbleTick, lastAggroSfx = -10f, lastHitKick = -10f;
 
     // Domain reload is off: statics survive between Play Mode sessions unless we reset them
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -168,6 +189,7 @@ public class JuiceCoordinator : MonoBehaviour {
             root.AddComponent<JuiceAudio>();
             root.AddComponent<JuiceVfx>();
             root.AddComponent<JuiceRumble>();
+            root.AddComponent<JuiceMusic>();
         }
         root.name = "JuiceRoot";
         DontDestroyOnLoad(root);
@@ -533,14 +555,15 @@ public class JuiceCoordinator : MonoBehaviour {
         if (!Enabled || shot == null) return;
         bool enemyShot = shot.gameObject.layer == EnemyProjectileLayer
                          || (shot.Owner != null && shot.Owner.layer == EnemyLayer);
-        Color color = enemyShot ? JuiceVfx.Jelly : JuiceVfx.Aqua;
+        Color color = enemyShot ? JuiceVfx.Danger : JuiceVfx.Aqua;
+        float white = enemyShot ? 0.1f : 0.35f; // a whiter core would wash the red-orange out to yellow
         float scale = Mathf.Max(0.01f, Mathf.Abs(shot.transform.lossyScale.x));
 
         // Glowing bolt: HDR tint (unlit, so it blooms). Only a sprite on a child gets stretched along the
         // velocity (the root's scale would also scale the collider)
         foreach (var sr in shot.GetComponentsInChildren<SpriteRenderer>()) {
             if (JuiceVfx.SpriteMaterial != null) sr.sharedMaterial = JuiceVfx.SpriteMaterial;
-            sr.color = JuiceVfx.Hdr(Color.Lerp(color, Color.white, 0.35f), boltGlow);
+            sr.color = JuiceVfx.Hdr(Color.Lerp(color, Color.white, white), boltGlow);
             if (sr.transform != shot.transform) sr.transform.localScale = Vector3.Scale(sr.transform.localScale, new Vector3(1.8f, 0.6f, 1f));
         }
 
@@ -568,7 +591,7 @@ public class JuiceCoordinator : MonoBehaviour {
             trail.widthMultiplier = enemyShot ? enemyTrailWidth : shipTrailWidth;
             trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0f));
             var g = new Gradient();
-            Color head = Color.Lerp(color, Color.white, 0.4f);
+            Color head = Color.Lerp(color, Color.white, white);
             g.SetKeys(new[] { new GradientColorKey(head, 0f), new GradientColorKey(color, 0.35f), new GradientColorKey(color, 1f) },
                       new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.6f, 0.5f), new GradientAlphaKey(0f, 1f) });
             trail.colorGradient = g;
@@ -592,7 +615,7 @@ public class JuiceCoordinator : MonoBehaviour {
         Destroy(trail.gameObject, trail.time + 0.05f);
     }
 
-    Color ShotColor(Projectile shot) => shot.gameObject.layer == EnemyProjectileLayer ? JuiceVfx.Jelly : JuiceVfx.Aqua;
+    Color ShotColor(Projectile shot) => shot.gameObject.layer == EnemyProjectileLayer ? JuiceVfx.Danger : JuiceVfx.Aqua;
 
     void HandleImpact(Projectile shot, Collider2D other) {
         if (shot == null) return;
@@ -680,13 +703,13 @@ public class JuiceCoordinator : MonoBehaviour {
         return sr;
     }
 
-    // Glowing jelly orb at the muzzle that grows and brightens, sucking in plankton, then pops as the shot leaves
+    // Glowing hot orb at the muzzle that grows and brightens, sucking in plankton, then pops as the shot leaves
     void UpdateOrb(ChargeOrb orb, float dt) {
         var l = orb.launcher;
         var root = orb.halo.transform.parent;
         if (l == null || !l.isActiveAndEnabled || !l.IsWindingUp && orb.time > 0f) {
             if (l != null && orb.time >= orb.dur * 0.9f) {
-                JuiceVfx.Flash(root.position, 3f, JuiceVfx.Hdr(Color.Lerp(JuiceVfx.Jelly, Color.white, 0.5f), 5f), 0.12f);
+                JuiceVfx.Flash(root.position, 3f, JuiceVfx.Hdr(Color.Lerp(JuiceVfx.Danger, Color.white, 0.3f), 5f), 0.12f);
             }
             orb.Visible = false;
             return;
@@ -704,13 +727,13 @@ public class JuiceCoordinator : MonoBehaviour {
         float flicker = k > 0.75f ? 0.8f + 0.2f * Mathf.Sin(orb.time * 70f) : 1f;
         orb.halo.transform.localScale = Vector3.one * Mathf.Lerp(0.8f, 3.4f, ease) * flicker;
         orb.core.transform.localScale = Vector3.one * Mathf.Lerp(0.3f, 1.1f, ease);
-        orb.halo.color = JuiceVfx.Hdr(JuiceVfx.Jelly, Mathf.Lerp(1.2f, 3.2f, k) * flicker) * new Color(1f, 1f, 1f, Mathf.Lerp(0.4f, 0.95f, k));
-        orb.core.color = JuiceVfx.Hdr(Color.Lerp(JuiceVfx.Jelly, Color.white, 0.6f), Mathf.Lerp(1.5f, 5.5f, ease));
+        orb.halo.color = JuiceVfx.Hdr(JuiceVfx.Danger, Mathf.Lerp(1.2f, 3.2f, k) * flicker) * new Color(1f, 1f, 1f, Mathf.Lerp(0.4f, 0.95f, k));
+        orb.core.color = JuiceVfx.Hdr(Color.Lerp(JuiceVfx.Danger, Color.white, 0.35f), Mathf.Lerp(1.5f, 5.5f, ease));
 
         orb.moteTimer -= dt;
         if (orb.moteTimer <= 0f && dt > 0f) {
             orb.moteTimer = 0.05f;
-            JuiceVfx.Implode(pos, 2, JuiceVfx.Jelly, Mathf.Lerp(3f, 1.8f, k), 0.45f);
+            JuiceVfx.Implode(pos, 2, JuiceVfx.Danger, Mathf.Lerp(3f, 1.8f, k), 0.45f);
         }
     }
 
@@ -730,9 +753,12 @@ public class JuiceCoordinator : MonoBehaviour {
 
         float r = Radius(d.gameObject);
         Vector2 point = pos - dir * r * 0.8f;
-        JuiceVfx.Impact(point, dir, GlowColor(d.gameObject), 0.7f);
+        if (!d.IsDead || !enableVariedDeaths) JuiceVfx.Impact(point, dir, GlowColor(d.gameObject), 0.7f);
         JuiceAudio.Play(Sfx.Hit, point);
-        JuiceCamera.Shake(0.05f);
+        if (Time.unscaledTime > lastHitKick + 0.06f) { // a nudge along the shot; 4 turrets at once don't add up to a rattle
+            lastHitKick = Time.unscaledTime;
+            JuiceCamera.Kick(dir, 0.18f);
+        }
 
         // Squash punch on the root (skipped while attached: HullAttacher caches its radius)
         if (d.TryGetComponent(out HullAttacher a) && a.IsAttached) return;
@@ -744,6 +770,8 @@ public class JuiceCoordinator : MonoBehaviour {
         }
     }
 
+    const float HeavyRadius = 1.4f, HeavyHealth = 90f; // enemies at least this big or tough get the shockwave rings
+
     void HandleDied(Damageable d) {
         if (!Enabled || d == null) return;
         // Damageable destroys the object right after this event: read everything now, spawn detached VFX
@@ -753,13 +781,17 @@ public class JuiceCoordinator : MonoBehaviour {
             Vector2 pos = d.transform.position;
             Color glow = GlowColor(d.gameObject);
             Color body = SpriteColor(d.gameObject);
-            float scale = Mathf.Clamp(Radius(d.gameObject) / 0.72f, 0.6f, 1.8f) * 0.85f;
-            JuiceVfx.Explosion(pos, glow, scale, body);
-            JuiceAudio.Play(Sfx.EnemyDie, pos);
-            JuiceCamera.Shake(0.25f);
-            if (lastHitDir.TryGetValue(id, out var dir)) JuiceCamera.Kick(dir, 0.35f);
-            JuiceTime.Hitstop(0.04f);
-            JuiceRumble.All(0.2f, 0.3f, 0.12f);
+            Vector2 extents = SpriteExtents(d.gameObject);
+            float r = Mathf.Max(extents.x, extents.y);
+            bool heavy = r > HeavyRadius || d.MaxHealth >= HeavyHealth;
+            lastHitDir.TryGetValue(id, out var dir); // zero = no known shot
+            if (enableVariedDeaths) JuiceVfx.Death(pos, dir, extents, glow, body, heavy);
+            else JuiceVfx.Explosion(pos, glow, Mathf.Clamp(r / 0.72f, 0.6f, 1.8f) * 0.85f, body);
+            JuiceAudio.Play(Sfx.EnemyDie, pos, 1f, Mathf.Clamp(Mathf.Pow(0.6f / Mathf.Max(0.1f, r), 0.3f), 0.7f, 1.1f)); // bigger = deeper
+            JuiceCamera.Shake(heavy ? 0.5f : 0.29f);
+            JuiceCamera.Kick(dir, heavy ? 0.6f : 0.2f);
+            JuiceTime.Hitstop(heavy ? 0.07f : 0.04f);
+            JuiceRumble.All(heavy ? 0.5f : 0.2f, heavy ? 0.6f : 0.3f, heavy ? 0.25f : 0.12f);
         } else if (layer == ShipLayer) {
             ShipExplosion(d.transform.position);
         }
@@ -789,7 +821,7 @@ public class JuiceCoordinator : MonoBehaviour {
         JuiceVfx.Flash(contact, 2.6f, JuiceVfx.Hdr(Color.white, 4f), 0.1f);
         JuiceVfx.Bubbles(contact, 6, 0.8f, 0.6f);
         JuiceAudio.Play(Sfx.Latch, contact);
-        JuiceCamera.Shake(0.15f);
+        JuiceCamera.Shake(0.25f);
         JuiceRumble.All(0.25f, 0.35f, 0.15f);
     }
 
@@ -806,23 +838,29 @@ public class JuiceCoordinator : MonoBehaviour {
         Vector2 point = center + toSource * HullRadius(ship.gameObject);
 
         if (ship.TryGetComponent(out ShipJuice hull)) hull.HullHit(point);
-        JuiceVfx.Impact(point, toSource, JuiceVfx.Amber, 1.1f);
+        // A latched enemy gnaws twice a second: that must not freeze the game or shake it like a real hit
+        bool gnaw = hit.source != null && hit.source.TryGetComponent(out HullAttacher latched) && latched.IsAttached;
+        JuiceVfx.Impact(point, toSource, JuiceVfx.Amber, gnaw ? 0.7f : 1.1f);
         JuiceVfx.Burst(point, toSource, 110f, 18, 38f, Color.Lerp(JuiceVfx.Amber, Color.white, 0.4f), 0.4f, 0.45f);
         JuiceVfx.Debris(point, toSource, 100f, 5, 18f, new Color(0.25f, 0.35f, 0.45f), 0.45f, 0.8f);
         // Blown outward first, so they don't all drift up across the interior
         JuiceVfx.Emit(JuiceVfx.Layer.Bubbles, point, toSource, 80f, 8, 12f, new Color(0.75f, 0.95f, 1f), 0.8f, 1.4f);
-        JuiceCamera.Shake(0.35f);
-        JuiceCamera.Kick(-toSource, 1.2f);
+        JuiceCamera.Shake(gnaw ? 0.22f : 0.48f);
+        JuiceCamera.Kick(-toSource, gnaw ? 0.2f : 0.4f);
         JuiceCamera.Vignette(0.45f, new Color(1f, 0.1f, 0.12f));
-        JuiceAudio.Play(Sfx.ShipHit, point);
-        JuiceRumble.All(0.5f, 0.6f, 0.25f);
+        JuiceAudio.Play(Sfx.ShipHit, point, gnaw ? 0.5f : 1f, gnaw ? 1.2f : 1f);
+        JuiceRumble.All(gnaw ? 0.25f : 0.5f, gnaw ? 0.3f : 0.6f, gnaw ? 0.15f : 0.25f);
+        if (!gnaw) JuiceTime.Hitstop(0.06f);
         InteriorReaction(ship.transform, point, -toSource, 0.8f);
     }
 
     // Inside the cabin: sparks on the side that was hit, and the whole crew staggers (visuals only)
     void InteriorReaction(Transform ship, Vector2 point, Vector2 crewDir, float strength) {
         if (!enableInteriorReactions || ship == null) return;
-        if (ship.TryGetComponent(out ShipJuice sj)) sj.InteriorSparks(point, strength);
+        if (ship.TryGetComponent(out ShipJuice sj)) {
+            sj.InteriorSparks(point, strength);
+            sj.FlickerLights(strength);
+        }
         CrewJuice.JoltAll(crewDir, strength);
     }
 
@@ -848,7 +886,7 @@ public class JuiceCoordinator : MonoBehaviour {
         Vector2 tangent = new Vector2(-b.normal.y, b.normal.x);
         Color hot = Color.Lerp(JuiceVfx.Amber, Color.white, 0.4f);
         // Inertia throws the crew toward the wall
-        InteriorReaction(b.ship != null ? b.ship.transform : null, b.point, -b.normal, b.damage <= 0f ? 0.35f : Mathf.Lerp(0.7f, 1.1f, b.speed / 10f));
+        InteriorReaction(b.ship != null ? b.ship.transform : null, b.point, -b.normal, b.damage <= 0f ? 0.35f : Mathf.Lerp(0.7f, 1.1f, b.speed / 12f));
         if (b.damage <= 0f) {
             float soft = Mathf.Clamp01(b.speed / 4f);
             JuiceVfx.Burst(b.point, b.normal, 150f, 6, 16f, hot, 0.3f, 0.3f);
@@ -859,14 +897,15 @@ public class JuiceCoordinator : MonoBehaviour {
             return;
         }
 
-        float k = Mathf.Lerp(0.6f, 1f, Mathf.InverseLerp(2.5f, 10f, b.speed));
+        float k = Mathf.Lerp(0.6f, 1f, Mathf.InverseLerp(3.5f, 12f, b.speed)); // ShipCrashDetector's damage range
         JuiceVfx.Impact(b.point, b.normal, JuiceVfx.Amber, 1.2f * k);
         JuiceVfx.Burst(b.point, tangent + b.normal * 0.35f, 45f, Mathf.RoundToInt(22 * k), 46f * k, hot, 0.4f, 0.5f);
         JuiceVfx.Burst(b.point, -tangent + b.normal * 0.35f, 45f, Mathf.RoundToInt(22 * k), 46f * k, hot, 0.4f, 0.5f);
         JuiceVfx.Debris(b.point, b.normal, 120f, Mathf.RoundToInt(7 * k), 18f, new Color(0.25f, 0.35f, 0.45f), 0.45f, 0.8f);
         JuiceVfx.Emit(JuiceVfx.Layer.Bubbles, b.point, b.normal, 120f, 10, 10f, new Color(0.75f, 0.95f, 1f), 0.8f, 1.4f);
-        JuiceCamera.Shake(0.5f * k);
-        JuiceCamera.Kick(b.normal, 1.7f * k);
+        JuiceVfx.Blast(b.point, 0.6f * k);
+        JuiceCamera.Shake(0.6f * k);
+        JuiceCamera.Kick(b.normal, 0.6f * k);
         JuiceCamera.Vignette(0.45f, new Color(1f, 0.1f, 0.12f));
         JuiceAudio.Play(Sfx.ShipHit, b.point, 1f, 0.85f);
         JuiceAudio.Play(Sfx.Latch, b.point, 0.6f * k, 0.7f);
@@ -877,7 +916,7 @@ public class JuiceCoordinator : MonoBehaviour {
         lastShipExplosion = Time.unscaledTime;
         JuiceVfx.Explosion(point, Color.Lerp(JuiceVfx.Amber, JuiceVfx.Jelly, 0.35f), 1.6f, new Color(0.25f, 0.35f, 0.45f));
         JuiceAudio.Play(Sfx.ShipExplode, point);
-        JuiceCamera.Shake(1f);
+        JuiceCamera.Shake(0.9f);
         JuiceCamera.Vignette(0.6f, new Color(1f, 0.08f, 0.1f));
         JuiceRumble.All(0.8f, 0.8f, 0.6f);
     }
@@ -909,7 +948,7 @@ public class JuiceCoordinator : MonoBehaviour {
         JuiceVfx.Impact(point, outward, JuiceVfx.Turquoise, 0.9f);
         JuiceVfx.GlowRing(point, 0.4f, 3f, JuiceVfx.Hdr(JuiceVfx.Turquoise, 2.2f), 0.35f);
         JuiceAudio.Play(Sfx.ShieldBlock, point);
-        JuiceCamera.Shake(0.08f);
+        JuiceCamera.Shake(0.15f);
         JuiceRumble.Operator(ConsoleOf(s), 0.15f, 0.3f, 0.08f);
     }
 
@@ -921,7 +960,7 @@ public class JuiceCoordinator : MonoBehaviour {
         JuiceVfx.Bubbles(point, 6, 1f, 0.7f);
         JuiceVfx.Ring(point, 0.3f, 3f, JuiceVfx.Hdr(JuiceVfx.Turquoise, 3f), 0.25f, 0.15f);
         JuiceAudio.Play(Sfx.ShieldBump, point);
-        JuiceCamera.Shake(0.1f);
+        JuiceCamera.Shake(0.2f);
         JuiceRumble.Operator(ConsoleOf(s), 0.25f, 0.2f, 0.1f);
     }
 
@@ -937,7 +976,7 @@ public class JuiceCoordinator : MonoBehaviour {
         JuiceVfx.Bubbles(point, Mathf.RoundToInt(12 * k), 1.6f, 0.9f);
         JuiceAudio.Play(Sfx.ShieldBump, point, 1f, 0.9f);
         JuiceAudio.Play(Sfx.ShieldBlock, point, 0.6f * k, 1.15f);
-        JuiceCamera.Shake(0.15f * k);
+        JuiceCamera.Shake(0.35f * k);
         JuiceCamera.Kick(normal, 0.7f * k);
         JuiceRumble.Operator(ConsoleOf(s), 0.35f * k, 0.45f * k, 0.15f);
     }
@@ -958,8 +997,10 @@ public class JuiceCoordinator : MonoBehaviour {
             JuiceVfx.Emit(JuiceVfx.Layer.Bubbles, p, dir, 60f, 4, 18f, new Color(0.75f, 0.95f, 1f), 0.7f, 1.3f);
         }
         Vector2 mid = center + facing * (s.OuterRadius + 0.5f);
+        JuiceVfx.Ring(mid, 1f, 8f, JuiceVfx.Hdr(bright, 2.2f), 0.4f, 0.25f);
+        JuiceVfx.Blast(mid, 1f);
         JuiceAudio.Play(Sfx.ShieldPulse, mid);
-        JuiceCamera.Shake(0.22f);
+        JuiceCamera.Shake(0.36f);
         JuiceCamera.Kick(facing, 0.8f);
         JuiceRumble.Operator(ConsoleOf(s), 0.5f, 0.6f, 0.2f);
 
@@ -968,7 +1009,7 @@ public class JuiceCoordinator : MonoBehaviour {
             JuiceVfx.Impact(hit, (hit - center).normalized, bright, 1.1f);
             JuiceVfx.Bubbles(hit, 6, 1f, 0.9f);
         }
-        JuiceCamera.Shake(0.15f);
+        JuiceCamera.Shake(0.3f);
         JuiceTime.Hitstop(0.04f);
     }
 
@@ -995,7 +1036,7 @@ public class JuiceCoordinator : MonoBehaviour {
         JuiceVfx.Ring(point, 0.3f, 3.5f, JuiceVfx.Hdr(ReflectCyan, 4f), 0.3f, 0.25f);
         JuiceVfx.Burst(point, dir, 30f, 10, 60f, Color.Lerp(ReflectCyan, Color.white, 0.5f), 0.4f, 0.4f);
         JuiceAudio.Play(Sfx.ShieldReflect, point);
-        JuiceCamera.Shake(0.15f);
+        JuiceCamera.Shake(0.3f);
         JuiceTime.Hitstop(0.04f);
         JuiceRumble.Operator(ConsoleOf(s), 0.3f, 0.7f, 0.12f);
     }
@@ -1020,7 +1061,7 @@ public class JuiceCoordinator : MonoBehaviour {
 
         JuiceAudio.Play(Sfx.ShieldScrape, point);
         JuiceTime.Hitstop(0.05f);
-        JuiceCamera.Shake(0.3f);
+        JuiceCamera.Shake(0.45f);
         JuiceCamera.Kick(outward, 0.6f);
         JuiceCamera.ZoomPunch(-0.05f);
         JuiceRumble.Operator(ConsoleOf(s), 0.45f, 0.6f, 0.2f);
@@ -1114,6 +1155,12 @@ public class JuiceCoordinator : MonoBehaviour {
     Color GlowColor(GameObject enemy) {
         Color.RGBToHSV(SpriteColor(enemy), out float h, out float s, out _);
         return Color.HSVToRGB(h, Mathf.Max(s, 0.55f), 1f);
+    }
+
+    // Half the size of the enemy's own sprite (the first one, like its color), so the effects fit any art and not just circles
+    static Vector2 SpriteExtents(GameObject enemy) {
+        var sr = enemy.GetComponentInChildren<SpriteRenderer>();
+        return sr != null && sr.sprite != null ? sr.bounds.extents : Vector2.one * Radius(enemy);
     }
 
     static float Radius(GameObject go) {

@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 //   plankton motes, rising wobbling bubbles, debris chunks, murk puffs; plus a ship-space emitter for dust
 //   inside the moving hull.
 // - Pooled rings (thin LineRenderer + soft glow sprite), flashes, and "!" alerts.
-// - Composites (Explosion, Impact) layer everything automatically.
+// - Composites layer everything automatically: Impact, Explosion (the hull), Death (enemies, in 3 beats).
 // Particle/line vertex colors are LDR, so their glow comes from the material intensity; sprite tints can be HDR.
 public class JuiceVfx : MonoBehaviour {
     // Bioluminescent palette
@@ -19,6 +19,7 @@ public class JuiceVfx : MonoBehaviour {
     public static readonly Color Violet = new(0.7f, 0.35f, 1f);
     public static readonly Color Jelly = new(1f, 0.35f, 0.75f);
     public static readonly Color Amber = new(1f, 0.75f, 0.25f);
+    public static readonly Color Danger = new(1f, 0.25f, 0.06f); // enemy shots and their charge-up, nothing else
     public static readonly Color Abyss = new(0.03f, 0.07f, 0.13f);
 
     [SerializeField] Material glowMaterial;   // Art/Juice/Glow_Additive (Particles/Unlit, additive, HDR base x4)
@@ -35,7 +36,7 @@ public class JuiceVfx : MonoBehaviour {
     [SerializeField] float bubbleGlow = 1.8f;
 
     class RingFx { public LineRenderer line; public Vector3 pos; public float r0, r1, width, t, dur; public Color color; }
-    class SpriteFx { public SpriteRenderer sprite; public float s0, s1, t, dur, fadePow; public Color color; public bool expoFade; }
+    class SpriteFx { public SpriteRenderer sprite; public float s0, s1, t, dur, fadePow, aspect; public Color color; public bool expoFade; }
     class AlertFx { public Transform root; public SpriteRenderer halo, bar, dot; public Transform target; public float height, t, dur; public Color color; }
 
     static JuiceVfx instance;
@@ -99,7 +100,7 @@ public class JuiceVfx : MonoBehaviour {
     // Composites
     // ------------------------------------------------------------------------------------------------
 
-    // Full layered underwater explosion: hot core + colored bloom, fast thin pressure ring + slow soft glow ring,
+    // The big one, for the hull and other huge things (enemies use Death): hot core + colored bloom, fast thin pressure ring + slow soft glow ring,
     // water-dragged sparks, drifting plankton motes, rising bubbles, murk, and optional debris chunks.
     public static void Explosion(Vector2 pos, Color color, float scale = 1f, Color? debrisColor = null) {
         if (!On) return;
@@ -114,6 +115,100 @@ public class JuiceVfx : MonoBehaviour {
         Bubbles(pos, Mathf.RoundToInt(18 * s), 2.5f * s, 1.15f * s);
         Smoke(pos, Mathf.RoundToInt(4 * s), new Color(Abyss.r * 2f, Abyss.g * 2f, Abyss.b * 2.5f, 0.7f), 4.5f * s, 1.6f, 4f * s);
         if (debrisColor.HasValue) Debris(pos, Vector2.zero, 360f, Mathf.RoundToInt(10 * s), 26f * s, debrisColor.Value, 0.55f * s, 0.9f);
+        Blast(pos, 1.1f * s);
+    }
+
+    struct DeathBeat { public float wait; public bool glow, heavy; public int style; public Vector2 pos, dir, extents; public Color color, body; }
+
+    readonly List<DeathBeat> beats = new();
+    int lastStyle;
+
+    // An enemy dies in 3 beats: a white flash with two crossed slashes of light (held by the hitstop), a burst thrown along the killing
+    // shot, then glow, plankton and murk that linger where it was. `extents` = half the size of its sprite: the burst starts
+    // all over that shape and scales with it. 3 burst styles, never the same twice in a row. heavy adds the shockwave rings.
+    public static void Death(Vector2 pos, Vector2 dir, Vector2 extents, Color color, Color body, bool heavy = false) {
+        if (!On) return;
+        dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : Random.insideUnitCircle.normalized;
+        float r = Mathf.Max(0.3f, Mathf.Max(extents.x, extents.y));
+        float slash = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg + Random.Range(-14f, 14f), aspect = Aspect(extents);
+        Color hot = Hdr(Color.Lerp(color, Color.white, 0.65f), 4f);
+        instance.SpawnSprite(instance.haloSprite, pos, 2f * r, 3.4f * r, Hdr(Color.white, 2.6f), 0.1f, 0f, true, aspect);
+        instance.SpawnSprite(instance.haloSprite, pos, 9f * r, 17f * r, hot, 0.15f, 0f, true, 0.075f, slash);
+        instance.SpawnSprite(instance.haloSprite, pos, 5f * r, 10f * r, hot, 0.12f, 0f, true, 0.1f, slash + Random.Range(55f, 125f));
+
+        instance.lastStyle = (instance.lastStyle + Random.Range(1, 3)) % 3;
+        var beat = new DeathBeat { wait = 0.03f, style = instance.lastStyle, pos = pos, dir = dir, extents = extents, color = color, body = body, heavy = heavy };
+        instance.beats.Add(beat);
+        beat.wait = 0.12f;
+        beat.glow = true;
+        instance.beats.Add(beat);
+    }
+
+    void PlayBeat(in DeathBeat b) {
+        float r = Mathf.Max(0.3f, Mathf.Max(b.extents.x, b.extents.y));
+        float s = Mathf.Clamp(r / 0.6f, 0.7f, 3f), size = Mathf.Sqrt(s);
+        Vector2 side = new(-b.dir.y, b.dir.x);
+        Color hot = Color.Lerp(b.color, Color.white, 0.7f);
+        if (b.glow) {
+            // Beat 3: what is left of it hangs in the water
+            SpawnSprite(haloSprite, b.pos + b.dir * (0.6f * r), 6f * r, 10f * r, Hdr(b.color, 1.5f) * new Color(1f, 1f, 1f, 0.75f), 1.9f, 1.5f, false, Aspect(b.extents));
+            for (int i = 0; i < Mathf.RoundToInt(9 * size); i++) Motes(Within(b, 1.6f) + b.dir * (Random.value * 2.5f * r), 1, b.color, 0.3f);
+            Bubbles(b.pos, Mathf.RoundToInt(6 * size), 1.4f * r, 0.6f * size);
+            Smoke(b.pos, 2, new Color(Abyss.r * 2f, Abyss.g * 2f, Abyss.b * 2.5f, 0.4f), 3.2f * r, 1.5f, 1.5f);
+            return;
+        }
+
+        // Beat 2
+        Flash(b.pos, 7f * r, Hdr(b.color, 2.4f), 0.3f);
+        switch (b.style) {
+            case 0: // blown out of the far side
+                Scatter(b, sparks, b.dir, 55f, 26, 50f, b.color, 0.5f, 0.55f);
+                Scatter(b, sparks, b.dir, 26f, 9, 66f, hot, 0.4f, 0.4f);
+                Scatter(b, debris, b.dir, 75f, 8, 26f, b.body, 0.5f, 0.95f);
+                Scatter(b, bubbles, b.dir, 90f, 9, 14f, BubbleTint, 0.8f, 1.6f);
+                break;
+            case 1: // torn in two
+                for (int i = -1; i <= 1; i += 2) {
+                    Vector2 d = side * i + b.dir * 0.45f;
+                    Scatter(b, sparks, d, 36f, 13, 48f, b.color, 0.5f, 0.55f);
+                    Scatter(b, sparks, d, 18f, 4, 60f, hot, 0.4f, 0.4f);
+                    Scatter(b, debris, d, 40f, 4, 24f, b.body, 0.6f, 1f);
+                }
+                Scatter(b, bubbles, Vector2.zero, 360f, 10, 9f, BubbleTint, 0.7f, 1.5f);
+                break;
+            default: // bursts like a pressurized bubble: a few uneven jets and a cloud of foam
+                float turn = Random.Range(0f, 360f);
+                for (int i = 0; i < 5; i++) {
+                    Vector2 d = Quaternion.Euler(0f, 0f, turn + i * 72f + Random.Range(-22f, 22f)) * Vector2.right;
+                    Scatter(b, sparks, d + b.dir * 0.3f, 13f, 7, Random.Range(30f, 64f), i % 2 == 0 ? b.color : hot, 0.48f, 0.5f);
+                }
+                Scatter(b, debris, b.dir, 260f, 5, 18f, b.body, 0.45f, 0.9f);
+                Scatter(b, bubbles, Vector2.zero, 360f, 20, 12f, BubbleTint, 0.75f, 1.7f);
+                break;
+        }
+        Blast(b.pos, Mathf.Clamp(0.45f * s, 0.4f, 1.2f));
+        if (!b.heavy) return;
+        Ring(b.pos, 0.5f * r, 7f * r, Hdr(hot, 4f), 0.32f, 0.2f * s);
+        GlowRing(b.pos, r, 10f * r, Hdr(b.color, 2f), 0.8f);
+
+        // Emits from all over the enemy's shape, scaled with its size
+        void Scatter(in DeathBeat d, ParticleSystem ps, Vector2 dir, float spread, int count, float speed, Color color, float particle, float life) {
+            int n = Mathf.RoundToInt(count * size);
+            for (int i = 0; i < n; i++) EmitCone(ps, Within(d, 0.8f), dir, spread, 1, speed * size, color, particle * size, life, ps == debris);
+        }
+    }
+
+    static float Aspect(Vector2 extents) => Mathf.Clamp(extents.y / Mathf.Max(0.01f, extents.x), 0.4f, 2.5f);
+
+    static readonly Color BubbleTint = new(0.75f, 0.95f, 1f);
+
+    static Vector2 Within(in DeathBeat b, float scale) => b.pos + Vector2.Scale(Random.insideUnitCircle, b.extents) * scale;
+
+    // The pressure wave of something violent: plants swing back and drifting plankton is thrown outward
+    public static void Blast(Vector2 pos, float strength) {
+        if (!On || !JuiceCoordinator.MicroReactionsOn) return;
+        CaveDressing.Blast(pos, strength);
+        JuiceAbyss.Push(pos, 8f + 8f * strength, 13f * strength);
     }
 
     // Small directional hit: core flash, a quick thin ripple, sparks along the normal, a few bubbles
@@ -285,6 +380,7 @@ public class JuiceVfx : MonoBehaviour {
         foreach (var r in rings) r.line.gameObject.SetActive(false);
         foreach (var s in sprites) s.sprite.gameObject.SetActive(false);
         foreach (var a in alerts) a.root.gameObject.SetActive(false);
+        beats.Clear();
     }
 
     Material Mat(Material source, Texture tex, float intensity) {
@@ -539,7 +635,8 @@ public class JuiceVfx : MonoBehaviour {
         return ring;
     }
 
-    void SpawnSprite(Sprite sprite, Vector2 pos, float s0, float s1, Color hdr, float duration, float fadePow, bool expoFade) {
+    // aspect = height / width, angle in degrees
+    void SpawnSprite(Sprite sprite, Vector2 pos, float s0, float s1, Color hdr, float duration, float fadePow, bool expoFade, float aspect = 1f, float angle = 0f) {
         SpriteFx fx = null;
         foreach (var s in sprites) if (!s.sprite.gameObject.activeSelf) { fx = s; break; }
         if (fx == null) {
@@ -553,8 +650,8 @@ public class JuiceVfx : MonoBehaviour {
         }
         fx.sprite.sprite = sprite;
         fx.s0 = s0; fx.s1 = s1; fx.t = 0f; fx.dur = Mathf.Max(0.01f, duration);
-        fx.color = hdr; fx.fadePow = fadePow; fx.expoFade = expoFade;
-        fx.sprite.transform.position = new Vector3(pos.x, pos.y, 0f);
+        fx.color = hdr; fx.fadePow = fadePow; fx.expoFade = expoFade; fx.aspect = aspect;
+        fx.sprite.transform.SetPositionAndRotation(new Vector3(pos.x, pos.y, 0f), Quaternion.Euler(0f, 0f, angle));
         fx.sprite.gameObject.SetActive(true);
         UpdateSprite(fx);
     }
@@ -590,6 +687,13 @@ public class JuiceVfx : MonoBehaviour {
 
     void LateUpdate() {
         float dt = Time.deltaTime;
+        for (int i = beats.Count - 1; i >= 0; i--) {
+            var b = beats[i];
+            b.wait -= dt;
+            if (b.wait > 0f) { beats[i] = b; continue; }
+            beats.RemoveAt(i);
+            PlayBeat(b);
+        }
         foreach (var r in rings) {
             if (!r.line.gameObject.activeSelf) continue;
             r.t += dt;
@@ -634,12 +738,13 @@ public class JuiceVfx : MonoBehaviour {
     void UpdateSprite(SpriteFx s) {
         float k = Mathf.Clamp01(s.t / s.dur);
         float size = Mathf.Lerp(s.s0, s.s1, ExpoOut(k));
-        s.sprite.transform.localScale = new Vector3(size, size, 1f);
+        s.sprite.transform.localScale = new Vector3(size, size * s.aspect, 1f);
         Color c = s.color;
         if (s.expoFade) {
-            // Brightness decays exponentially (hot -> gone), alpha eases out at the very end
-            float e = Mathf.Exp(-4.5f * k);
-            c = new Color(c.r * e, c.g * e, c.b * e, c.a * (1f - k * k));
+            // Brightness decays exponentially (hot -> gone). Once it is no longer brighter than white only the alpha falls:
+            // a dark colour is alpha blended, so it would punch a black hole into the middle of every explosion
+            float e = Mathf.Exp(-4.5f * k), peak = Mathf.Max(0.001f, c.maxColorComponent * e), keep = e / Mathf.Min(1f, peak);
+            c = new Color(c.r * keep, c.g * keep, c.b * keep, c.a * Mathf.Min(1f, peak) * (1f - k * k));
         } else {
             c.a *= Mathf.Pow(1f - k, s.fadePow);
         }

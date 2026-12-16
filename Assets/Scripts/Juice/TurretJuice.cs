@@ -11,14 +11,14 @@ using UnityEngine;
 // - While manned: the accent + tip light shift to the operator's player color, and a thin fading aim line runs from
 //   the barrel to the first enemy or wall (up to sightRange).
 public class TurretJuice : MonoBehaviour {
-    [SerializeField] float recoilDistance = 0.55f;   // world units at the barrel
+    [SerializeField] float recoilDistance = 0.85f;   // world units at the barrel
     [SerializeField] float springFrequency = 7f;
     [SerializeField, Range(0f, 1f)] float springDamping = 0.3f;
-    [SerializeField] float bodySquash = 0.08f;
+    [SerializeField] float bodySquash = 0.12f;
     [SerializeField] float accentGlow = 1.3f;         // idle HDR multiplier (around the bloom threshold: a soft neon line)
     [SerializeField] float heatGlow = 3.2f;           // extra multiplier right after a shot
     [SerializeField] float heatDecay = 6f;
-    [SerializeField] float flashDuration = 0.07f;
+    [SerializeField] float flashDuration = 0.085f;
 
     WeaponFire weapon;
     SpaceshipController console;
@@ -95,8 +95,8 @@ public class TurretJuice : MonoBehaviour {
         if (!modelOn) return;
         headAngle = Mathf.SmoothDampAngle(headAngle, transform.eulerAngles.z, ref headVelocity, headLag, Mathf.Infinity, dt);
         float kick = Mathf.Clamp(recoil, -1f, 1f);
-        head.SetPositionAndRotation(transform.position - (Vector3)weapon.AimDirection * (kick * 0.12f) + Vector3.back * 0.08f, Quaternion.Euler(0f, 0f, headAngle));
-        head.localScale = new Vector3(headSize * (1f - 0.05f * kick), headSize * (1f + 0.05f * kick), 1f);
+        head.SetPositionAndRotation(transform.position - (Vector3)weapon.AimDirection * (kick * 0.26f) + Vector3.back * 0.08f, Quaternion.Euler(0f, 0f, headAngle));
+        head.localScale = new Vector3(headSize * (1f - 0.09f * kick), headSize * (1f + 0.08f * kick), 1f);
         // The steel warms up with sustained fire
         model.color = Color.Lerp(Color.white, new Color(1f, 0.62f, 0.42f), barrelHeat * 0.8f);
     }
@@ -158,8 +158,8 @@ public class TurretJuice : MonoBehaviour {
         muzzle = new GameObject("JuiceMuzzle").transform;
         muzzle.SetParent(transform, false);
         tipLight = Child(muzzle, "JuiceTipLight", halo, Vector3.zero, Vector3.one * 1.1f, order + 1);
-        flash = Child(muzzle, "JuiceMuzzleFlash", halo, new Vector3(0.45f, 0f, 0f), new Vector3(3.8f, 2.1f, 1f), order + 2);
-        flashCore = Child(muzzle, "JuiceMuzzleCore", halo, new Vector3(0.25f, 0f, 0f), new Vector3(1.6f, 1.2f, 1f), order + 3);
+        flash = Child(muzzle, "JuiceMuzzleFlash", halo, new Vector3(0.8f, 0f, 0f), new Vector3(5f, 2.3f, 1f), order + 2);
+        flashCore = Child(muzzle, "JuiceMuzzleCore", halo, new Vector3(0.35f, 0f, 0f), new Vector3(2.2f, 1.4f, 1f), order + 3);
         flash.enabled = flashCore.enabled = false;
         UpdateMuzzle();
     }
@@ -197,7 +197,7 @@ public class TurretJuice : MonoBehaviour {
         flashT = 0f;
         if (flash != null) flash.transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(-12f, 12f));
 
-        JuiceVfx.Emit(JuiceVfx.Layer.Sparks, tip, aim, 28f, 5, 26f, Color.Lerp(BoltColor, Color.white, 0.4f), 0.32f, 0.22f);
+        JuiceVfx.Emit(JuiceVfx.Layer.Sparks, tip, aim, 24f, 6, 34f, Color.Lerp(BoltColor, Color.white, 0.4f), 0.32f, 0.22f);
         // Kept light: 4 turrets x 10 shots/s add up fast
         if (Random.value < 0.5f) JuiceVfx.Emit(JuiceVfx.Layer.Bubbles, tip, aim, 70f, 1, 7f, new Color(0.75f, 0.95f, 1f), 0.5f, 0.8f);
         JuiceVfx.Emit(JuiceVfx.Layer.Motes, tip, aim, 90f, 1, 6f, BoltColor, 0.45f, 0.5f);

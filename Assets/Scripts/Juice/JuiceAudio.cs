@@ -13,10 +13,13 @@ public enum Sfx {
 
 // All game sound. A voice pool of 2D AudioSources (stereo pan from the screen x only, so the physics-proxy
 // players far below the level never matter). Pitch follows JuiceTime slow motion; hitstop doesn't pause audio.
+// Big impacts duck the loops and the music (DuckGain), and Muffle() low-passes everything while the hull is failing.
+// Shots, hits and deaths have 3 variants each, and never play the same one twice in a row.
 //
 // Where each sound comes from, first match wins:
 //   1. `overrides` in the Inspector
-//   2. a file in Assets/Resources/Juice/Sfx/ named after the enum (Shoot.wav, ShipHit.ogg, ...): zero wiring
+//   2. a file in Assets/Resources/Juice/Sfx/ named after the enum (Shoot.wav, ShipHit.ogg, ...): zero wiring.
+//      Optional extra variants: Shoot2.wav, Shoot3.wav
 //   3. JuiceSynth, rendered on a worker thread at startup (sounds requested before it finishes are skipped)
 public class JuiceAudio : MonoBehaviour {
     public const string SfxResourceFolder = "Juice/Sfx/";
@@ -28,11 +31,13 @@ public class JuiceAudio : MonoBehaviour {
     }
 
     [SerializeField, Range(0f, 1f)] float masterVolume = 0.8f;
-    [SerializeField] int voiceCount = 16;
-    [SerializeField] int maxVoicesPerSfx = 4;
+    [SerializeField] int voiceCount = 28; // Unity mixes 32 at once; 2 are left for the music
+    [SerializeField] int maxVoicesPerSfx = 4; // except VoiceCaps
     [SerializeField] float sfxCooldown = 0.03f;
     [SerializeField, Range(0f, 1f)] float stereoWidth = 0.6f;
     [SerializeField] ClipOverride[] overrides = Array.Empty<ClipOverride>();
+
+    const float ShotCooldown = 0.045f;
 
     class Voice {
         public AudioSource source;
@@ -45,13 +50,18 @@ public class JuiceAudio : MonoBehaviour {
         public bool Busy => isLoop || source.isPlaying;
     }
 
+    const int VariantCount = 3;
+
+    // Sounds that overlap a lot. 4 turrets play up to 20 shots/s of 0.55 s each: 11 voices, so no tail is ever cut
+    static readonly Dictionary<Sfx, int> VoiceCaps = new() { { Sfx.Shoot, 12 }, { Sfx.Hit, 8 }, { Sfx.EnemyDie, 6 }, { Sfx.EnemyShoot, 6 } };
+
     static JuiceAudio instance;
     static readonly int SfxCount = Enum.GetValues(typeof(Sfx)).Length;
 
     // Relative mix: every generated clip is normalized to the same peak, so balance lives here
     static readonly Dictionary<Sfx, float> Mix = new() {
         { Sfx.Shoot, 0.4f }, { Sfx.EnemyShoot, 0.45f }, { Sfx.Hit, 0.55f }, { Sfx.EnemyDie, 0.85f },
-        { Sfx.ShipHit, 0.9f }, { Sfx.ShipExplode, 1f }, { Sfx.Latch, 0.7f }, { Sfx.ConsoleIn, 0.45f },
+        { Sfx.ShipHit, 1f }, { Sfx.ShipExplode, 1f }, { Sfx.Latch, 0.7f }, { Sfx.ConsoleIn, 0.45f },
         { Sfx.ConsoleOut, 0.4f }, { Sfx.Win, 0.75f }, { Sfx.Lose, 0.8f }, { Sfx.Spawn, 0.45f },
         { Sfx.ShieldBlock, 0.6f }, { Sfx.ShieldBump, 0.65f }, { Sfx.ShieldScrape, 0.9f }, { Sfx.ShieldHum, 0.3f },
         { Sfx.Thruster, 0.35f }, { Sfx.Alarm, 0.35f }, { Sfx.Aggro, 0.5f }, { Sfx.Jump, 0.3f },
@@ -59,8 +69,10 @@ public class JuiceAudio : MonoBehaviour {
         { Sfx.ShieldPulse, 0.85f }, { Sfx.ShieldReflect, 0.75f }, { Sfx.Ambience, 1.6f },
     };
 
-    readonly AudioClip[] clips = new AudioClip[SfxCount];
+    readonly AudioClip[][] clips = new AudioClip[SfxCount][]; // [sfx][variant]
+    readonly int[] lastVariant = new int[SfxCount];
     readonly float[] lastPlayed = new float[SfxCount];
+    readonly Voice[] lastVoice = new Voice[SfxCount];
     readonly List<Voice> voices = new();
     AudioListener fallbackListener;
     Task rendering;
@@ -71,11 +83,17 @@ public class JuiceAudio : MonoBehaviour {
     public static bool IsLoop(Sfx s) => s == Sfx.ShieldHum || s == Sfx.Thruster || s == Sfx.Alarm || s == Sfx.Ambience;
     public static bool Ready => instance != null && instance.rendering == null;
     public static float LastRenderMs { get; private set; }
+    public static float MasterVolume => instance != null ? instance.masterVolume : 0f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => instance = null;
+    static void ResetStatics() {
+        instance = null;
+        muffledFrame = -10;
+    }
 
-    // One-shot. pos (world) only sets the stereo pan. ±5 % random pitch, 30 ms cooldown per sfx, max 4 voices per sfx.
+    static bool HasVariants(Sfx s) => s == Sfx.Shoot || s == Sfx.EnemyShoot || s == Sfx.Hit || s == Sfx.EnemyDie || s == Sfx.ShipHit;
+
+    // One-shot. pos (world) only sets the stereo pan. ±5 % random pitch, short cooldown and limited voices per sfx.
     public static void Play(Sfx sfx, Vector2? pos = null, float volume = 1f, float pitch = 1f) {
         if (instance == null || !JuiceCoordinator.Enabled) return;
         instance.PlayInternal(sfx, pos, volume, pitch);
@@ -109,22 +127,26 @@ public class JuiceAudio : MonoBehaviour {
             src.dopplerLevel = 0f;
             voices.Add(new Voice { source = src, lastKeepAliveFrame = -10 });
         }
-        for (int i = 0; i < SfxCount; i++) lastPlayed[i] = -1f;
-
-        foreach (var o in overrides) {
-            if (o.clip != null) clips[(int)o.sfx] = o.clip;
-        }
-        var toRender = new List<Sfx>();
+        var toRender = new List<(Sfx sfx, int variant)>();
         for (int i = 0; i < SfxCount; i++) {
+            lastPlayed[i] = -1f;
             var sfx = (Sfx)i;
-            if (clips[i] == null) clips[i] = Resources.Load<AudioClip>(SfxResourceFolder + sfx);
-            if (clips[i] == null) toRender.Add(sfx);
+            var own = new List<AudioClip>();
+            foreach (var o in overrides) if (o.sfx == sfx && o.clip != null) own.Add(o.clip);
+            if (own.Count == 0) {
+                for (int v = 1; v <= VariantCount; v++) {
+                    var file = Resources.Load<AudioClip>(SfxResourceFolder + sfx + (v == 1 ? "" : v.ToString()));
+                    if (file != null) own.Add(file);
+                }
+            }
+            clips[i] = own.Count > 0 ? own.ToArray() : new AudioClip[HasVariants(sfx) ? VariantCount : 1];
+            if (own.Count == 0) for (int v = 0; v < clips[i].Length; v++) toRender.Add((sfx, v));
         }
 
         // Synthesis is pure C#, so it runs off the main thread; clips are created when it finishes
         if (toRender.Count > 0) {
             renderStart = Time.realtimeSinceStartup;
-            rendering = Task.Run(() => Parallel.ForEach(Partitioner.Create(toRender, EnumerablePartitionerOptions.NoBuffering), sfx => rendered.Enqueue(JuiceSynth.Render(sfx))));
+            rendering = Task.Run(() => Parallel.ForEach(Partitioner.Create(toRender, EnumerablePartitionerOptions.NoBuffering), r => rendered.Enqueue(JuiceSynth.Render(r.sfx, r.variant))));
         }
     }
 
@@ -142,11 +164,73 @@ public class JuiceAudio : MonoBehaviour {
 
     void EnsureSingleListener() {
         bool sceneHasListener = false;
+        listener = null;
         foreach (var l in FindObjectsByType<AudioListener>()) {
-            if (l != fallbackListener && l.enabled) { sceneHasListener = true; break; }
+            if (l != fallbackListener && l.enabled) { sceneHasListener = true; listener = l; break; }
         }
         if (!sceneHasListener && fallbackListener == null) fallbackListener = gameObject.AddComponent<AudioListener>();
         if (fallbackListener != null) fallbackListener.enabled = !sceneHasListener;
+        if (listener == null) listener = fallbackListener;
+        muffler = null;
+    }
+
+    // ---------- Ducking: how far music and loops step back for a sound (amount, hold seconds) ----------
+
+    static readonly Dictionary<Sfx, (float amount, float hold)> Ducks = new() {
+        { Sfx.EnemyDie, (0.35f, 0.12f) }, { Sfx.ShipHit, (0.6f, 0.2f) }, { Sfx.ShipExplode, (0.85f, 0.9f) }, { Sfx.Boost, (0.3f, 0.15f) },
+        { Sfx.ShieldPulse, (0.4f, 0.2f) }, { Sfx.ShieldScrape, (0.4f, 0.2f) }, { Sfx.Win, (0.75f, 1.6f) }, { Sfx.Lose, (0.75f, 1.6f) },
+    };
+    const float DuckAttack = 0.05f, DuckRelease = 0.7f; // seconds for the full range
+
+    float duck, duckTarget, duckUntil;
+
+    public static float DuckGain => instance != null ? 1f - instance.duck : 1f;
+
+    void Duck(Sfx sfx, float volume) {
+        if (!JuiceCoordinator.DuckingOn || !Ducks.TryGetValue(sfx, out var d)) return;
+        float amount = d.amount * Mathf.Clamp01(volume);
+        if (Time.unscaledTime < duckUntil && amount < duckTarget) return; // the deeper one wins
+        duckTarget = amount;
+        duckUntil = Time.unscaledTime + d.hold;
+    }
+
+    void UpdateDuck(float dt) {
+        float target = Time.unscaledTime < duckUntil ? duckTarget : 0f;
+        duck = Mathf.MoveTowards(duck, target, dt / (target > duck ? DuckAttack : DuckRelease));
+    }
+
+    // ---------- Muffling: a low-pass on the listener, so it covers effects, loops and music alike ----------
+
+    const float OpenCutoff = 22000f, MuffledCutoff = 1300f;
+    static int muffledFrame = -10;
+    AudioListener listener;
+    AudioLowPassFilter muffler;
+    float muffle; // 0 = open, 1 = muffled
+
+    // Keep-alive: call every frame while everything should sound muffled
+    public static void Muffle() => muffledFrame = Time.frameCount;
+
+    void UpdateMuffle(float dt) {
+        bool on = JuiceCoordinator.LowHullMuffleOn && Time.frameCount - muffledFrame is >= 0 and <= 1;
+        muffle = Mathf.MoveTowards(muffle, on ? 1f : 0f, dt / 0.8f);
+        if (muffler == null) {
+            if (muffle <= 0f || listener == null) return;
+            if (!listener.TryGetComponent(out muffler)) muffler = listener.gameObject.AddComponent<AudioLowPassFilter>();
+        }
+        muffler.enabled = muffle > 0f;
+        muffler.cutoffFrequency = OpenCutoff * Mathf.Pow(MuffledCutoff / OpenCutoff, Mathf.SmoothStep(0f, 1f, muffle)); // even steps for the ear
+    }
+
+    AudioClip PickClip(Sfx sfx) {
+        var set = clips[(int)sfx];
+        int start = set.Length > 1 ? (lastVariant[(int)sfx] + Random.Range(1, set.Length)) % set.Length : 0;
+        for (int i = 0; i < set.Length; i++) { // the others may still be rendering
+            int v = (start + i) % set.Length;
+            if (set[v] == null) continue;
+            lastVariant[(int)sfx] = v;
+            return set[v];
+        }
+        return null;
     }
 
     void CollectRendered() {
@@ -156,7 +240,7 @@ public class JuiceAudio : MonoBehaviour {
         while (rendered.TryDequeue(out var r)) {
             var clip = AudioClip.Create("sfx_" + r.sfx, r.stereo.Length / 2, 2, JuiceSynth.Rate, false);
             clip.SetData(r.stereo, 0);
-            clips[(int)r.sfx] = clip;
+            clips[(int)r.sfx][r.variant] = clip;
         }
         if (!done) return;
         if (rendering.IsFaulted) {
@@ -169,14 +253,20 @@ public class JuiceAudio : MonoBehaviour {
 
     void PlayInternal(Sfx sfx, Vector2? pos, float volume, float pitch, bool steady = false) {
         int id = (int)sfx;
-        AudioClip clip = clips[id];
-        if (clip == null) return;
         float now = Time.unscaledTime;
-        if (now - lastPlayed[id] < sfxCooldown) return;
+        if (now - lastPlayed[id] < (sfx == Sfx.Shoot ? ShotCooldown : sfxCooldown)) {
+            // Several turrets in the same instant: one fuller shot instead of four copies
+            if (sfx == Sfx.Shoot && lastVoice[id] is { isLoop: false } same && same.sfx == sfx) same.volume = Mathf.Min(same.volume * 1.12f, Mix[sfx] * 1.4f);
+            return;
+        }
+        AudioClip clip = PickClip(sfx);
+        if (clip == null) return;
         lastPlayed[id] = now;
+        Duck(sfx, volume);
 
         Voice v = Acquire(sfx);
         if (v == null) return;
+        lastVoice[id] = v;
         v.sfx = sfx;
         v.isLoop = false;
         v.steadyPitch = steady;
@@ -198,7 +288,7 @@ public class JuiceAudio : MonoBehaviour {
             if (candidate.isLoop && candidate.sfx == sfx && Equals(candidate.owner, owner)) { v = candidate; break; }
         }
         if (v == null) {
-            var clip = clips[(int)sfx];
+            var clip = PickClip(sfx);
             if (clip == null) return;
             v = Acquire(sfx);
             if (v == null) return;
@@ -234,7 +324,7 @@ public class JuiceAudio : MonoBehaviour {
             }
             if (oldestAny == null || v.startTime < oldestAny.startTime) oldestAny = v;
         }
-        if (sameCount >= maxVoicesPerSfx) return oldestSame;
+        if (sameCount >= (VoiceCaps.TryGetValue(sfx, out int cap) ? cap : maxVoicesPerSfx)) return oldestSame;
         return free ?? oldestAny;
     }
 
@@ -255,13 +345,15 @@ public class JuiceAudio : MonoBehaviour {
     static float SlowPitch => Mathf.Lerp(0.55f, 1f, JuiceTime.SlowMoFactor);
 
     void Apply(Voice v) {
-        v.source.volume = Mathf.Clamp01(v.volume * v.gain * masterVolume);
+        v.source.volume = Mathf.Clamp01(v.volume * v.gain * masterVolume * (v.isLoop ? DuckGain : 1f));
         v.source.pitch = v.pitch * (v.steadyPitch ? 1f : SlowPitch);
     }
 
     void Update() {
         CollectRendered();
         float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f); // a scene-load hitch can't skip a fade
+        UpdateDuck(dt);
+        UpdateMuffle(dt);
         foreach (var v in voices) {
             if (v.isLoop) {
                 bool alive = Time.frameCount - v.lastKeepAliveFrame <= 1;

@@ -76,7 +76,7 @@ seed 0 (random). Levels: Open Space, Narrow Gap, Zigzag, Pillars, Cavern; boss: 
 | 1/2/4/5 | TransparentFX / Ignore Raycast / Water / UI | Unity built-ins (unused by gameplay) |
 | 6 | Ground | Ship interior floors/walls (live in the hidden static copy at runtime) |
 | 7 | Player | Players (visual Kinematic body on the ship + proxy body in the static room) |
-| 8 | Spaceship | Ship root: Dynamic RB (mass 10.36, damping 2.01, gravity 0, freeze rot), solid `CircleCollider2D` r **9.65** = the hull |
+| 8 | Spaceship | Ship root: Dynamic RB (mass 10.36, damping 2.75, gravity 0, freeze rot), solid `CircleCollider2D` r **9.65** = the hull |
 | 9 | InnerSpaceship | Not used by Spaceship.prefab or Player.prefab (purpose unclear) |
 | 10 | ProxySpaceship | Interior colliders that only players collide with |
 | 11 | OneWayPlatform | Interior platforms (`PlatformEffector2D`) |
@@ -303,15 +303,16 @@ Prefab: `Prefabs/Pickups/Pickup_Light` (yellow orb, Light ×1). Projectile prefa
 - Protected: `bool currentInteractInput`, `Vector2 currentMoveInput`.
 - API: `SetMoveInput(Vector2)` (clamped to length 1) · `SetInteractInput(bool)`.
 
-**`MovementModule : SpaceshipModule`** (RC Rigidbody2D, on the ship root) — `maxSpeed` = 8 (**prefab: 1000**). Each
-FixedUpdate: `AddForce(input · maxSpeed · mass · fixedDeltaTime)`. It is really a force scale: 1000 with damping 2.01 →
-top speed ≈ 10 u/s.
-- **Hydro-Boost:** Interact at the steering console adds `boostImpulse` = 18 u/s in the steering direction (motion the
+**`MovementModule : SpaceshipModule`** (RC Rigidbody2D, on the ship root) — `maxSpeed` = 8 (**prefab: 1650**). Each
+FixedUpdate: `AddForce(input · maxSpeed · mass · fixedDeltaTime)`. It is really a force scale: 1650 with damping 2.75 →
+top speed ≈ 12 u/s, 0 → 9 u/s in 0.5 s, full reverse in 0.8 s.
+- **Hydro-Boost:** Interact at the steering console adds `boostImpulse` = 18 (**prefab: 24**) u/s in the steering direction (motion the
   other way is cancelled first; with no input it uses the last direction). `boostCooldown` = 2.5 s.
 - API: `Vector2 Thrust` · `bool TryBoost()` · `float BoostCooldown01` (1 = just used, 0 = ready) · `static bool BoostEnabled`.
 
 **`WeaponFire : SpaceshipModule`** (on each `ShipTurret`) — aims and fires `bullet`.
-- Inspector (default → `ShipTurret.prefab`): `cooldown` 2 → 0.1 · `force` 0 → 20.1 · `rotationSpeed` 10 → 102.8 (deg/s) ·
+- Inspector (default → `ShipTurret.prefab`): `cooldown` 2 → 0.1 · `force` 0 → 20.1 · `rotationSpeed` 10 → 102.8 (deg/s; **170 on `Spaceship.prefab`**,
+  reached after `turnRampTime` 0.14 s) ·
   `centerPoint` (spawn + aim transform) · `minRotation` −50 → −74.5 · `maxRotation` 50 → 74.3 (each turret instance
   overrides these) · `gizmoRadius` 2 · `bullet` (Bullet.prefab).
 - Fire: while interact is held and the timer > cooldown → spawns `bullet` at `MuzzlePosition` (`muzzleDistance` = 2.8
@@ -378,8 +379,8 @@ Without a `RunManager.State.PendingNode` it logs a warning and loads no layout.
 grace period, in this order:
 1. Ship has no `Damageable` and `instantFailIfNoDamageable` = true → `Fail()` (the original rule).
 2. The shield arc covers the contact → shield bounce, 0 damage.
-3. Otherwise the hull bounces (`bounceFactor` 1, leaves at 7–14 u/s) and takes **15–25 HP**, scaled by impact speed 2.5–10 u/s
-   (slower = free; `damageCooldown` 0.5 s). The `DamageInfo.source` is the ship itself.
+3. Otherwise the hull bounces (`bounceFactor` 1, leaves at 8.5–17 u/s) and takes **15–25 HP**, scaled by impact speed 3.5–12 u/s
+   (slower = free, so at top speed any touch flatter than 17° is; `damageCooldown` 0.5 s). The `DamageInfo.source` is the ship itself.
 
 **`LevelDebugKeys`** — debug builds only: F9 = Complete, F10 = Fail.
 
@@ -463,18 +464,24 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
   - Feature toggles (all on): `enableBoost`*, `enableShieldPulse`*, `enableConsoleTether`, `enablePlayerColoredModules`,
     `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableGoalArrow`, `enableUnderwaterAmbience` (+ `ambienceVolume`
     0.12), `enableSceneFade`, `enableAmbientParticles`, `enableLevelBackdrop`, `enableCaveDressing`, `enableSearchlight`,
-    `enableStationHolograms`, `enableDiverCrew`, `enableTurretModels`, `enableHullDetail`, `enableHullDamage`, `enableHydroWake`, `enablePickupGlow`. *Changes gameplay, and so does `enemyWindup` (0.35 s).
+    `enableStationHolograms`, `enableDiverCrew`, `enableTurretModels`, `enableHullDetail`, `enableHullDamage`, `enableHydroWake`, `enablePickupGlow`,
+    `enableSpeedCamera`, `enableVariedDeaths`, `enableMicroReactions`, `enableMusic` (+ `musicVolume` 0.35), `enableDucking`, `enableLowHullMuffle`. *Changes gameplay, and so does `enemyWindup` (0.35 s).
   - Flip them live on `JuiceRoot` under *DontDestroyOnLoad*; set them on the prefab to keep the choice.
   - `hullSprites`: the ship overlay PNGs in **`Art/Ship/`** (2048 px, 100 px per unit, centred on the ship; cracks 512 px). To restyle the
     hull, overwrite a file or assign another sprite.
 - **`JuiceSprites`** — `Get(Shape)`: stations, hologram icons, diver, turret and orb parts, drawn in code into one atlas when `JuiceRoot` starts.
 - **`JuiceAudio`** — `Play(Sfx, pos?, volume, pitch)`, `PlaySteady` (ignores slow-mo pitch), `Loop(Sfx, owner, …)` (call every
   frame; stops by itself). Clip source, first match wins: Inspector override → a file in **`Resources/Juice/Sfx/`** named
-  after the `Sfx` enum (`Shoot.wav`, `ShipHit.ogg`; names in its README) → **`JuiceSynth`** (27 generated sounds).
-- **`JuiceCamera`** (added to `Camera.main`, order 1000, after the follower) — `Shake(trauma)`, `Kick(dir, strength)`,
+  after the `Sfx` enum (`Shoot.wav`, `ShipHit.ogg`; names in its README) → **`JuiceSynth`** (27 generated sounds; shots, hits and
+  deaths have 3 variants, and your own files can too: `Shoot2.wav`, `Shoot3.wav`). `DuckGain` (music and loops dip under big impacts) ·
+  `Muffle()` (call every frame: low-pass on the listener, used below 30 % hull).
+- **`JuiceMusic`** — two loops in step, in scenes with a `LevelManager`: **Calm** always, **Combat** fades in while `ThreatPings.InCombat`.
+  Generated by default. **To use real tracks, drop `Calm` and / or `Combat` (`.ogg`, `.wav`) into `Resources/Juice/Music/`**; no code, no wiring.
+- **`JuiceCamera`** (added to `Camera.main`, order 1000, after the follower) — `Shake(trauma)`, `Kick(dir, strength)`, `Surge(dir)` (boost),
   `ZoomPunch(amount)`, `Vignette(intensity, color)`. `ShipHud` draws the vignette (above the vision mask), so it does nothing without a HUD.
 - **`JuiceTime`** — `Hitstop(seconds)`, `SlowMo(scale, seconds)`, `ResetTime()`. The only writer of `Time.timeScale`.
-- **`JuiceVfx`** — pooled, built in code, no `Light2D`. `Explosion`, `Impact`, `Burst`, `Motes`, `Bubbles`, `Debris`, `Smoke`,
+- **`JuiceVfx`** — pooled, built in code, no `Light2D`. `Death` (enemies: 3 beats, sized by the sprite's bounds; rings only when heavy:
+  over 1.4 units or 90 HP), `Blast` (pushes plants and plankton), `Explosion`, `Impact`, `Burst`, `Motes`, `Bubbles`, `Debris`, `Smoke`,
   `Ring`, `GlowRing`, `Flash`, `Alert`, `Implode`, `ShipBurst` (moves with the ship) + the colour palette. Glow needs Bloom.
 - **`JuiceRumble`** — `Player(...)`, `Operator(console, ...)`, `All(low, high, duration)`, `StopAll()`.
 - **`ShipHud`** (UI Toolkit, `UI/Juice/`) — hull HP bar (bottom centre), interact prompts, win/lose banners, damage vignette, and the
@@ -482,7 +489,7 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
   `LevelManager`. **The top-left corner is reserved for the Light counter.**
 - Added at runtime: `ShipJuice` (hull overlays, jet wake, low-HP alarm, cracks / leaks / sparks below 75 / 50 / 25 % HP), `TurretJuice`
   (turret model, recoil, `Heat01`), `ShieldJuice`, `ConsoleJuice` (terminal + hologram, recharge and heat rings; new station type: add an icon
-  in `IconFor`), `CrewJuice` (the diver, under `JuiceBob`), `PickupJuice`, `ThreatPings` (chevrons to latched/engaged enemies), `JuiceAbyss` (real levels: water gradient that gets
+  in `IconFor`), `CrewJuice` (the diver, under `JuiceBob`), `PickupJuice`, `ThreatPings` (chevrons to latched/engaged enemies; static `Nearest`, `InCombat`), `JuiceAbyss` (real levels: water gradient that gets
   lighter toward the top of the level, light shafts, 2 parallax silhouette layers, mist; everywhere: plankton, bubbles, grit, floor vents;
   `JuiceTestScene` keeps its own opaque gradient), `JuiceFade` (fade-in after each scene load).
 

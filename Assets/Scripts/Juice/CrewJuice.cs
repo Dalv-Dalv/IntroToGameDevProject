@@ -12,6 +12,7 @@ using UnityEngine.InputSystem;
 //   boots and an air tank, all from JuiceSprites. It looks where it moves (or where its station aims), blinks, swings its
 //   arms while walking, climbs hand over hand, and raises both arms to the controls at a console.
 // - Jump/land dust + tiny bubbles in ship space at the visual feet (they ride along with the ship).
+// - BraceAll(): crouches and leans into a Hydro-Boost. Idle crew look at the nearest threat (ThreatPings.Nearest).
 // - Jolt(): a visual-only stagger when the hull takes a hit (moves Bob, never the physics body).
 // - Tells the console it is looking at to glow in this player's color (ConsoleJuice), and exposes Focus for the
 //   HUD's interact prompt.
@@ -153,7 +154,8 @@ public class CrewJuice : MonoBehaviour {
         }
 
         float hop = Mathf.Abs(Mathf.Sin(phase)) * hopHeight * walk;
-        float angle = lean + Mathf.Sin(phase * 2f) * 2f * walk - jolt.x * 30f;
+        if (dt > 0f) brace = Mathf.MoveTowards(brace, 0f, dt / 0.6f);
+        float angle = lean + Mathf.Sin(phase * 2f) * 2f * walk - jolt.x * 30f - braceX * 15f * Mathf.SmoothStep(0f, 1f, brace * 1.6f);
         // A little squash at the bottom of every hop
         float hopSquash = (1f - Mathf.Abs(Mathf.Sin(phase))) * 0.06f * walk;
 
@@ -249,18 +251,24 @@ public class CrewJuice : MonoBehaviour {
         bool climbing = movement != null && movement.IsClimbing && !operating;
         bool airborne = movement != null && !movement.IsGrounded && !climbing && !operating;
 
-        // Where to look: the station's aim, then the way it moves, then an idle glance now and then
-        Vector2 want;
-        if (operating) want = StationLook();
+        // Where to look: the station's aim, then the way it moves, then threats and an idle glance now and then
+        Vector2 want, threat = Vector2.zero;
+        if (JuiceCoordinator.MicroReactionsOn && ThreatPings.Nearest is { } danger) threat = (danger - (Vector2)transform.position).normalized;
+        if (operating) {
+            want = StationLook();
+            if (want.sqrMagnitude < 0.01f) want = threat;
+        }
         else if (Mathf.Abs(moveX) > 0.1f || velocity.sqrMagnitude > 0.6f) want = new Vector2(Mathf.Abs(moveX) > 0.1f ? moveX : velocity.x * 0.2f, velocity.y * 0.15f);
         else {
             glanceTimer -= dt;
-            if (glanceTimer <= 0f) {
+            if (glanceTimer <= 0f || threat != Vector2.zero && !sawThreat) { // a new threat turns heads at once
                 glanceTimer = Random.Range(1.2f, 3.2f);
                 glance = Random.value < 0.45f ? 0f : Random.Range(-1f, 1f);
+                watching = threat != Vector2.zero && (!sawThreat || Random.value < 0.75f);
             }
-            want = new Vector2(glance * 0.7f, 0f);
+            want = watching && threat != Vector2.zero ? threat : new Vector2(glance * 0.7f, 0f);
         }
+        sawThreat = threat != Vector2.zero;
         lookAt = Vector2.Lerp(lookAt, Vector2.ClampMagnitude(want, 1f), 1f - Mathf.Exp(-12f * dt));
         if (Mathf.Abs(lookAt.x) > 0.25f) facing = Mathf.MoveTowards(facing, Mathf.Sign(lookAt.x), dt * 10f);
 
@@ -360,6 +368,20 @@ public class CrewJuice : MonoBehaviour {
             joltVelocity.y = Mathf.Abs(joltVelocity.y) * 0.35f;
         }
         if (jolt.sqrMagnitude < 1e-6f && joltVelocity.sqrMagnitude < 1e-3f) jolt = joltVelocity = Vector2.zero;
+    }
+
+    // --- Boost: knees bent, leaning into it ---
+    float brace, braceX;
+    bool sawThreat, watching;
+
+    public static void BraceAll(Vector2 worldDir) {
+        foreach (var crew in all) {
+            if (crew == null || crew.bob == null) continue;
+            crew.brace = 1f;
+            crew.braceX = ((Vector2)crew.transform.InverseTransformDirection(worldDir.normalized)).x;
+            crew.Impulse(new Vector2(1.14f, 0.84f));
+            crew.startle = 0.6f;
+        }
     }
 
     public void Grabbed() => Impulse(new Vector2(1.25f, 0.8f));

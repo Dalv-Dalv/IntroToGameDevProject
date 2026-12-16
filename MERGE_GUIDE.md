@@ -78,7 +78,7 @@ This branch combines `feat/juice-and-shield`, `map-and-graphics` and `feat/bette
    fail. Tuning: `ShipCrashDetector` and `ShieldModule` Inspector fields. Layer 17 now also collides with Default (0) and Ground (6).
 9. **New moves on Interact** (they work in every scene, also with the plain `Spaceship`):
    - **Hydro-Boost** at the steering console. Append-only block at the end of `MovementModule` (`TryBoost`, `BoostCooldown01`,
-     `AnyBoosted`, `AnyBoostReady`; Inspector: `boostCooldown` 2.5 s, `boostImpulse` 18 u/s). The thrust code is unchanged.
+     `AnyBoosted`, `AnyBoostReady`; Inspector: `boostCooldown` 2.5 s, `boostImpulse` 24 u/s on the prefab). The thrust code is unchanged.
      The plain `Spaceship` still fails the level on any wall touch; `Spaceship_Juice` bounces instead.
    - **Hydro-Pulse** at the shield console (`ShieldModule`, ours). It uses the new `Projectile.Reflect(...)`, appended to the end
      of `Projectile`: the shot keeps flying as the ship's own (layer 15, hits layer 13). Nothing else in `Projectile` changed.
@@ -86,11 +86,19 @@ This branch combines `feat/juice-and-shield`, `map-and-graphics` and `feat/bette
    `enableBoost`, `enableShieldPulse` (these two change gameplay), `enableConsoleTether`, `enablePlayerColoredModules`,
    `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableGoalArrow`, `enableUnderwaterAmbience` + `ambienceVolume`, `enableSceneFade`,
    `enableLevelBackdrop`, `enableCaveDressing`, `enableSearchlight`, `enableStationHolograms`, `enableDiverCrew`, `enableTurretModels`,
-   `enableHullDetail`, `enableHullDamage`, `enableHydroWake`, `enablePickupGlow`.
+   `enableHullDetail`, `enableHullDamage`, `enableHydroWake`, `enablePickupGlow`, `enableSpeedCamera`, `enableVariedDeaths`,
+   `enableMicroReactions`, `enableMusic` + `musicVolume`, `enableDucking`, `enableLowHullMuffle`.
    The ship, crew, turret and pickup visuals are all attached at runtime: the plain squares and circles you see in the prefabs are only hidden in Play Mode.
    In Play Mode, flip them on the `JuiceRoot` under *DontDestroyOnLoad*; to keep a choice, set it on the prefab.
    `enableSceneFade` also fades **in** the menu and map (`sceneLoaded` only; `RunManager` and the menu code are untouched).
-11. **Smoke test** (SampleScene, then MainMenu → Map → Level): shoot, get hit, boost, shield scrape, pulse a shot back, bounce off a wall (hull and shield), win, lose. Expect no console
+11. **Game feel (Pass 3), values that changed:**
+   - `Spaceship.prefab`: `maxSpeed` 1000 → 1650, damping 2.01 → 2.75, `boostImpulse` 18 → 24 (top speed 10 → **12 u/s**), turrets 103 → **170°/s**
+     (an override per turret; `ShipTurret.prefab` is unchanged), wall bounce 8.5–17 u/s, wall damage from 3.5 u/s. `ShieldModule`'s wall bounce follows.
+     `EnemyTestScene` overrides the ship's damping, so that override went from 2 to 2.75.
+   - **Red-orange means enemy shot** (`JuiceVfx.Danger`, also the tint of `EnemyProjectile_Basic`). Don't use it for players or pickups.
+   - **Music:** drop `Calm` / `Combat` (`.ogg`, `.wav`) into `Resources/Juice/Music/` to replace the generated loops. It plays only in scenes with a `LevelManager`.
+   - `WeaponFire`: the turn-speed line now goes through `TurnSpeed(...)` (soft start). If a merge conflicts there, keep ours.
+12. **Smoke test** (SampleScene, then MainMenu → Map → Level): shoot, get hit, boost, shield scrape, pulse a shot back, bounce off a wall (hull and shield), win, lose. Expect no console
    errors, only one AudioListener, and `Time.timeScale == 1` after each result screen.
 
 Sandbox extras: `JuiceTestScene` **F11** plays a ~25 s choreographed showcase of every feature (Shift+F11 also records

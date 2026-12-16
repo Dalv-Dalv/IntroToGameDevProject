@@ -47,6 +47,19 @@ public class CaveDressing : MonoBehaviour {
     static void ResetStatics() {
         all.Clear();
         visible = true;
+        System.Array.Clear(blasts, 0, blasts.Length); // Time.time starts over, so old start times would come back to life
+        Shader.SetGlobalVectorArray(BlastsId, blasts);
+    }
+
+    // Shoves every plant around `at` outward; they swing back by themselves. The shader works out the motion from the start time.
+    static readonly int BlastsId = Shader.PropertyToID("_FloraBlasts");
+    static readonly Vector4[] blasts = new Vector4[4]; // xy = center, z = start time, w = strength. Same size in CaveFlora.shader
+    static int nextBlast;
+
+    public static void Blast(Vector2 at, float strength) {
+        blasts[nextBlast] = new Vector4(at.x, at.y, Time.time, strength);
+        nextBlast = (nextBlast + 1) % blasts.Length;
+        Shader.SetGlobalVectorArray(BlastsId, blasts);
     }
 
     // JuiceRoot > JuiceCoordinator > Enable Cave Dressing

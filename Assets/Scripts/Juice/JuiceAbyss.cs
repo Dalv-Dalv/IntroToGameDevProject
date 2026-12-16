@@ -56,6 +56,7 @@ public class JuiceAbyss : MonoBehaviour {
         public ParticleSystem.Particle[] particles;
         public Vector2[] home;     // position inside the wrap tile
         public Vector2[] drift;    // own velocity (units/s)
+        public Vector2[] push;     // extra velocity from a blast, fades out
         public float[] size, phase, twinkle, spin;
         public Color[] color;
         public float parallax;
@@ -82,7 +83,28 @@ public class JuiceAbyss : MonoBehaviour {
     static Texture2D farTex, midTex, mistTex, planktonTex;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => farTex = midTex = mistTex = planktonTex = null;
+    static void ResetStatics() {
+        farTex = midTex = mistTex = planktonTex = null;
+        current = null;
+    }
+
+    static JuiceAbyss current;
+
+    void OnEnable() => current = this;
+    void OnDisable() { if (current == this) current = null; }
+
+    // A pressure wave: everything drifting within `radius` is thrown outward at up to `speed`
+    public static void Push(Vector2 at, float radius, float speed) {
+        if (current == null || !current.ambient || current.cam == null) return;
+        foreach (var l in new[] { current.snow, current.plankton, current.near, current.grit }) {
+            if (l == null) continue;
+            for (int i = 0; i < l.home.Length; i++) {
+                Vector2 d = (Vector2)l.particles[i].position - at;
+                float near = 1f - d.magnitude / radius;
+                if (near > 0f) l.push[i] += d.normalized * (speed * near);
+            }
+        }
+    }
 
     public static JuiceAbyss Attach(Camera cam, bool sandbox, bool ambient) {
         if (cam == null) return null;
@@ -376,7 +398,7 @@ public class JuiceAbyss : MonoBehaviour {
         return new Layer {
             ps = ps, parallax = parallax,
             particles = new ParticleSystem.Particle[count],
-            home = new Vector2[count], drift = new Vector2[count], size = new float[count],
+            home = new Vector2[count], drift = new Vector2[count], push = new Vector2[count], size = new float[count],
             phase = new float[count], twinkle = new float[count], spin = new float[count], color = new Color[count],
         };
     }
@@ -517,13 +539,14 @@ public class JuiceAbyss : MonoBehaviour {
 
     // speed01 > 0 only for the grit layer: its alpha and streak length grow with the ship's speed
     void UpdateLayer(Layer l, Vector2 camPos, float dt, float t, float speed01) {
-        float speedAlpha = Mathf.Lerp(1f, 1.7f, speed01);
+        float speedAlpha = Mathf.Lerp(1f, 1.7f, speed01), pushDrag = Mathf.Exp(-2.5f * dt);
         Vector3 streak = speed01 > 0f ? (Vector3)(smoothedVelocity * Mathf.Lerp(0.3f, 1f, speed01)) : Vector3.zero;
 
         for (int i = 0; i < l.home.Length; i++) {
             if (dt > 0f) {
                 // Gentle current: own drift + a slow wobble
-                l.home[i] += (l.drift[i] + new Vector2(Mathf.Sin(t * 0.7f + l.phase[i]) * 0.25f, 0f)) * dt;
+                l.home[i] += (l.drift[i] + l.push[i] + new Vector2(Mathf.Sin(t * 0.7f + l.phase[i]) * 0.25f, 0f)) * dt;
+                l.push[i] *= pushDrag;
             }
             // On-screen offset follows only `parallax` of the camera's motion
             Vector2 rel = l.home[i] - camPos * l.parallax;

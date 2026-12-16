@@ -13,18 +13,21 @@ public static class JuiceSynth {
 
     public struct Rendered {
         public Sfx sfx;
+        public int variant;
         public float[] stereo; // interleaved L/R
         public bool loop;
     }
 
-    public static Rendered Render(Sfx sfx) {
-        var r = new Rendered { sfx = sfx, loop = JuiceAudio.IsLoop(sfx) };
+    // Variants (JuiceAudio.HasVariants) are the same sound struck a little differently: other noise and bubbles, a slightly
+    // different pitch and body. Variant 0 is the reference.
+    public static Rendered Render(Sfx sfx, int variant = 0) {
+        var r = new Rendered { sfx = sfx, variant = variant, loop = JuiceAudio.IsLoop(sfx) };
         r.stereo = sfx switch {
-            Sfx.Shoot => Shoot(),
-            Sfx.EnemyShoot => EnemyShoot(),
-            Sfx.Hit => Hit(),
-            Sfx.EnemyDie => EnemyDie(),
-            Sfx.ShipHit => ShipHit(),
+            Sfx.Shoot => Shoot(variant),
+            Sfx.EnemyShoot => EnemyShoot(variant),
+            Sfx.Hit => Hit(variant),
+            Sfx.EnemyDie => EnemyDie(variant),
+            Sfx.ShipHit => ShipHit(variant),
             Sfx.ShipExplode => ShipExplode(),
             Sfx.Latch => Latch(),
             Sfx.ConsoleIn => Switch(true),
@@ -57,45 +60,54 @@ public static class JuiceSynth {
     // Then Finish(track, wet, rt60, dampHz, preDelayMs, underwaterLowPassHz).
     // ------------------------------------------------------------------------------------------------
 
-    // Pressurized plasma / bubble-pulse: tight filtered transient, watery pop, sub thump, soft plasma tone
-    static float[] Shoot() {
-        var t = new Track(0.2f, 11);
-        t.Noise(0f, 0.02f, NoiseColor.White, Filter.BandPass, C(3200f), 1.4f, Env(0.0003f, 0.004f), 0.7f);
-        t.Sine(0f, 0.12f, f => 620f * (1f + 6f * f), Env(0.001f, 0.025f), 0.8f);
-        t.Noise(0f, 0.12f, NoiseColor.Pink, Filter.LowPass, Glide(2600f, 600f, 0.04f), 0.9f, Env(0.002f, 0.04f), 0.35f);
-        t.Sine(0f, 0.12f, Glide(125f, 55f, 0.015f), Env(0.001f, 0.035f), 0.9f);
-        t.Fm(0f, 0.08f, Glide(1800f, 900f, 0.03f), 1.5f, Glide(2f, 0f, 0.015f), Env(0.001f, 0.03f), 0.18f);
-        return Finish(t, wet: 0.35f, rt60: 0.7f, damp: 2500f, preDelayMs: 8f, lowPass: 6500f);
+    static readonly float[] VariantPitch = { 1f, 1.09f, 0.92f };
+
+    static uint Seed(uint seed, int variant) => seed + (uint)variant * 100u;
+
+    // Pressurized plasma / bubble-pulse: tight filtered transient, watery pop, sub thump, soft plasma tone.
+    // Kept to 0.55 s: 20 of these can start every second
+    static float[] Shoot(int v) {
+        float p = VariantPitch[v];
+        var t = new Track(0.17f, Seed(11, v));
+        t.Noise(0f, 0.02f, NoiseColor.White, Filter.BandPass, C(3200f * p), 1.4f, Env(0.0003f, 0.004f), 0.7f);
+        t.Sine(0f, 0.12f, f => 620f * p * (1f + (v == 1 ? 4f : 6f) * f), Env(0.001f, 0.025f), 0.8f);
+        t.Noise(0f, 0.12f, NoiseColor.Pink, Filter.LowPass, Glide(2600f * p, 600f, 0.04f), 0.9f, Env(0.002f, 0.04f), v == 2 ? 0.5f : 0.35f);
+        t.Sine(0f, 0.12f, Glide(125f * p, 55f, 0.015f), Env(0.001f, 0.035f), 0.9f);
+        t.Fm(0f, 0.08f, Glide(1800f * p, 900f, 0.03f), 1.5f, Glide(2f, 0f, 0.015f), Env(0.001f, 0.03f), v == 1 ? 0.26f : 0.18f);
+        return Finish(t, wet: 0.3f, rt60: 0.38f, damp: 2500f, preDelayMs: 8f, lowPass: 6500f);
     }
 
     // A darker, gloopy organic shot
-    static float[] EnemyShoot() {
-        var t = new Track(0.22f, 12);
-        t.Sine(0f, 0.15f, f => 380f * (1f + 4f * f), Env(0.001f, 0.035f), 0.8f);
-        t.Saw(0f, 0.15f, Glide(140f, 90f, 0.05f), Glide(900f, 300f, 0.06f), 2.5f, Env(0.002f, 0.06f), 0.35f);
+    static float[] EnemyShoot(int v) {
+        float p = VariantPitch[v];
+        var t = new Track(0.22f, Seed(12, v));
+        t.Sine(0f, 0.15f, f => 380f * p * (1f + (v == 2 ? 2.5f : 4f) * f), Env(0.001f, 0.035f), 0.8f);
+        t.Saw(0f, 0.15f, Glide(140f * p, 90f, 0.05f), Glide(900f, 300f, 0.06f), 2.5f, Env(0.002f, 0.06f), 0.35f);
         t.Noise(0f, 0.1f, NoiseColor.Pink, Filter.BandPass, C(900f), 1.5f, Env(0.001f, 0.03f), 0.3f);
         t.Sine(0f, 0.15f, Glide(95f, 45f, 0.02f), Env(0.001f, 0.05f), 0.7f);
         return Finish(t, wet: 0.4f, rt60: 0.8f, damp: 1800f, preDelayMs: 10f, lowPass: 4000f);
     }
 
     // Muffled deep-sea impact with a small cavitation burst
-    static float[] Hit() {
-        var t = new Track(0.25f, 13);
+    static float[] Hit(int v) {
+        float p = VariantPitch[v];
+        var t = new Track(0.25f, Seed(13, v));
         t.Noise(0f, 0.15f, NoiseColor.Brown, Filter.LowPass, Glide(1800f, 400f, 0.03f), 0.8f, Env(0.0005f, 0.03f), 0.9f);
-        t.Noise(0f, 0.02f, NoiseColor.White, Filter.BandPass, C(1500f), 1f, Env(0.0003f, 0.004f), 0.5f);
-        t.Sine(0f, 0.2f, Glide(110f, 50f, 0.012f), Env(0.001f, 0.06f), 0.9f);
-        t.Bubbles(0.005f, 0.08f, 5, 400f, 1100f, 0.35f);
+        t.Noise(0f, 0.02f, NoiseColor.White, Filter.BandPass, C(1500f * p), 1f, Env(0.0003f, 0.004f), 0.5f);
+        t.Sine(0f, 0.2f, Glide(110f * p, 50f * p, 0.012f), Env(0.001f, 0.06f), 0.9f);
+        t.Bubbles(0.005f, 0.08f, 4 + v * 2, 400f * p, 1100f * p, 0.35f);
         return Finish(t, wet: 0.5f, rt60: 0.9f, damp: 1800f, preDelayMs: 12f, lowPass: 3000f);
     }
 
     // Deep impact + cavitation bubble-burst + warm sub boom, with a faint bioluminescent ping
-    static float[] EnemyDie() {
-        var t = new Track(0.7f, 14);
+    static float[] EnemyDie(int v) {
+        float p = VariantPitch[v];
+        var t = new Track(0.7f, Seed(14, v));
         t.Noise(0f, 0.6f, NoiseColor.Brown, Filter.LowPass, Glide(2500f, 150f, 0.12f), 0.9f, Env(0.0005f, 0.12f), 1f);
-        t.Sine(0f, 0.65f, Glide(100f, 38f, 0.05f), Env(0.002f, 0.35f), 1f);
-        t.Bubbles(0.01f, 0.45f, 28, 250f, 1400f, 0.45f, decayScale: 1.4f);
-        t.Noise(0f, 0.3f, NoiseColor.Pink, Filter.BandPass, Glide(1400f, 500f, 0.1f), 2f, Env(0.003f, 0.08f), 0.3f);
-        t.Fm(0.02f, 0.6f, C(1046.5f), 2.01f, Glide(1.5f, 0f, 0.1f), Env(0.005f, 0.3f), 0.12f);
+        t.Sine(0f, 0.65f, Glide(100f * p, 38f * p, 0.05f), Env(0.002f, v == 1 ? 0.25f : 0.35f), 1f);
+        t.Bubbles(0.01f, v == 2 ? 0.6f : 0.45f, v == 1 ? 40 : 28, 250f * p, 1400f * p, 0.45f, decayScale: 1.4f);
+        t.Noise(0f, 0.3f, NoiseColor.Pink, Filter.BandPass, Glide(1400f * p, 500f, 0.1f), 2f, Env(0.003f, 0.08f), 0.3f);
+        t.Fm(0.02f, 0.6f, C(v == 0 ? 1046.5f : v == 1 ? 1174.66f : 880f), 2.01f, Glide(1.5f, 0f, 0.1f), Env(0.005f, 0.3f), 0.12f);
         return Finish(t, wet: 0.8f, rt60: 1.7f, damp: 1500f, preDelayMs: 15f, lowPass: 2800f);
     }
 
@@ -103,15 +115,19 @@ public static class JuiceSynth {
     static readonly float[] HullTaus = { 0.9f, 0.7f, 0.55f, 0.45f, 0.35f, 0.25f, 0.18f };
     static readonly float[] HullGains = { 1f, 0.7f, 0.55f, 0.5f, 0.35f, 0.25f, 0.18f };
 
-    // Submarine hull clang: inharmonic metal modes that sag (groan), impact thud, sub punch
-    static float[] ShipHit() {
-        var t = new Track(1.1f, 15);
-        t.Modes(0f, 1.1f, 140f, HullRatios, HullTaus, HullGains, f => 1f - 0.04f * (1f - MathF.Exp(-f / 0.4f)), 0.55f);
-        t.Noise(0f, 0.25f, NoiseColor.Brown, Filter.LowPass, C(1200f), 0.8f, Env(0.0005f, 0.04f), 0.8f);
-        t.Noise(0f, 0.02f, NoiseColor.White, Filter.BandPass, C(2200f), 1.2f, Env(0.0003f, 0.005f), 0.4f);
-        t.Sine(0f, 0.8f, Glide(97f, 42f, 0.03f), Env(0.001f, 0.22f), 1f);
-        t.Bubbles(0.02f, 0.3f, 8, 300f, 900f, 0.25f);
-        return Finish(t, wet: 0.7f, rt60: 1.9f, damp: 1600f, preDelayMs: 15f, lowPass: 3200f);
+    // The hull takes it: a pressurized sub-bass slam that shoves the whole cabin, then a short groan of bending metal on top.
+    // Most of the energy sits below 120 Hz, so our own damage is always heavier than theirs; the clang keeps it audible on small speakers
+    static float[] ShipHit(int v) {
+        float p = VariantPitch[v];
+        var t = new Track(1.1f, Seed(15, v));
+        t.Sine(0f, 1.05f, Glide(104f * p, 52f * p, 0.07f), Env(0.002f, 0.3f), 1.5f);
+        t.Sine(0f, 0.9f, Glide(64f * p, 36f, 0.12f), Env(0.004f, 0.36f), 0.6f);
+        t.Noise(0f, 0.6f, NoiseColor.Brown, Filter.LowPass, Glide(520f, 110f, 0.07f), 0.9f, Env(0.0008f, 0.14f), 1.8f);
+        t.Modes(0f, 1.0f, 118f * p, HullRatios, HullTaus, HullGains, f => 1f - 0.07f * (1f - MathF.Exp(-f / 0.35f)), 0.4f);
+        t.Noise(0f, 0.12f, NoiseColor.Brown, Filter.LowPass, C(1400f), 0.8f, Env(0.0005f, 0.03f), 1.2f);
+        t.Noise(0f, 0.02f, NoiseColor.White, Filter.BandPass, C(2200f * p), 1.2f, Env(0.0003f, 0.005f), 0.45f);
+        t.Bubbles(0.03f, 0.35f, 7 + v * 2, 260f, 800f, 0.22f);
+        return Finish(t, wet: 0.5f, rt60: 1.5f, damp: 900f, preDelayMs: 15f, lowPass: 3200f, drive: 2.2f);
     }
 
     // Massive underwater pressure boom with a long groan and a rising bubble cloud
@@ -369,6 +385,99 @@ public static class JuiceSynth {
     }
 
     // ------------------------------------------------------------------------------------------------
+    // Music (JuiceMusic): two 24 s loops, 32 beats at 80 bpm over the same 4 chords, so the combat layer always fits the calm one.
+    // Everything is dark and low-passed, so half the sample rate is enough (RenderMusic returns Rate / 2).
+    // ------------------------------------------------------------------------------------------------
+
+    const float MusicLength = 24f, ChordLength = 6f, Beat = 0.75f;
+
+    // Am9, Fmaj7, Dm9, Em7: root, then the pad voicing
+    static readonly float[][] Chords = {
+        new[] { 55f, 110f, 164.81f, 246.94f, 261.63f }, new[] { 43.65f, 87.31f, 174.61f, 220f, 329.63f },
+        new[] { 36.71f, 110f, 146.83f, 174.61f, 329.63f }, new[] { 41.2f, 98f, 164.81f, 246.94f, 293.66f },
+    };
+
+    public static float[] RenderMusic(bool combat) => combat ? CombatMusic() : CalmMusic();
+
+    // A drowned cathedral: slow warm chords that melt into each other, a breathing sub, far glass bells and one distant call
+    static float[] CalmMusic() {
+        var t = new Track(MusicLength + 6f, 50);
+        for (int c = 0; c < Chords.Length; c++) {
+            float at = c * ChordLength;
+            Curve swell = Ar(3f, 2.5f, 4.5f);
+            for (int n = 1; n < Chords[c].Length; n++) {
+                float open = 420f + 90f * n;
+                t.Saw(at, 10f, C(Chords[c][n]), f => open + 420f * Smooth(MathF.Min(1f, f / 5f)) * (f < 5f ? 1f : MathF.Exp((5f - f) / 2.5f)), 0.9f, swell, n == 1 ? 0.12f : 0.17f, voices: 3, detuneCents: 8f);
+            }
+            t.Sine(at, 8f, C(Chords[c][0] < 50f ? Chords[c][0] * 2f : Chords[c][0]), Ar(2f, 3f, 3f), 0.1f);
+        }
+        (float beat, float freq, float gain)[] bells = {
+            (2f, 659.25f, 1f), (3.5f, 493.88f, 0.7f), (6.5f, 523.25f, 0.6f), (10f, 440f, 0.9f), (11.5f, 659.25f, 0.6f), (17f, 587.33f, 1f),
+            (18.5f, 440f, 0.7f), (21f, 523.25f, 0.5f), (25.5f, 493.88f, 0.9f), (28f, 392f, 0.7f), (29.5f, 329.63f, 0.6f),
+        };
+        foreach (var b in bells) t.Fm(b.beat * Beat, 3.2f, C(b.freq), 2f, Glide(0.9f, 0.05f, 0.25f), Env(0.02f, 0.9f), 0.075f * b.gain);
+        t.Sine(13.2f, 4.5f, f => 196f * MathF.Pow(0.75f, Smooth(MathF.Min(1f, f / 3.2f))) * (1f + 0.008f * MathF.Sin(TwoPi * 4.2f * f)), Ar(1.4f, 0.8f, 2.2f), 0.07f);
+        t.Bubbles(7f, 2.5f, 5, 180f, 420f, 0.05f, decayScale: 1.3f, skew: 1f);
+        t.Bubbles(19.5f, 2f, 4, 160f, 380f, 0.05f, decayScale: 1.3f, skew: 1f);
+        return FinishMusic(t, wet: 1.1f, rt60: 4f, damp: 1400f, lowPass: 1500f, drive: 0.8f);
+    }
+
+    // A pressurized heartbeat: deep thumps, a rolling muffled bass, water ticks and a low trembling chord that keeps it tense
+    static float[] CombatMusic() {
+        var t = new Track(MusicLength + 2f, 51);
+        int[] roll = { 0, 0, 2, 0, 1, 0, 2, 1 }; // per half beat: root, fifth, octave
+        for (int bar = 0; bar < 8; bar++) {
+            float at = bar * 4 * Beat;
+            float[] chord = Chords[bar / 2];
+            float root = chord[0] < 50f ? chord[0] * 2f : chord[0]; // 55 to 87 Hz
+            foreach (float b in bar % 2 == 0 ? new[] { 0f, 1.5f, 2.5f } : new[] { 0f, 1.5f, 2.5f, 3.25f, 3.5f }) {
+                float accent = b == 0f ? 1f : b > 3f ? 0.6f : 0.8f;
+                t.Sine(at + b * Beat, 0.5f, Glide(105f, 43f, 0.035f), Env(0.003f, 0.13f), 0.8f * accent);
+                t.Noise(at + b * Beat, 0.12f, NoiseColor.Brown, Filter.LowPass, Glide(700f, 160f, 0.03f), 0.9f, Env(0.001f, 0.035f), 0.5f * accent);
+            }
+            for (int e = 0; e < 8; e++) {
+                float f0 = root * (roll[e] == 0 ? 1f : roll[e] == 1 ? 1.5f : 2f), hit = e % 4 == 0 ? 1f : 0.7f;
+                float bright = 620f + 110f * (bar % 4);
+                t.Saw(at + e * 0.5f * Beat, 0.34f, C(f0), Glide(bright * (0.7f + 0.6f * hit), 190f, 0.1f), 1.8f, Env(0.008f, 0.13f), 0.42f * hit, voices: 2, detuneCents: 7f);
+            }
+            for (int s = 0; s < 16; s++) {
+                if (s % 4 == 0) continue;
+                t.Noise(at + s * 0.25f * Beat, 0.06f, NoiseColor.Pink, Filter.BandPass, C(s % 4 == 2 ? 950f : 1300f), 2.2f, Env(0.004f, 0.014f), s % 4 == 2 ? 0.5f : 0.24f);
+            }
+            t.Bubbles(at + 2.5f * Beat, 0.5f, 3, 320f, 760f, 0.1f, skew: 1f);
+            if (bar % 2 == 1) t.Modes(at + 3f * Beat, 1.6f, 92f, HullRatios, HullTaus, HullGains, f => 1f - 0.05f * MathF.Min(1f, f), 0.06f, attack: 0.01f);
+        }
+        for (int c = 0; c < Chords.Length; c++) {
+            Curve swell = Ar(1.2f, 3.8f, 1.8f);
+            Curve tremble = f => swell(f) * (0.62f + 0.38f * MathF.Cos(TwoPi * f / (0.5f * Beat)));
+            for (int n = 2; n < 5; n++) t.Saw(c * ChordLength, 6.8f, C(Chords[c][n]), f => 420f + 260f * Smooth(MathF.Min(1f, f / 5f)), 1.1f, tremble, 0.15f, voices: 2, detuneCents: 10f);
+        }
+        return FinishMusic(t, wet: 0.55f, rt60: 1.8f, damp: 1300f, lowPass: 1900f, drive: 1.1f);
+    }
+
+    // Seamless by construction: whatever rings on past the end is added to the start, and the reverb is taken from the second pass
+    static float[] FinishMusic(Track t, float wet, float rt60, float damp, float lowPass, float drive) {
+        t.LowPass(lowPass);
+        DcBlock(t.b);
+        int len = (int)(MusicLength * Rate);
+        var twice = new float[len * 2];
+        for (int i = 0; i < t.b.Length; i++) {
+            twice[i % len] += t.b[i];
+            twice[len + i % len] += t.b[i];
+        }
+        var l = new float[twice.Length];
+        var r = new float[twice.Length];
+        Reverb(twice, l, r, wet, rt60, damp, 25f);
+        var hl = new float[len / 2];
+        var hr = new float[len / 2];
+        for (int i = 0; i < hl.Length; i++) {
+            hl[i] = 0.5f * (l[len + 2 * i] + l[len + 2 * i + 1]);
+            hr[i] = 0.5f * (r[len + 2 * i] + r[len + 2 * i + 1]);
+        }
+        return Master(hl, hr, drive);
+    }
+
+    // ------------------------------------------------------------------------------------------------
     // Envelope / curve helpers (t = seconds since the layer started)
     // ------------------------------------------------------------------------------------------------
 
@@ -587,7 +696,7 @@ public static class JuiceSynth {
 
     const float LoopLength = 2f, LoopCrossfade = 0.15f;
 
-    static float[] Finish(Track t, float wet, float rt60, float damp, float preDelayMs, float lowPass) {
+    static float[] Finish(Track t, float wet, float rt60, float damp, float preDelayMs, float lowPass, float drive = 1.6f) {
         t.LowPass(lowPass);
         DcBlock(t.b);
         int tail = (int)(MathF.Min(rt60, 3f) * Rate);
@@ -595,7 +704,7 @@ public static class JuiceSynth {
         var l = new float[frames];
         var r = new float[frames];
         Reverb(t.b, l, r, wet, rt60, damp, preDelayMs);
-        var stereo = Master(l, r);
+        var stereo = Master(l, r, drive);
         // Fades: 1 ms in, and the last 40 ms of the tail out, so nothing is ever truncated
         int fadeIn = (int)(0.001f * Rate), fadeOut = Math.Min(frames / 2, (int)(0.04f * Rate));
         for (int i = 0; i < frames; i++) {

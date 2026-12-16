@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 5801969675257937029}
   - component: {fileID: 4694523987923959838}
   - component: {fileID: 3807421162617855252}
+  - component: {fileID: 5331438002823115702}
   m_Layer: 0
   m_Name: JuiceRoot
   m_TagString: Untagged
@@ -79,6 +80,13 @@ MonoBehaviour:
     - {fileID: 21300000, guid: 9916c654456f979458614558d63879c8, type: 3}
     - {fileID: 21300000, guid: 11f1f0d4d37fdb14a9569f69d4466353, type: 3}
     - {fileID: 21300000, guid: 8a823aa4996daea4691bc710fc814b00, type: 3}
+  enableSpeedCamera: 1
+  enableVariedDeaths: 1
+  enableMicroReactions: 1
+  enableMusic: 1
+  musicVolume: 0.35
+  enableDucking: 1
+  enableLowHullMuffle: 1
   enemyWindup: 0.35
   boltGlow: 3
   shipTrailTime: 0.08
@@ -116,7 +124,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::JuiceAudio
   masterVolume: 0.8
-  voiceCount: 16
+  voiceCount: 28
   maxVoicesPerSfx: 4
   sfxCooldown: 0.03
   stereoWidth: 0.6
@@ -155,3 +163,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3aefcd0b6cf15594fa0a0088398b203c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::JuiceRumble
+--- !u!114 &5331438002823115702
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8379254675414327739}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d36df30473f60ae4da058df526950cb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::JuiceMusic
+  calmLevel: 1
+  combatLevel: 0.9
+  calmInCombat: 0.55
+  combatFadeIn: 1.5
+  combatFadeOut: 5
+  combatHold: 3.5

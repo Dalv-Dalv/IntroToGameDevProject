@@ -43,8 +43,8 @@ public class ShieldModule : SpaceshipModule {
     [Header("Bounce off walls (no damage)")]
     [SerializeField] LayerMask wallLayers = (1 << 0) | (1 << 6); // Default (obstacles) + Ground; solid colliders only
     [SerializeField] float wallBounceFactor = 1f;                // share of the impact speed returned
-    [SerializeField] float wallMinBounceSpeed = 6f;
-    [SerializeField] float wallMaxBounceSpeed = 14f;
+    [SerializeField] float wallMinBounceSpeed = 7.5f;
+    [SerializeField] float wallMaxBounceSpeed = 17f;
     [SerializeField] float wallBounceCooldown = 0.25f;
 
     [Header("Hydro-Pulse (Interact at the shield console)")]

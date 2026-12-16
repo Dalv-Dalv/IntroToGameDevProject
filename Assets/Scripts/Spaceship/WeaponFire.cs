@@ -34,14 +34,17 @@ public class WeaponFire : SpaceshipModule {
             currentTime = 0;
         }
 
-        if (currentMoveInput == Vector2.zero) return;
+        if (currentMoveInput == Vector2.zero) {
+            turnSpeed = 0f;
+            return;
+        }
         Vector2 localInput = transform.parent ? transform.parent.InverseTransformDirection(currentMoveInput) : currentMoveInput;
 
         float rawAngle = Mathf.Atan2(-localInput.y, -localInput.x) * Mathf.Rad2Deg;
         float midAngle = (minRotation + maxRotation) * 0.5f;
         float targetAngle = midAngle + Mathf.DeltaAngle(midAngle, rawAngle);
         targetAngle = Mathf.Clamp(targetAngle, minRotation, maxRotation);
-        currentRotation = Mathf.MoveTowards(currentRotation, targetAngle, rotationSpeed * Time.deltaTime);
+        currentRotation = Mathf.MoveTowards(currentRotation, targetAngle, TurnSpeed(targetAngle) * Time.deltaTime);
         transform.localRotation = Quaternion.Euler(0f, 0f, currentRotation);
     }
 
@@ -77,6 +80,18 @@ public class WeaponFire : SpaceshipModule {
             Gizmos.color = Color.red;
             Gizmos.DrawLine(origin, origin + -centerPoint.right * (gizmoRadius * 1.15f));
         }
+    }
+
+    // --- Soft start: the turret gets up to rotationSpeed over this long, and starts over when it changes direction ---
+    [SerializeField] float turnRampTime = 0.14f;
+    float turnSpeed, turnSign;
+
+    float TurnSpeed(float targetAngle) {
+        float sign = Mathf.Abs(targetAngle - currentRotation) < 0.01f ? 0f : Mathf.Sign(targetAngle - currentRotation);
+        if (sign != turnSign) turnSpeed = 0f;
+        turnSign = sign;
+        turnSpeed = turnRampTime > 0f ? Mathf.MoveTowards(turnSpeed, rotationSpeed, rotationSpeed / turnRampTime * Time.deltaTime) : rotationSpeed;
+        return turnSpeed;
     }
 
     // --- Projectile firing + juice hooks ---

@@ -1,8 +1,11 @@
 using UnityEngine;
 
 // Added at runtime to Camera.main by JuiceCoordinator. Runs after SecondOrderFollower and layers
-// trauma shake, directional kick, zoom punch and look-ahead on top of wherever the camera already is.
-// Shake blends a slow, heavy sway with a lighter fast rattle (watery weight rather than jitter).
+// trauma shake, directional kick, zoom punch and the speed camera on top of wherever the camera already is.
+// Speed camera: looks ahead of the ship, zooms out a little at speed, leans while the ship changes direction, and lets the ship
+// surge away on a Hydro-Boost before catching up. Only the camera ever rolls, never the ship.
+// Shake is a heavy swing along one axis (the last kick, so it agrees with the hit) with a lighter fast rattle on top. The swing
+// restarts with every new jolt, so the same event always moves the picture by the same amount.
 // Each LateUpdate it first removes last frame's offset (unless a follower already rewrote the transform),
 // so it works with or without a follower and always returns exactly to rest. Unscaled time: works during hitstop.
 // Vignette() only forwards to ShipHud, which draws the pulse above the vision mask.
@@ -10,34 +13,44 @@ using UnityEngine;
 [RequireComponent(typeof(Camera))]
 public class JuiceCamera : MonoBehaviour {
     [Header("Trauma shake (amounts scale with orthographic size)")]
-    [SerializeField] float maxShakeOffset = 0.035f; // x ortho size
-    [SerializeField] float maxShakeRoll = 2f;       // degrees
+    [SerializeField] float maxShakeOffset = 0.09f;  // x ortho size
+    [SerializeField] float maxShakeRoll = 1.6f;     // degrees
     [SerializeField] float traumaDecay = 1.4f;      // per second
     [Tooltip("Heavy, watery sway: the low-frequency layer carries most of the motion.")]
-    [SerializeField] float swayFrequency = 3.5f;
+    [SerializeField] float swayFrequency = 4.5f;
     [Tooltip("Fine rattle layered on top for impact detail.")]
     [SerializeField] float rattleFrequency = 15f;
-    [SerializeField, Range(0f, 1f)] float rattleAmount = 0.3f;
+    [SerializeField, Range(0f, 1f)] float rattleAmount = 0.35f;
 
     [Header("Kick + zoom punch (springs)")]
     [SerializeField] float springFrequency = 3.2f;
     [SerializeField, Range(0f, 1f)] float springDamping = 0.45f;
     [SerializeField] float kickDistance = 0.03f;    // x ortho size, for strength 1
 
-    [Header("Look-ahead toward ship velocity")]
-    [SerializeField] bool lookAhead = true;
-    [SerializeField] float lookAheadFactor = 0.25f; // seconds of velocity
-    [SerializeField] float lookAheadMax = 0.08f;    // x ortho size
-    [SerializeField] float lookAheadSharpness = 3f;
+    [Header("Speed camera (JuiceRoot > JuiceCoordinator > Enable Speed Camera)")]
+    [SerializeField] float cruiseSpeed = 12f;       // the ship's top speed without a boost
+    [SerializeField] float lookAheadMax = 0.23f;    // x ortho size, reached at cruise speed
+    [SerializeField, Range(0f, 1f)] float lookAheadSteer = 0.3f; // share that follows the steering input instead of the velocity
+    [SerializeField] float lookAheadTime = 0.5f;    // seconds to get there
+    [SerializeField] float speedZoom = 0.07f;       // zoom-out at cruise speed
+    [SerializeField] float speedZoomTime = 0.5f;
+    [SerializeField] float steerRoll = 1.6f;        // degrees, while the ship is far from the velocity it steers for
+    [SerializeField] float steerRollTime = 0.22f;
+    [SerializeField] float maxRoll = 2f;            // steering + shake together
+    [SerializeField] float surgeDistance = 0.2f;    // x ortho size the ship gains on the camera in a boost
+    [SerializeField] float surgeRise = 0.2f, surgeReturn = 0.8f;
 
     public static JuiceCamera Main { get; private set; }
 
     Camera cam;
     float baseSize;
-    float trauma, seed;
+    float trauma, seed, swingTime;
+    Vector2 swingAxis = Vector2.up;
     Vector2 kick, kickVelocity;
     float zoom, zoomVelocity;
-    Vector2 look;
+    Vector2 look, lookVelocity, surgeDir;
+    float speedOut, speedOutVelocity, lean, leanVelocity, surgeT = 10f;
+    MovementModule movement;
 
     bool hasApplied;
     Vector3 appliedOffset, lastPosition;
@@ -52,15 +65,21 @@ public class JuiceCamera : MonoBehaviour {
 
     // --- Static facades (no-op without a JuiceCamera) ---
 
-    // Add trauma (0-1). Shake strength is trauma squared, so small hits stay subtle.
+    // Shake by `trauma` (0-1). The picture moves by about trauma squared x maxShakeOffset: 0.3 = 4 px at 1080p, 0.5 = 11 px,
+    // 1 = 45 px. Overlapping shakes add up in pixels, not in trauma, so a swarm of small ones can't snowball.
     public static void Shake(float trauma) {
-        if (Main == null || !JuiceCoordinator.Enabled) return;
-        Main.trauma = Mathf.Clamp01(Main.trauma + trauma);
+        if (Main == null || !JuiceCoordinator.Enabled || trauma <= 0f) return;
+        if (trauma > Main.trauma * 0.7f) {
+            Main.swingTime = 0f;
+            Main.swingAxis = Random.insideUnitCircle.normalized; // a Kick for the same event overrides it
+        }
+        Main.trauma = Mathf.Min(1f, Mathf.Sqrt(Main.trauma * Main.trauma + trauma * trauma));
     }
 
     // Shove the camera along `direction` and spring back. strength 1 = kickDistance x ortho size.
     public static void Kick(Vector2 direction, float strength = 1f) {
         if (Main == null || !JuiceCoordinator.Enabled || direction.sqrMagnitude < 1e-6f) return;
+        if (strength > 0.15f && Main.swingTime <= 0f) Main.swingAxis = direction.normalized;
         Main.kickVelocity += direction.normalized * (strength * Main.kickDistance * Main.Omega);
     }
 
@@ -68,6 +87,13 @@ public class JuiceCamera : MonoBehaviour {
     public static void ZoomPunch(float amount) {
         if (Main == null || !JuiceCoordinator.Enabled) return;
         Main.zoomVelocity += amount * Main.Omega;
+    }
+
+    // Hydro-Boost: the camera hangs back for a moment, so the ship visibly shoots across the screen, then it catches up
+    public static void Surge(Vector2 direction) {
+        if (Main == null || !JuiceCoordinator.SpeedCameraOn || direction.sqrMagnitude < 1e-6f) return;
+        Main.surgeDir = direction.normalized;
+        Main.surgeT = 0f;
     }
 
     // Pulse the screen edges in `color`; fades out. Drawn by ShipHud, so it does nothing in scenes without one.
@@ -105,14 +131,15 @@ public class JuiceCamera : MonoBehaviour {
         Quaternion baseRotation = transform.rotation;
         float size = Size;
 
-        // Trauma shake (Perlin, so it reads as a rumble rather than white noise)
         // Trauma decays linearly at first and eases into zero, so the tail settles instead of stopping dead
         trauma = Mathf.Max(0f, trauma - traumaDecay * dt * Mathf.Lerp(0.5f, 1f, trauma));
         float s = trauma * trauma;
         float time = Time.unscaledTime;
-        Vector2 sway = new Vector2(Noise(seed, time * swayFrequency), Noise(seed + 17.3f, time * swayFrequency));
+        swingTime += dt;
+        Vector2 side = new Vector2(-swingAxis.y, swingAxis.x);
+        Vector2 sway = swingAxis * Mathf.Sin(swingTime * swayFrequency * 2f * Mathf.PI) + side * (0.5f * Noise(seed, time * swayFrequency));
         Vector2 rattle = new Vector2(Noise(seed + 5.1f, time * rattleFrequency), Noise(seed + 29.9f, time * rattleFrequency));
-        Vector2 shake = Vector2.Lerp(sway, rattle, rattleAmount) * (s * maxShakeOffset * size * 1.6f);
+        Vector2 shake = (sway + rattle * rattleAmount) * (s * maxShakeOffset * size);
         float roll = Noise(seed + 41.7f, time * swayFrequency * 0.7f) * s * maxShakeRoll; // roll only sways
 
         // Springs, sub-stepped so a slow frame can't blow them up
@@ -126,22 +153,41 @@ public class JuiceCamera : MonoBehaviour {
         SnapToRest(ref kick, ref kickVelocity);
         if (Mathf.Abs(zoom) < 1e-5f && Mathf.Abs(zoomVelocity) < 1e-4f) zoom = zoomVelocity = 0f;
 
-        // Look-ahead toward the ship's velocity
-        Vector2 lookTarget = Vector2.zero;
-        if (lookAhead && LevelManager.Instance != null && LevelManager.Instance.Ship != null) {
-            lookTarget = Vector2.ClampMagnitude(LevelManager.Instance.Ship.linearVelocity * lookAheadFactor, lookAheadMax * size);
-        }
-        look = Vector2.Lerp(look, lookTarget, 1f - Mathf.Exp(-lookAheadSharpness * dt));
+        Vector2 surge = UpdateSpeedCamera(Mathf.Min(Time.deltaTime, 0.1f));
+        roll = Mathf.Clamp(roll + lean, -maxRoll, maxRoll);
 
-        Vector3 offset = (Vector3)(shake + kick * size + look);
+        Vector3 offset = (Vector3)(shake + (kick + look + surge) * size);
         transform.SetPositionAndRotation(basePosition + offset, baseRotation * Quaternion.Euler(0f, 0f, roll));
-        if (cam.orthographic) cam.orthographicSize = Mathf.Max(0.01f, baseSize * (1f + zoom));
+        if (cam.orthographic) cam.orthographicSize = Mathf.Max(0.01f, baseSize * (1f + zoom + speedOut));
 
         appliedOffset = offset;
         appliedRoll = roll;
         lastPosition = transform.position;
         lastRotation = transform.rotation;
         hasApplied = true;
+    }
+
+    // Follows the ship's motion, so it runs on game time and holds still during hitstop. Returns the boost offset (x ortho size).
+    Vector2 UpdateSpeedCamera(float dt) {
+        Vector2 velocity = Vector2.zero, steer = Vector2.zero;
+        var ship = JuiceCoordinator.SpeedCameraOn && LevelManager.Instance != null ? LevelManager.Instance.Ship : null;
+        if (ship != null) {
+            if (movement == null || movement.gameObject != ship.gameObject) ship.TryGetComponent(out movement);
+            velocity = ship.linearVelocity / cruiseSpeed; // 1 = cruising
+            if (movement != null && LevelGate.IsPlaying) steer = Vector2.ClampMagnitude(movement.Thrust, 1f);
+        }
+        if (dt > 0f) {
+            surgeT += dt;
+            Vector2 ahead = Vector2.ClampMagnitude(Vector2.Lerp(velocity, steer, lookAheadSteer), 1f) * lookAheadMax;
+            if (surgeT > surgeRise) look = Vector2.SmoothDamp(look, ahead, ref lookVelocity, lookAheadTime, Mathf.Infinity, dt); // waits while the ship surges
+            speedOut = Mathf.SmoothDamp(speedOut, speedZoom * Mathf.SmoothStep(0f, 1f, velocity.magnitude), ref speedOutVelocity, speedZoomTime, Mathf.Infinity, dt);
+            // Leans into a change of direction and levels out once the ship flies where it steers
+            float turn = steer.sqrMagnitude > 0.01f ? Mathf.Clamp(steer.x - velocity.x, -1.5f, 1.5f) / 1.5f : 0f;
+            lean = Mathf.SmoothDamp(lean, -steerRoll * turn, ref leanVelocity, steerRollTime, Mathf.Infinity, dt);
+        }
+        if (surgeT >= surgeRise + surgeReturn) return Vector2.zero;
+        float k = surgeT < surgeRise ? 1f - Mathf.Pow(1f - surgeT / surgeRise, 2f) : 1f - Mathf.SmoothStep(0f, 1f, (surgeT - surgeRise) / surgeReturn);
+        return surgeDir * (-surgeDistance * k);
     }
 
     // If nobody moved the camera since our last write, take our offset back out; otherwise a follower already

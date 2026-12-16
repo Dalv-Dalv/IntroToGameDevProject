@@ -5,6 +5,7 @@ using UnityEngine;
 // - every enemy latched onto this ship: urgent, fast-pulsing magenta, right above the latch
 // - the closest engaged enemies (EnemyBrain.Engaged, layer 13): softer amber -> red pips on their bearing
 // Reads only HullAttacher / EnemyBrain, so any enemy type built on them gets pings with no setup.
+// Nearest (the crew looks at it) and InCombat (the music follows it) keep working with the pings switched off.
 [DefaultExecutionOrder(200)] // after everything moved this frame
 public class ThreatPings : MonoBehaviour {
     [SerializeField] float radius = 10.8f;       // from the ship's center (the hull is 9.65, the shield starts at 11)
@@ -30,9 +31,16 @@ public class ThreatPings : MonoBehaviour {
     readonly List<(EnemyBrain brain, float distance)> engaged = new();
     float scanTimer;
 
+    public static Vector2? Nearest { get; private set; }  // closest latched or engaged enemy
+    public static bool InCombat => Nearest.HasValue;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => Nearest = null;
+
     void Awake() => ship = GetComponent<Rigidbody2D>();
 
     void OnDisable() {
+        Nearest = null;
         foreach (var p in pings) if (p.root != null) p.root.gameObject.SetActive(false);
     }
 
@@ -44,8 +52,10 @@ public class ThreatPings : MonoBehaviour {
         float dt = Time.deltaTime;
         foreach (var p in pings) p.wanted = false;
 
-        if (JuiceCoordinator.ThreatPingsOn && LevelGate.IsPlaying && JuiceVfx.CapsuleSprite != null) {
-            Scan(dt);
+        bool playing = LevelGate.IsPlaying;
+        if (playing) Scan(dt);
+        FindNearest(playing);
+        if (JuiceCoordinator.ThreatPingsOn && playing && JuiceVfx.CapsuleSprite != null) {
             foreach (var a in HullAttacher.Attached) {
                 if (a != null && a.AttachedShip == ship) Want(a, true);
             }
@@ -58,6 +68,13 @@ public class ThreatPings : MonoBehaviour {
     }
 
     static bool IsLatched(Component enemy) => enemy.TryGetComponent(out HullAttacher a) && a.IsAttached;
+
+    void FindNearest(bool playing) {
+        Nearest = null;
+        if (!playing) return;
+        foreach (var a in HullAttacher.Attached) if (a != null && a.AttachedShip == ship) { Nearest = a.transform.position; return; }
+        foreach (var (brain, _) in engaged) if (brain != null && brain.CurrentState == EnemyBrain.State.Engaged) { Nearest = brain.transform.position; return; } // sorted by distance
+    }
 
     void Scan(float dt) {
         scanTimer -= dt;

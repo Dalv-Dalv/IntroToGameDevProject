@@ -1575,7 +1575,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4338591792050826952, guid: d124df0f08565c4488f1bce06ae95f20, type: 3}
       propertyPath: m_LinearDamping
-      value: 2
+      value: 2.75
       objectReference: {fileID: 0}
     - target: {fileID: 6689195548759738797, guid: d124df0f08565c4488f1bce06ae95f20, type: 3}
       propertyPath: m_IsActive
