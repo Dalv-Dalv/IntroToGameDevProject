@@ -5,6 +5,15 @@
 .hud-root { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 .fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 
+/* ---- Damage vignette (first child, so everything else draws on top; texture, tint and opacity from ShipHud.cs) ---- */
+.vignette {
+    /* Slightly larger than the screen: keeps the rim thin, with its strongest part just off screen */
+    position: absolute; left: -4%; top: -4%; right: -4%; bottom: -4%;
+    background-size: 100% 100%;
+    opacity: 0;
+    display: none;
+}
+
 .hull__title, .hull__value, .banner__title, .banner__sub, .prompt__key, .prompt__verb {
     -unity-font-definition: url("../MainMenu/Fonts/RussoOne-Regular.ttf");
 }
@@ -107,6 +116,31 @@
     margin-top: -6px;
     rotate: 45deg;
     background-color: #26ffd9;
+}
+
+/* ---- Goal arrow (zero-size pivot, placed and rotated from ShipHud.cs; points right at 0 degrees) ---- */
+.goal { position: absolute; width: 0; height: 0; display: none; }
+.goal__chevron {
+    position: absolute;
+    left: -22px; top: -22px;
+    width: 44px; height: 44px;
+    rotate: 45deg;
+    border-top-width: 9px; border-right-width: 9px;
+    border-top-right-radius: 5px;
+    border-color: #a6ffe6;
+}
+.goal__chevron--glow {
+    left: -28px; top: -28px;
+    width: 56px; height: 56px;
+    border-top-width: 21px; border-right-width: 21px;
+    border-top-right-radius: 11px;
+    border-color: rgba(38, 255, 217, 0.28);
+}
+.goal__chevron--tail {
+    left: -42px; top: -16px;
+    width: 32px; height: 32px;
+    border-top-width: 6px; border-right-width: 6px;
+    border-color: rgba(255, 209, 102, 0.9);
 }
 
 /* ---- Win / lose banner ---- */

@@ -8,11 +8,19 @@ using UnityEngine.UIElements;
 //   a spring shake, and a pulsing red "HULL CRITICAL" state below 30 %.
 // - Console prompts: a keycap with the player's interact key, in their color, above the console they're looking at.
 // - Win/lose banners that slam in with a spring.
+// - Damage vignette: colored screen edges under everything else in the HUD (JuiceCamera.Vignette pulses it). Drawn here
+//   because the vision mask blacks out anything the camera renders outside the cone.
+// - Goal arrow: a mint chevron that circles the ship and points at the exit (GoalZone) while it is off screen.
 // The top-left corner is left empty on purpose (Teammate 4's Light counter).
 [RequireComponent(typeof(UIDocument))]
 public class ShipHud : MonoBehaviour {
     [SerializeField] float lowHealth = 0.3f;
     [SerializeField] float chunkHold = 0.4f;
+    [SerializeField] float goalArrowRadius = 15f; // world units from the ship's center (outside the shield and the threat pings)
+
+    [Header("Vignette pulse (screen edges)")]
+    [SerializeField] float vignetteFadePerSecond = 2.5f;
+    [SerializeField] float vignetteOpacity = 1.25f; // drawn after Bloom, so it needs a bit more opacity than its intensity
 
     static readonly Color Turquoise = new(0.15f, 1f, 0.85f);
     static readonly Color Amber = new(1f, 0.75f, 0.25f);
@@ -23,6 +31,13 @@ public class ShipHud : MonoBehaviour {
     class Prompt { public VisualElement root, caret; public Label key, verb; public float scale, vel; public bool seen; }
 
     Damageable hull;
+    Rigidbody2D ship;
+    GoalZone goal;
+    float goalAlpha;
+    VisualElement goalArrow;
+    VisualElement vignette;
+    Texture2D vignetteTexture;
+    float vignetteAmount, vignettePeak;
     VisualElement root, prompts, hullBox, glowBox, frame, fill, chunk, flash, pip, banner, band, bannerContent;
     Label hullTitle, hullValue, bannerTitle, bannerSub;
     readonly Dictionary<CrewJuice, Prompt> promptMap = new();
@@ -43,6 +58,12 @@ public class ShipHud : MonoBehaviour {
         hull = shipHealth;
         if (hull != null) lastFrac = shown = chunkFrac = Fraction;
         if (hullBox != null) hullBox.style.display = hull != null ? DisplayStyle.Flex : DisplayStyle.None;
+    }
+
+    // Never called in JuiceTestScene; without a goal the arrow stays hidden
+    public void TrackGoal(Rigidbody2D shipBody, GoalZone goalZone) {
+        ship = shipBody;
+        goal = goalZone;
     }
 
     float Fraction => hull != null && hull.MaxHealth > 0f ? Mathf.Clamp01(hull.Health / hull.MaxHealth) : 0f;
@@ -67,6 +88,10 @@ public class ShipHud : MonoBehaviour {
         pip = root.Q(className: "hull__pip");
         hullTitle = root.Q<Label>("hull-title");
         hullValue = root.Q<Label>("hull-value");
+        goalArrow = root.Q("goal-arrow");
+        vignette = root.Q("vignette");
+        if (vignetteTexture == null) vignetteTexture = BuildVignetteTexture();
+        if (vignette != null) vignette.style.backgroundImage = vignetteTexture;
         banner = root.Q("banner");
         band = root.Q("banner-band");
         bannerContent = root.Q("banner-content");
@@ -79,6 +104,48 @@ public class ShipHud : MonoBehaviour {
     void OnDisable() {
         if (Instance == this) Instance = null;
         LevelManager.ShowResultText = true;
+    }
+
+    void OnDestroy() {
+        if (vignetteTexture != null) Destroy(vignetteTexture);
+    }
+
+    // --- Vignette -------------------------------------------------------------------------------------------
+
+    // Stronger pulses override weaker ones
+    public void PulseVignette(float intensity, Color color) {
+        if (vignette == null || intensity < vignettePeak * vignetteAmount) return;
+        vignettePeak = Mathf.Clamp01(intensity);
+        vignetteAmount = 1f;
+        vignette.style.unityBackgroundImageTintColor = new Color(color.r, color.g, color.b, 1f);
+    }
+
+    void UpdateVignette(float dt) {
+        if (vignette == null) return;
+        vignetteAmount = Mathf.Max(0f, vignetteAmount - vignetteFadePerSecond * dt);
+        float w = vignetteAmount * vignetteAmount * (3f - 2f * vignetteAmount) * vignettePeak; // smooth tail
+        vignette.style.opacity = Mathf.Clamp01(w * vignetteOpacity);
+        vignette.style.display = w > 0.001f ? DisplayStyle.Flex : DisplayStyle.None;
+    }
+
+    // Transparent center, soft white edges; tinted per pulse
+    static Texture2D BuildVignetteTexture() {
+        const int n = 128;
+        var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = "JuiceEdgeGlow", wrapMode = TextureWrapMode.Clamp };
+        var px = new Color32[n * n];
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
+                // Rounded-box distance: hugs the screen edges instead of making an oval
+                float d = Mathf.Pow(Mathf.Pow(Mathf.Abs(u), 4f) + Mathf.Pow(Mathf.Abs(v), 4f), 0.25f);
+                float a = Mathf.Clamp01((d - 0.7f) / 0.3f);
+                a *= a; // ease-in: a thin rim that is strongest at the very edge
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+            }
+        }
+        tex.SetPixels32(px);
+        tex.Apply(false, true);
+        return tex;
     }
 
     // --- Banner ---------------------------------------------------------------------------------------------
@@ -139,7 +206,9 @@ public class ShipHud : MonoBehaviour {
         if (root == null) return;
         float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
         time += dt;
+        UpdateVignette(dt);
         UpdateHull(dt);
+        UpdateGoalArrow(dt);
         UpdatePrompts(dt);
         UpdateBanner(dt);
     }
@@ -192,6 +261,28 @@ public class ShipHud : MonoBehaviour {
         float s = 1f + (danger ? 0.025f * pulse : 0f) + flashAmt * 0.03f;
         hullBox.style.scale = new Scale(new Vector3(s, s, 1f));
         hullBox.style.translate = new Translate(shakePos.x, shakePos.y);
+    }
+
+    void UpdateGoalArrow(float dt) {
+        if (goalArrow == null) return;
+        var cam = Camera.main;
+        bool show = false;
+        if (goal != null && ship != null && cam != null && root.panel != null && JuiceCoordinator.GoalArrowOn && LevelGate.IsPlaying) {
+            Vector3 view = cam.WorldToViewportPoint(goal.transform.position);
+            show = view.x < 0f || view.x > 1f || view.y < 0f || view.y > 1f;
+
+            // Keep aiming while it fades out
+            Vector2 center = ship.transform.position;
+            Vector2 dir = ((Vector2)goal.transform.position - center).normalized;
+            float bob = Mathf.Sin(time * 5f) * 0.5f;
+            Vector2 pos = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, center + dir * (goalArrowRadius + bob), cam);
+            goalArrow.style.left = pos.x;
+            goalArrow.style.top = pos.y;
+            goalArrow.style.rotate = new Rotate(Angle.Degrees(-Vector2.SignedAngle(Vector2.right, dir))); // UI y points down
+        }
+        goalAlpha = Mathf.MoveTowards(goalAlpha, show ? 1f : 0f, dt * 4f);
+        goalArrow.style.opacity = goalAlpha;
+        goalArrow.style.display = goalAlpha > 0f ? DisplayStyle.Flex : DisplayStyle.None;
     }
 
     void UpdatePrompts(float dt) {

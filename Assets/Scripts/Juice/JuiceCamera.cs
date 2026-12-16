@@ -5,8 +5,7 @@ using UnityEngine;
 // Shake blends a slow, heavy sway with a lighter fast rattle (watery weight rather than jitter).
 // Each LateUpdate it first removes last frame's offset (unless a follower already rewrote the transform),
 // so it works with or without a follower and always returns exactly to rest. Unscaled time: works during hitstop.
-// The "vignette" is a code-built screen-edge glow sprite on the camera: a post-processing Vignette only darkens
-// toward its color, which is invisible on the black space background.
+// Vignette() only forwards to ShipHud, which draws the pulse above the vision mask.
 [DefaultExecutionOrder(1000)]
 [RequireComponent(typeof(Camera))]
 public class JuiceCamera : MonoBehaviour {
@@ -31,10 +30,6 @@ public class JuiceCamera : MonoBehaviour {
     [SerializeField] float lookAheadMax = 0.08f;    // x ortho size
     [SerializeField] float lookAheadSharpness = 3f;
 
-    [Header("Vignette pulse (screen-edge glow)")]
-    [SerializeField] float vignetteFadePerSecond = 2.5f;
-    [SerializeField] float vignetteGlow = 1.4f; // HDR multiplier on the edge color, so it blooms slightly
-
     public static JuiceCamera Main { get; private set; }
 
     Camera cam;
@@ -48,12 +43,6 @@ public class JuiceCamera : MonoBehaviour {
     Vector3 appliedOffset, lastPosition;
     float appliedRoll;
     Quaternion lastRotation;
-
-    SpriteRenderer edge;
-    Texture2D edgeTexture;
-    Sprite edgeSprite;
-    Color vignetteColor = Color.red;
-    float vignetteAmount, vignettePeak;
 
     public float BaseSize { get => baseSize; set => baseSize = Mathf.Max(0.01f, value); }
     float Size => cam.orthographic ? baseSize : 10f;
@@ -81,13 +70,10 @@ public class JuiceCamera : MonoBehaviour {
         Main.zoomVelocity += amount * Main.Omega;
     }
 
-    // Pulse a vignette in `color` that fades out. Stronger pulses override weaker ones.
+    // Pulse the screen edges in `color`; fades out. Drawn by ShipHud, so it does nothing in scenes without one.
     public static void Vignette(float intensity, Color color) {
-        if (Main == null || !JuiceCoordinator.Enabled) return;
-        if (intensity < Main.vignettePeak * Main.vignetteAmount) return;
-        Main.vignettePeak = Mathf.Clamp01(intensity);
-        Main.vignetteAmount = 1f;
-        Main.vignetteColor = color;
+        if (ShipHud.Instance == null || !JuiceCoordinator.Enabled) return;
+        ShipHud.Instance.PulseVignette(intensity, color);
     }
 
     float Omega => 2f * Mathf.PI * springFrequency;
@@ -97,7 +83,6 @@ public class JuiceCamera : MonoBehaviour {
         baseSize = cam.orthographicSize;
         seed = Random.value * 100f;
         Main = this;
-        BuildEdgeGlow();
     }
 
     void OnEnable() => Main = this;
@@ -105,43 +90,10 @@ public class JuiceCamera : MonoBehaviour {
     void OnDisable() {
         RemoveAppliedOffset(force: true);
         if (cam != null && cam.orthographic) cam.orthographicSize = baseSize;
-        if (edge != null) edge.enabled = false;
     }
 
     void OnDestroy() {
         if (Main == this) Main = null;
-        if (edge != null) Destroy(edge.gameObject);
-        if (edgeSprite != null) Destroy(edgeSprite);
-        if (edgeTexture != null) Destroy(edgeTexture);
-    }
-
-    // Transparent center, soft colored edges; stretched over the view every frame
-    void BuildEdgeGlow() {
-        const int n = 128;
-        edgeTexture = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = "JuiceEdgeGlow", wrapMode = TextureWrapMode.Clamp };
-        var px = new Color32[n * n];
-        for (int y = 0; y < n; y++) {
-            for (int x = 0; x < n; x++) {
-                float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
-                // Rounded-box distance: hugs the screen edges instead of making an oval
-                float d = Mathf.Pow(Mathf.Pow(Mathf.Abs(u), 4f) + Mathf.Pow(Mathf.Abs(v), 4f), 0.25f);
-                float a = Mathf.Clamp01((d - 0.7f) / 0.3f);
-                a *= a; // ease-in: a thin rim that is strongest at the very edge
-                px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255f));
-            }
-        }
-        edgeTexture.SetPixels32(px);
-        edgeTexture.Apply(false, true);
-        edgeSprite = Sprite.Create(edgeTexture, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
-
-        var go = new GameObject("JuiceEdgeGlow");
-        go.transform.SetParent(transform, false);
-        go.transform.localPosition = new Vector3(0f, 0f, cam.nearClipPlane + 1f);
-        edge = go.AddComponent<SpriteRenderer>();
-        edge.sprite = edgeSprite;
-        if (JuiceVfx.SpriteMaterial != null) edge.sharedMaterial = JuiceVfx.SpriteMaterial;
-        edge.sortingOrder = 32000;
-        edge.enabled = false;
     }
 
     void LateUpdate() {
@@ -190,8 +142,6 @@ public class JuiceCamera : MonoBehaviour {
         lastPosition = transform.position;
         lastRotation = transform.rotation;
         hasApplied = true;
-
-        UpdateVignette(dt);
     }
 
     // If nobody moved the camera since our last write, take our offset back out; otherwise a follower already
@@ -217,18 +167,5 @@ public class JuiceCamera : MonoBehaviour {
             x = Vector2.zero;
             v = Vector2.zero;
         }
-    }
-
-    void UpdateVignette(float dt) {
-        if (edge == null) return;
-        vignetteAmount = Mathf.Max(0f, vignetteAmount - vignetteFadePerSecond * dt);
-        float w = vignetteAmount * vignetteAmount * (3f - 2f * vignetteAmount) * vignettePeak; // smooth tail
-        edge.enabled = w > 0.001f;
-        if (!edge.enabled) return;
-        float h = cam.orthographic ? cam.orthographicSize * 2f : 20f;
-        edge.transform.localScale = new Vector3(h * cam.aspect * 1.08f, h * 1.08f, 1f); // a bit oversized for shake/roll
-        Color c = vignetteColor * vignetteGlow;
-        c.a = w;
-        edge.color = c;
     }
 }

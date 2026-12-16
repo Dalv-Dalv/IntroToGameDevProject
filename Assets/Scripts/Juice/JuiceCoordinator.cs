@@ -35,6 +35,8 @@ public class JuiceCoordinator : MonoBehaviour {
     [SerializeField] bool enableInteriorReactions = true;
     [Tooltip("Chevrons around the hull pointing at latched and engaged enemies")]
     [SerializeField] bool enableThreatPings = true;
+    [Tooltip("HUD arrow around the ship pointing at the level's exit while it is off screen")]
+    [SerializeField] bool enableGoalArrow = true;
     [Tooltip("Quiet deep-ocean loop in gameplay scenes")]
     [SerializeField] bool enableUnderwaterAmbience = true;
     [SerializeField, Range(0f, 1f)] float ambienceVolume = 0.12f;
@@ -46,6 +48,7 @@ public class JuiceCoordinator : MonoBehaviour {
     public static bool TurretAimSightOn => Enabled && Instance != null && Instance.enableTurretAimSight;
     public static bool InteriorReactionsOn => Enabled && Instance != null && Instance.enableInteriorReactions;
     public static bool ThreatPingsOn => Enabled && Instance != null && Instance.enableThreatPings;
+    public static bool GoalArrowOn => Enabled && Instance != null && Instance.enableGoalArrow;
     public static bool SceneFadeOn => Enabled && Instance != null && Instance.enableSceneFade;
 
     [Header("Gameplay-affecting (documented in MERGE_GUIDE.md)")]
@@ -268,10 +271,10 @@ public class JuiceCoordinator : MonoBehaviour {
             if (d.gameObject.layer == EnemyLayer) CacheEnemyColor(d.gameObject);
         }
         foreach (var player in FindObjectsByType<PlayerInteract>()) AddCrew(player.gameObject);
-        SpawnHud(level);
+        SpawnHud(level, sandbox);
     }
 
-    void SpawnHud(LevelManager level) {
+    void SpawnHud(LevelManager level, bool sandbox) {
         if (hudLayout == null || hudPanel == null || ShipHud.Instance != null) return;
         // Created in the active scene, so it goes away with it
         var go = new GameObject("JuiceShipHud");
@@ -280,6 +283,7 @@ public class JuiceCoordinator : MonoBehaviour {
         doc.visualTreeAsset = hudLayout;
         var hud = go.AddComponent<ShipHud>();
         hud.Init(level.Ship != null ? level.Ship.GetComponent<Damageable>() : null);
+        if (!sandbox) hud.TrackGoal(level.Ship, FindAnyObjectByType<GoalZone>());
     }
 
     void ClearSceneState() {

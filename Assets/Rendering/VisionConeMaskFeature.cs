@@ -6,13 +6,16 @@ using UnityEngine.Rendering.RenderGraphModule.Util;
 
 public class VisionConeMaskFeature : ScriptableRendererFeature {
     public Color shadowColor = Color.black;
+    [Tooltip("Hidden/2D/VisionConeScreenMask. Must be assigned here, or builds strip the shader")]
+    [SerializeField] Shader maskShader;
 
     static readonly int globalShadowColorID = Shader.PropertyToID("_GlobalShadowColor");
     Material maskMaterial;
     VisionMaskPass maskPass;
 
     public override void Create() {
-        Shader shader = Shader.Find("Hidden/2D/VisionConeScreenMask");
+        Shader shader = maskShader != null ? maskShader : Shader.Find("Hidden/2D/VisionConeScreenMask");
+        CoreUtils.Destroy(maskMaterial); // Create also runs on every Inspector change
         if (shader != null)
             maskMaterial = CoreUtils.CreateEngineMaterial(shader);
 
@@ -22,10 +25,12 @@ public class VisionConeMaskFeature : ScriptableRendererFeature {
     }
 
     public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData) {
-        if (maskMaterial == null || renderingData.cameraData.isPreviewCamera)
+        // SpriteVisionMaskedLit reads this too, so set it even when the mask is skipped
+        Shader.SetGlobalColor(globalShadowColorID, shadowColor);
+
+        if (maskMaterial == null || renderingData.cameraData.cameraType != CameraType.Game || !VisionConeSource.HasActive)
             return;
 
-        Shader.SetGlobalColor(globalShadowColorID, shadowColor);
         maskPass.Setup(maskMaterial);
         renderer.EnqueuePass(maskPass);
     }

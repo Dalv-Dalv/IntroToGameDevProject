@@ -2,6 +2,12 @@
     <Style src="ShipHud.uss" />
     <!-- Juice combat HUD. The top-left corner is deliberately left empty for the Light counter (Teammate 4). -->
     <ui:VisualElement name="hud-root" class="hud-root" picking-mode="Ignore">
+        <ui:VisualElement name="vignette" class="vignette" picking-mode="Ignore" />
+        <ui:VisualElement name="goal-arrow" class="goal" picking-mode="Ignore">
+            <ui:VisualElement class="goal__chevron goal__chevron--glow" picking-mode="Ignore" />
+            <ui:VisualElement class="goal__chevron" picking-mode="Ignore" />
+            <ui:VisualElement class="goal__chevron goal__chevron--tail" picking-mode="Ignore" />
+        </ui:VisualElement>
         <ui:VisualElement name="prompts" class="fill" picking-mode="Ignore" />
 
         <ui:VisualElement name="hull" class="hull" picking-mode="Ignore">

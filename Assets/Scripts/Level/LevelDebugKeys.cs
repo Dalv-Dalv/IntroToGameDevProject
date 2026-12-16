@@ -5,9 +5,11 @@ using UnityEngine.InputSystem;
 public class LevelDebugKeys : MonoBehaviour {
     void Update() {
         var kb = Keyboard.current;
-        if (!Debug.isDebugBuild || kb == null) return;
+        var level = LevelManager.Instance;
+        if (!Debug.isDebugBuild || kb == null || level == null) return;
 
-        if (kb.f9Key.wasPressedThisFrame) LevelManager.Instance.Complete();
-        if (kb.f10Key.wasPressedThisFrame) LevelManager.Instance.Fail();
+        // Winning needs a map node to complete, losing just starts a new run
+        if (kb.f9Key.wasPressedThisFrame && RunManager.State?.PendingNode != null) level.Complete();
+        if (kb.f10Key.wasPressedThisFrame) level.Fail();
     }
 }

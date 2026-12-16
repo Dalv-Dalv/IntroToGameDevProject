@@ -449,7 +449,7 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
   frame; stops by itself). Clip source, first match wins: Inspector override → a file in **`Resources/Juice/Sfx/`** named
   after the `Sfx` enum (`Shoot.wav`, `ShipHit.ogg`; names in its README) → **`JuiceSynth`** (27 generated sounds).
 - **`JuiceCamera`** (added to `Camera.main`, order 1000, after the follower) — `Shake(trauma)`, `Kick(dir, strength)`,
-  `ZoomPunch(amount)`, `Vignette(intensity, color)`. The vignette is a sprite, so the vision mask hides most of it.
+  `ZoomPunch(amount)`, `Vignette(intensity, color)`. `ShipHud` draws the vignette (above the vision mask), so it does nothing without a HUD.
 - **`JuiceTime`** — `Hitstop(seconds)`, `SlowMo(scale, seconds)`, `ResetTime()`. The only writer of `Time.timeScale`.
 - **`JuiceVfx`** — pooled, built in code, no `Light2D`. `Explosion`, `Impact`, `Burst`, `Motes`, `Bubbles`, `Debris`, `Smoke`,
   `Ring`, `GlowRing`, `Flash`, `Alert`, `Implode`, `ShipBurst` (moves with the ship) + the colour palette. Glow needs Bloom.
@@ -560,9 +560,9 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 | 21 | **The shield isn't in the ship's hierarchy at runtime** (it unparents in `Awake`). | Use `ShieldModule.Covering(ship, point)`, not `GetComponentInChildren`. |
 | 22 | **The press that grabs a console is still held** when its module first sees `currentInteractInput`. | Ignore that press, as `MovementModule` and `ShieldModule` do. |
 | 23 | **Time scale:** hitstop and slow-mo change `Time.timeScale`, so `deltaTime` can be 0. | Never divide by `deltaTime` unguarded; UI and camera effects use unscaled time. Don't write `timeScale` outside `JuiceTime`. |
-| 24 | **LateUpdate order:** follower (0) → `JuiceCamera` (1000) → `JuiceAbyss` (1100). `ParallaxLayer2D` is also at 0, so it can lag the shake by a frame. | Scripts that need the final camera position run after 1000. |
-| 25 | **Sorting:** cave `Background` −81, ambient particles −98 to −96 (so hidden behind it in `SampleScene`), hull 0–2, effects about 50. | Keep new backgrounds below −81. |
-| 26 | Bloom, Tonemapping and SplitToning are off in `SampleScene`'s volume profile. MSAA is 8x, set on the **URP asset** (URP ignores the Quality settings value). | Planned for Phase 3. |
+| 24 | **LateUpdate order:** follower (0) → `JuiceCamera` (1000) → `ParallaxLayer2D` (1050) → `JuiceAbyss` (1100). | Scripts that need the final camera position run after 1000. |
+| 25 | **Sorting:** cave `Background` −81, ambient particles −78 to −76 (−98 to −96 in `JuiceTestScene`), `CaveRock` −10, hull 0–2, effects about 50. | Keep new backgrounds at −81 or below. |
+| 26 | `SampleScene`'s volume profile has Bloom on (1.24 / 0.5 / 0.7), Tonemapping and SplitToning off. MSAA is 2x, set on the **URP asset** (URP ignores the Quality settings value). | Change MSAA on the asset, not in Quality settings. |
 | 27 | Unity 6000.6: `Object.GetInstanceID()` is a compile error and `FindObjectsSortMode` overloads warn. | Key dictionaries by the object; call `FindObjectsByType<T>()`. |
 
 ### Test sandbox: `EnemyTestScene`

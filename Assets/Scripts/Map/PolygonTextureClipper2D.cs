@@ -1,15 +1,20 @@
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
+using UnityEngine.Rendering.Universal;
 #endif
 
+// Fills a PolygonCollider2D with a tiling texture (cave rocks). The collider is the only shape to edit: in Edit Mode the
+// mesh and the ShadowCaster2D follow it automatically. UVs are world-space, so overlapping rocks join without a seam.
+// Reshape the points instead of scaling the object, and don't add a Rigidbody2D (CreateMesh would stop being world-space).
 [ExecuteAlways]
 [RequireComponent(typeof(PolygonCollider2D))]
 [RequireComponent(typeof(MeshFilter))]
 [RequireComponent(typeof(MeshRenderer))]
 public class PolygonTextureClipper2D : MonoBehaviour {
-    [Header("Texture Tiling")] 
-    [SerializeField] Vector2 uvScale = new Vector2(0.25f, 0.25f);
+    [Header("Texture Tiling")]
+    [Tooltip("Texture repeats per world unit")]
+    [SerializeField] Vector2 uvScale = new Vector2(0.06f, 0.06f);
 
     [SerializeField] Vector2 uvOffset = Vector2.zero;
 
@@ -22,28 +27,18 @@ public class PolygonTextureClipper2D : MonoBehaviour {
     MeshFilter meshFilter;
     MeshRenderer meshRenderer;
     Mesh generatedMesh;
-    bool rebuildQueued;
 
     void OnEnable() {
-        CacheComponents();
         RebuildMesh();
     }
 
-    void OnValidate() {
-#if UNITY_EDITOR
-        if (rebuildQueued)
-            return;
+    // Also runs before a domain reload, which would lose the reference and leak the mesh
+    void OnDisable() {
+        ReleaseMesh();
+    }
 
-        rebuildQueued = true;
-        EditorApplication.delayCall += () => {
-            if (this == null)
-                return;
-
-            rebuildQueued = false;
-            CacheComponents();
-            RebuildMesh();
-        };
-#endif
+    void OnDestroy() {
+        ReleaseMesh();
     }
 
     void CacheComponents() {
@@ -55,24 +50,28 @@ public class PolygonTextureClipper2D : MonoBehaviour {
     [ContextMenu("Rebuild Mesh")]
     public void RebuildMesh() {
         CacheComponents();
+        ReleaseMesh();
 
         if (polyCollider == null || meshFilter == null)
             return;
 
-        if (generatedMesh != null) {
-            if (Application.isPlaying) Destroy(generatedMesh);
-            else DestroyImmediate(generatedMesh);
-            generatedMesh = null;
-        }
+        Physics2D.SyncTransforms(); // CreateMesh reads the physics pose, which lags behind a just-moved transform
 
-        // Generate local-space mesh matching the PolygonCollider2D (supports holes/multiple paths)
+#if UNITY_EDITOR
+        builtShape = polyCollider.GetShapeHash();
+        builtMatrix = transform.localToWorldMatrix;
+        SyncShadowShape();
+#endif
+
+        // Matches the PolygonCollider2D, holes and multiple paths included
         generatedMesh = polyCollider.CreateMesh(false, false);
         if (generatedMesh == null)
             return;
 
         generatedMesh.name = "PolygonClippedMesh";
+        generatedMesh.hideFlags = HideFlags.DontSave; // rebuilt on load, never stored in scenes or prefabs
 
-        // Project planar UVs so textures repeat seamlessly across the polygon
+        // Without a Rigidbody2D, CreateMesh returns world positions: use them for the UVs, then convert them to local
         Vector3[] vertices = generatedMesh.vertices;
         Vector2[] uvs = new Vector2[vertices.Length];
         for (int i = 0; i < vertices.Length; i++) {
@@ -80,8 +79,12 @@ public class PolygonTextureClipper2D : MonoBehaviour {
                 vertices[i].x * uvScale.x + uvOffset.x,
                 vertices[i].y * uvScale.y + uvOffset.y
             );
+            vertices[i].z = transform.position.z;
+            vertices[i] = transform.InverseTransformPoint(vertices[i]);
         }
+        generatedMesh.vertices = vertices;
         generatedMesh.uv = uvs;
+        generatedMesh.RecalculateBounds();
 
         meshFilter.sharedMesh = generatedMesh;
 
@@ -91,10 +94,60 @@ public class PolygonTextureClipper2D : MonoBehaviour {
         }
     }
 
-    void OnDestroy() {
-        if (!generatedMesh) return;
-        if (Application.isPlaying) Object.Destroy(generatedMesh);
-        else Object.DestroyImmediate(generatedMesh);
+    void ReleaseMesh() {
+        if (generatedMesh == null) return;
+        if (Application.isPlaying) Destroy(generatedMesh);
+        else DestroyImmediate(generatedMesh);
         generatedMesh = null;
     }
+
+#if UNITY_EDITOR
+    uint builtShape;
+    Matrix4x4 builtMatrix;
+    bool rebuildQueued;
+
+    void OnValidate() {
+        if (rebuildQueued)
+            return;
+
+        rebuildQueued = true;
+        EditorApplication.delayCall += () => {
+            if (this == null)
+                return;
+
+            rebuildQueued = false;
+            if (isActiveAndEnabled) RebuildMesh();
+        };
+    }
+
+    // Edit Mode: follow the collider while it is being reshaped or moved
+    void Update() {
+        if (Application.isPlaying || polyCollider == null) return;
+        if (polyCollider.GetShapeHash() != builtShape || transform.localToWorldMatrix != builtMatrix) RebuildMesh();
+    }
+
+    // ShadowCaster2D has no public setter for its shape, so write the serialized path. It holds one outline (no holes)
+    void SyncShadowShape() {
+        if (Application.isPlaying || polyCollider.pathCount == 0 || !TryGetComponent(out ShadowCaster2D caster)) return;
+
+        Vector2[] points = polyCollider.GetPath(0);
+        Vector3[] current = caster.shapePath;
+        bool same = current != null && current.Length == points.Length;
+        for (int i = 0; same && i < points.Length; i++) same = (Vector2)current[i] == points[i] + polyCollider.offset;
+        if (same) return;
+
+        var data = new SerializedObject(caster);
+        var path = data.FindProperty("m_ShapePath");
+        path.arraySize = points.Length;
+        int hash = 17;
+        for (int i = 0; i < points.Length; i++) {
+            Vector3 point = points[i] + polyCollider.offset;
+            path.GetArrayElementAtIndex(i).vector3Value = point;
+            hash = unchecked(hash * 31 + point.GetHashCode());
+        }
+        data.FindProperty("m_ShapePathHash").intValue = hash; // a new hash makes the caster rebuild its shadow mesh
+        data.FindProperty("m_ShadowCastingSource").intValue = 1; // ShapeEditor: use the path above
+        data.ApplyModifiedPropertiesWithoutUndo();
+    }
+#endif
 }

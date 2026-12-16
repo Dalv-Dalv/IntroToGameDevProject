@@ -70,3 +70,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VisionConeMaskFeature
   m_Active: 1
   shadowColor: {r: 0, g: 0, b: 0, a: 1}
+  maskShader: {fileID: 4800000, guid: 2cf306babd2d3cd41b6a71035fc8e555, type: 3}

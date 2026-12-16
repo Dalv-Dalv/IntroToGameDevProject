@@ -35,14 +35,20 @@
    - The transparent ambient particles (marine snow, plankton, speed-streak bubbles) stay on in every gameplay scene.
      One click turns them off: `Resources/Juice/JuiceRoot` > `JuiceCoordinator` > **Enable Ambient Particles**.
      Decide together whether they suit the cavern map.
-   - The neon glow (shield, bolts, explosions, HUD-adjacent VFX) needs **Bloom**. If it's still off, re-enable it in
-     `SampleScene/Global Volume Profile`: Bloom `active = 1`, threshold **1.24**, intensity **0.5** (scatter 0.7).
-     Without it, everything still works but reads flat.
-   - `Spaceship_Juice` is a **variant** of `Spaceship.prefab`, so the ship's new `Light2D`s and `Custom_LightMasked`
-     materials flow into it automatically. The variant only adds the shield, its console, `Damageable`,
-     `FailLevelOnDeath` and `DamageFlash`. Re-check that its overrides list contains nothing else after the merge.
-   - Juice VFX use unlit/additive materials, so they stay visible outside the vision cone (by design: hits and
-     explosions should read). Tell us if that clashes with the darkness mechanic.
+   - The neon glow (shield, bolts, explosions, HUD-adjacent VFX) needs **Bloom**, which is on in
+     `SampleScene/Global Volume Profile`: threshold **1.24**, intensity **0.5**, scatter **0.7** (Tonemapping and SplitToning off).
+     If a merge turns it off, everything still works but reads flat.
+   - `Spaceship_Juice` is a **variant** of `Spaceship.prefab`, so the cave lights (`VisibilityCone`, `Light`), the fog particles
+     and the `Custom_LightMasked` materials flow into it automatically. Tune them on `Spaceship.prefab`, not on a scene instance.
+     The variant only adds the shield, its console, `Damageable`, `FailLevelOnDeath` and `DamageFlash`. Re-check that its
+     overrides list contains nothing else after the merge.
+   - **World-space juice VFX are masked outside the vision cone.** `VisionConeMaskFeature` blacks out the finished image wherever
+     the cone can't see, so unlit/additive materials make no difference: explosions, bolts, shield sparks and threat pings
+     behind a wall or out of range stay hidden, by design. Only overlay UI (the ship HUD, `OnGUI` text) always shows. That is
+     why `ShipHud` draws the red damage vignette.
+   - The mask only runs on Game cameras while a `VisionConeSource` is active (it sits on the ship's `VisibilityCone`). Scenes
+     without one (`MainMenu`, `MapScene`, `JuiceTestScene`) and the Scene view are never masked. To turn the darkness off in a
+     scene, disable that object and add a Global Light 2D.
 7. **Walls no longer kill on touch:** with `Spaceship_Juice` (it has a `Damageable`), the hull bounces off walls and loses
    15–25 HP, and a shield arc facing the wall bounces it for free. The plain `Spaceship` (no `Damageable`) keeps the instant
    fail. Tuning: `ShipCrashDetector` and `ShieldModule` Inspector fields. Layer 17 now also collides with Default (0) and Ground (6).

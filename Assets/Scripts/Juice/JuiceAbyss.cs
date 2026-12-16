@@ -1,7 +1,8 @@
 using UnityEngine;
 
 // Deep-sea backdrop, added as a child of the gameplay camera by JuiceCoordinator (only in scenes with a LevelManager).
-// Purely visual: no colliders, no physics, no Light2D. Sorting order -100 and below, so it stays behind everything.
+// Purely visual: no colliders, no physics, no Light2D. It always stays behind gameplay: the sandbox uses
+// sorting orders -100 to -96, real levels -78 to -76 (above the cave Background at -81, behind CaveRock at -10).
 // Two independent parts (see Attach):
 // - BACKDROP, sandbox only (JuiceTestScene): an opaque abyssal gradient (deep teal at the top -> near-black) and a few
 //   soft swaying light shafts. Real levels never get it, so it can't cover or clash with the team's map art/lighting.
@@ -14,6 +15,7 @@ using UnityEngine;
 [DefaultExecutionOrder(1100)] // after JuiceCamera, so the wrap uses this frame's camera pose
 public class JuiceAbyss : MonoBehaviour {
     public const int SortingOrder = -100;
+    const int LevelAmbientOrder = -78;
 
     [Header("Gradient")]
     [SerializeField] Color top = new(0.02f, 0.16f, 0.2f);
@@ -85,9 +87,10 @@ public class JuiceAbyss : MonoBehaviour {
         var nearMat = JuiceVfx.GlowMaterial(JuiceVfx.BubbleTexture, 1f);
         // Note: tile must exist before Seed places particles inside it
         tile = ViewSize() * 1.25f;
-        snow = BuildLayer("MarineSnow", snowMat, snowCount, snowParallax, SortingOrder + 2, false);
-        plankton = BuildLayer("Plankton", planktonMat, planktonCount, planktonParallax, SortingOrder + 3, false);
-        near = BuildLayer("NearBubbles", nearMat, nearCount, nearParallax, SortingOrder + 4, true);
+        int order = backdrop ? SortingOrder + 2 : LevelAmbientOrder;
+        snow = BuildLayer("MarineSnow", snowMat, snowCount, snowParallax, order, false);
+        plankton = BuildLayer("Plankton", planktonMat, planktonCount, planktonParallax, order + 1, false);
+        near = BuildLayer("NearBubbles", nearMat, nearCount, nearParallax, order + 2, true);
         Seed(snow, i => {
             snow.size[i] = Random.Range(0.12f, 0.32f);
             snow.drift[i] = new Vector2(Random.Range(-0.15f, 0.15f), Random.Range(-0.5f, -0.15f)); // sinks slowly

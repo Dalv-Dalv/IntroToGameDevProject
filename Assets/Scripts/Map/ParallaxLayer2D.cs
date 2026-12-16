@@ -1,5 +1,6 @@
 using UnityEngine;
 
+[DefaultExecutionOrder(1050)] // after JuiceCamera (1000), so the background follows this frame's shaken camera
 public class ParallaxLayer2D : MonoBehaviour {
     [Header("Depth Tuning")]
     [Tooltip("0 = world-locked (foreground speed), 0.5 = mid-ground depth, 1 = camera-locked (infinitely far away).")]
@@ -16,11 +17,7 @@ public class ParallaxLayer2D : MonoBehaviour {
     float textureUnitSizeY;
 
     void Start() {
-        if (cameraTransform == null && Camera.main != null) {
-            cameraTransform = Camera.main.transform;
-        }
-
-        lastCameraPosition = cameraTransform.position;
+        TryFindCamera();
 
         if (TryGetComponent<SpriteRenderer>(out var spriteRenderer) && spriteRenderer.sprite) {
             Sprite sprite = spriteRenderer.sprite;
@@ -30,8 +27,18 @@ public class ParallaxLayer2D : MonoBehaviour {
         }
     }
 
+    bool TryFindCamera() {
+        Camera cam = Camera.main;
+        if (cam == null)
+            return false;
+
+        cameraTransform = cam.transform;
+        lastCameraPosition = cameraTransform.position;
+        return true;
+    }
+
     void LateUpdate() {
-        if (!cameraTransform)
+        if (!cameraTransform && !TryFindCamera())
             return;
 
         Vector3 deltaMovement = cameraTransform.position - lastCameraPosition;

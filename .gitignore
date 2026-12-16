@@ -116,3 +116,6 @@ InitTestScene*.unity*
 # Local planning notes (not shared)
 /.plans/
 Assets/enemy.jpg.meta
+
+# Performance testing package, regenerated on test runs
+/[Aa]ssets/Resources/PerformanceTestRun*.json*
