@@ -25,6 +25,8 @@ public class PlayerMovement : MonoBehaviour {
     [SerializeField] float climbSpeed = 5f;
     [SerializeField] float ladderHorizontalMultiplier = 0.6f;
     [SerializeField] float ladderSnapSpeed = 14f;
+    [Tooltip("How far up/down the stick must be pushed to grab a ladder or drop through a platform. Keyboard diagonals are 0.71, so keep it below that.")]
+    [SerializeField, Range(0.1f, 0.7f)] float verticalIntent = 0.5f;
 
     [Header("Coyote Time Settings")]
     [SerializeField] float hangTime;
@@ -77,13 +79,13 @@ public class PlayerMovement : MonoBehaviour {
         Collider2D ladderCollider = GetLadderCollider();
         bool touchingLadder = ladderCollider;
 
-        if (!isUsingModule && !isClimbing && jumpBufferCounter > 0f && !onSolidGround && onOneWayPlatform && moveInput.y < -0.3f)
+        if (!isUsingModule && !isClimbing && jumpBufferCounter > 0f && !onSolidGround && onOneWayPlatform && moveInput.y < -verticalIntent)
             StartDropThrough();
         
 
         if (!isUsingModule && !isClimbing && touchingLadder && dropThroughTimer <= 0f) {
-            bool wantsClimbUp = moveInput.y > 0.3f;
-            bool wantsClimbDown = moveInput.y < -0.3f && !onSolidGround;
+            bool wantsClimbUp = moveInput.y > verticalIntent;
+            bool wantsClimbDown = moveInput.y < -verticalIntent && !onSolidGround;
 
             if (wantsClimbUp || wantsClimbDown) StartClimbing(ladderCollider);
         }
@@ -93,7 +95,7 @@ public class PlayerMovement : MonoBehaviour {
                 StopClimbing();
             } else if (jumpBufferCounter > 0f) {
                 jumpBufferCounter = 0f;
-                if (moveInput.y < -0.3f) {
+                if (moveInput.y < -verticalIntent) {
                     StopClimbing();
                     StartDropThrough();
                 } else {

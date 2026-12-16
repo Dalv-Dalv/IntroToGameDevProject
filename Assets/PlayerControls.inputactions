@@ -60,6 +60,17 @@
                     "isPartOfComposite": false
                 },
                 {
+                    "name": "",
+                    "id": "5b0d7f3e-9c4a-4f6e-8a21-3d7e6c1b9f42",
+                    "path": "<Gamepad>/dpad",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": ";Gamepad",
+                    "action": "Move",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
                     "name": "2D Vector",
                     "id": "088cf4c6-f21e-41a1-bf43-7bed59111f26",
                     "path": "2DVector(mode=1)",

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public class SpaceshipController : MonoBehaviour {
     [Header("Module References")] [SerializeField]
@@ -53,6 +54,7 @@ public class SpaceshipController : MonoBehaviour {
             );
         }
 
+        spaceshipController?.SetOperator(player.GetComponent<PlayerInput>());
         OnOperatorEntered(player);
         return true;
     }
@@ -62,6 +64,7 @@ public class SpaceshipController : MonoBehaviour {
 
         PlayerInteract previousOperator = CurrentOperator;
         CurrentOperator = null;
+        spaceshipController?.SetOperator(null);
         OnOperatorExited(previousOperator);
     }
 

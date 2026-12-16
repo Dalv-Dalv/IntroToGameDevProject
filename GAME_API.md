@@ -28,7 +28,7 @@ MapScene ──pick Level/Boss node──► SampleScene (gameplay) ──Comple
 
 | Scene (build order) | Key objects |
 |---|---|
-| `MainMenu` | `MainMenuController` (UI Toolkit): Play → `PlayerJoinScreen`; Controls = keyboard rebinding |
+| `MainMenu` | `MainMenuController` (UI Toolkit): Play → `PlayerJoinScreen`; Controls = keyboard + gamepad rebinding |
 | `PlayerJoinScreen` | `PlayerJoinManager` (maxPlayers 4), `JoinScreenController` |
 | `SampleScene` (= `SceneNames.Gameplay`) | Spaceship prefab, `LevelManager` + `LevelBootstrap`, `PlayerJoinManager` (maxPlayers 4), `LevelDebugKeys`, camera `SecondOrderFollower` |
 | `MapScene` | `MapView`, `MapCursor`, `MapCamera`, `MapPlayerSpawner`, `RunResultScreen`, `MapDebugView` |
@@ -140,6 +140,9 @@ ctor `DamageInfo(float amount, DamageType type = Generic, Vector2? sourcePos = n
   `flashOnBlocked` = true · `blockedColor` = (0.4, 0.8, 1). Restores colors captured in Awake.
 
 **`FailLevelOnDeath`** (RC Damageable) — `OnDied` → `LevelManager.Instance.Fail()` (null-safe). For the ship.
+
+**`GamepadRumbleOnDamage`** (RC Damageable) — `minStrength` 0.25, `maxStrength` 0.9, `duration` 0.2. `OnDamaged` →
+rumble every player's gamepad (scaled by damage / max HP); `OnDied` → long strong pulse. For the ship.
 
 **`LevelGate`** (static) — `bool IsPlaying` (LevelManager exists and State == Playing) · `Rigidbody2D Ship` (null unless
 Playing). Everything that moves/attacks/spawns/collects halts when `!IsPlaying`.
@@ -258,8 +261,9 @@ Prefab: `Prefabs/Pickups/Pickup_Light` (yellow orb, Light ×1). Projectile prefa
 ### Spaceship — `Assets/Scripts/Spaceship/`
 
 **`SpaceshipModule`** (abstract) — a ship system driven by a console.
-- Protected: `bool currentInteractInput`, `Vector2 currentMoveInput`.
-- API: `SetMoveInput(Vector2)` (clamped to length 1) · `SetInteractInput(bool)`.
+- Protected: `bool currentInteractInput`, `Vector2 currentMoveInput`, `PlayerInput currentOperator` (null when empty).
+- API: `SetMoveInput(Vector2)` (clamped to length 1) · `SetInteractInput(bool)` · `SetOperator(PlayerInput)` (called by
+  `SpaceshipController.TryOccupy/Release`).
 
 **`MovementModule : SpaceshipModule`** (RC Rigidbody2D, on the ship root) — `maxSpeed` = 8 (**prefab: 1000**). Each
 FixedUpdate: `AddForce(input · maxSpeed · mass · fixedDeltaTime)`. It is really a force scale: 1000 with damping 2.01 →
@@ -270,7 +274,7 @@ top speed ≈ 10 u/s.
   `centerPoint` (spawn + aim transform) · `minRotation` −50 → −74.5 · `maxRotation` 50 → 74.3 (each turret instance
   overrides these) · `gizmoRadius` 2 · `bullet` (Bullet.prefab).
 - Fire: while interact is held and the timer > cooldown → `Instantiate(bullet, centerPoint.position)` +
-  `AddForce(-centerPoint.right · force, Impulse)`. Aim: move input (in parent space) → clamped local Z angle.
+  `AddForce(-centerPoint.right · force, Impulse)` + `fireRumble` (low, high, seconds) on the operator's gamepad. Aim: move input (in parent space) → clamped local Z angle.
 
 **`SpaceshipController`** — a console the player operates.
 - Attach to: a console GameObject on the ship with a **trigger** collider (found by `PlayerInteract`'s overlap).
@@ -302,7 +306,7 @@ Needs `RunManager.State.PendingNode` (no run → exception).
 **`GoalZone`** (RC Collider2D) — forces its collider to trigger; the ship's Rigidbody2D entering → `Complete()`.
 
 **`ShipCrashDetector`** (RC Rigidbody2D, ship root) — `crashLayers` = ~0 (**prefab: Default only**). Solid collision on a
-crash layer after the grace period → `Fail()`.
+crash layer after the grace period → rumble all gamepads + `Fail()`.
 
 **`LevelDebugKeys`** — debug builds only: F9 = Complete, F10 = Fail.
 
@@ -315,19 +319,23 @@ Prefabs: `Levels/Obstacle` (Default, solid BoxCollider2D, red sprite) · `Levels
 Inspector (default → `Player.prefab`): `playerInput`, `rb` · `moveSpeed` 0 → 9 · `jumpForce` 0 → 10 · `dynamics` (2, 0.5, 2) ·
 `groundCheck` · `groundCheckRadius` 0 → 0.69 · `groundMask` → Ground · `oneWayPlatformMask` → OneWayPlatform ·
 `dropThroughDuration` 0.25 · `ladderMask` → Ladder · `climbSpeed` 5 → 8 · `ladderHorizontalMultiplier` 0.6 → 0.9 ·
-`ladderSnapSpeed` 14 · `hangTime` 0 → 0.15 · `jumpBufferDuration` 0 → 0.15.
+`ladderSnapSpeed` 14 · `verticalIntent` 0.5 (stick push needed to grab a ladder / drop through) · `hangTime` 0 → 0.15 · `jumpBufferDuration` 0 → 0.15.
 API: `SetUsingModule(bool)` · `SetPhysicsRigidbody(Rigidbody2D proxy)`.
 
 **`PlayerInteract`** — `playerInput`, `playerMovement` · `interactRadius` 1.5 → **1.96** · `interactableLayer` → Everything.
 Interact = occupy the nearest free `SpaceshipController`; Back or moving beyond 1.5 × radius = release.
 API: `ReleaseCurrentModule()`.
 
-**`PlayerJoinManager`** — `playerPrefab`, `maxPlayers` (scenes: 4). Join keys: Gamepad Start, Space (P1), Enter (P2),
-Right Shift (P3), Numpad Enter (P4). API: `public Action<GameObject> OnPlayerJoined` (a field, not an `event`).
+**`PlayerJoinManager`** — `playerPrefab`, `maxPlayers` (scenes: 4). Player numbers are slots: keyboard join key N
+(`JoinKeys`/`JoinKeyNames`: Space, Enter, Right Shift, Numpad Enter) = Player N with key set `KeyboardP<N>`, only while
+that player is free; gamepad Start = lowest free player. API: `public Action<GameObject> OnPlayerJoined` (a field).
 
-**`JoinScreenController`** — any joined player's Interact → `RunManager.StartNewRun()`.
+**`JoinScreenController`** — lists Players 1–4 (device, or how to join); any joined player's Interact →
+`RunManager.StartNewRun()`.
 
-**`KeyboardBindingPreferences`** (static) — `Apply(InputActionAsset)`, `Save(InputActionAsset)`; PlayerPrefs key
+**`InputBindingPreferences`** (static) — layouts are per player. `Apply(InputActionAsset, int slot)` (clears
+overrides, loads that player's snapshot) · `Save(asset, slot)`. One PlayerPrefs entry per player, `BindingOverrides.P1–P4.v2`
+(Unity's `SaveBindingOverridesAsJson`); on first load a slot migrates its `KeyboardP<N>` keys from the old shared
 `KeyboardBindingOverrides.v1`.
 
 `Player.prefab`: layer 7, PlayerInput, PlayerMovement, CircleCollider2D r 0.5 (solid), Rigidbody2D Dynamic (mass 1,
@@ -343,7 +351,7 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
   Visited, Available, Selected }`) · `MapEdge` · `MapSprites.Circle()/Square()` · `NodeTypeVisuals` (SO: icon + tint per
   type) · `MapCamera` (`size` 5, `smoothTime` 0.3, `lookAhead` 3; `SetTarget`).
 - **Input:** `MapCursor` (`Move(int)`, `Confirm()`) · `MapPlayerSpawner` (`mapPlayerPrefab`) · `MapPlayerInput` (on
-  `MapPlayer.prefab`: Move left/right + Interact) · `MapDebugView` (F1, debug builds).
+  `MapPlayer.prefab`: Move left/right with hysteresis + Interact, or A/Cross on a gamepad) · `MapDebugView` (F1, debug builds).
 
 ### Run — `Assets/Scripts/Run/`
 - **`RunManager`** (static): `RunState State` · `RunConfig Config` · event `Action StateChanged` · `StartNewRun()` ·
@@ -353,12 +361,16 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
   `AvailableNodes()` · `Visit(MapNode)`.
 - **`RunConfig`** (SO, *Run/Run Config*): `rows` 7, `minNodesPerRow` 2, `maxNodesPerRow` 3, `columns` 4, `levelWeight` 6,
   `itemsWeight` 2, `discardWeight` 1, `seed` 0, `levels`, `bossLevel`.
-- **`PlayerRoster`** (static): `Entries`, `Count`, `Add`, `UsesDevice`, `UsesScheme`, `Spawn`, `SpawnAll`.
-  `RosterEntry` {controlScheme, device}.
+- **`PlayerRoster`** (static): `MaxSlots` 4, `Entries` (join order), `Count`, `RosterEntry Add(scheme, device, slot)`,
+  `UsesDevice`, `UsesSlot`, `FirstFreeSlot`, `TryGetSlot`, `Spawn(prefab, entry)`,
+  `SpawnAll`. `RosterEntry` {controlScheme, device, slot}: slot = player number − 1; picks the player's saved layout.
 - **`SceneNames`**: `PlayerJoin` = "PlayerJoinScreen", `Map` = "MapScene", `Gameplay` = "SampleScene".
 - **`RunResultScreen`** (`showTime` 3) · **`DevBootstrap`** (editor only).
 
 ### Utilities / Editor / UI
+- `GamepadRumble` (static) — `Pulse(PlayerInput|Gamepad, low, high, seconds)` · `PulseAll(low, high, seconds)`; a hidden
+  runner stops motors (unscaled time) and resets haptics on focus loss / quit. One pulse per pad: a new pulse replaces the
+  current one only if it is at least as strong (or the current one ended), otherwise it is dropped.
 - `DebugText.Draw(string text, int size, Color color, TextAnchor anchor)` — call from `OnGUI` only.
 - `DetachOnAwake` — `keepWorldTransform` = true; unparents on Awake.
 - `DynamicsParams` — struct `f` [0.001–12], `z` [0.001–3], `r` [−5–5]; ctor default (2, 0.5, 2). Inspector shows a
@@ -367,8 +379,12 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
 - `SecondOrderFollower` — `target`, `dynamics` (3, 0.6, 0); smooth-follows in LateUpdate (gameplay camera → ship).
 - `SquashAndStretch` — `rb`, `deformationMultiplier` 0.05, `maxDeformation` 0.5, `dynamics` (5, 0.25, 0);
   `SetPhysicsRigidbody(rb)`.
-- `UI/MainMenu/MainMenuController` (RC UIDocument) — `playerControls`; Play → PlayerJoinScreen; rebinds the
-  `KeyboardP1–4` groups of the `Gameplay` action map; saves via `KeyboardBindingPreferences`. `SpaceBackdrop` draws the background.
+- `UI/MainMenu/MainMenuController` (RC UIDocument) — `playerControls`; Play → PlayerJoinScreen. Controls page: tabs
+  Player 1–4; per player a table (action | Keyboard `KeyboardP<N>` | Gamepad, that player's layout) of the `Gameplay`
+  map; saves via `InputBindingPreferences`. Gamepad column: base-`Gamepad` buttons only, saved as generic `<Gamepad>/…` paths
+  (movement is fixed stick/d-pad, drawn with `GamepadGlyph`), Start cancels a capture, duplicates swap; LB/RB switch player, Y resets the player; hints/labels
+  follow the last-used device. `GamepadButtonBadge` draws pad buttons (Xbox coloured letters, PlayStation shapes,
+  shoulder/trigger pills) so they don't look like keyboard keycaps. `SpaceBackdrop` draws the background.
 
 ---
 
@@ -420,7 +436,7 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
 |---|---|---|
 | 1 | **Turret bullets vs. the hull:** `WeaponFire` spawns `Bullet.prefab` at the turret pivot (9.61 from ship centre, inside the hull circle r 9.65). Bullet = solid Dynamic body on **Default** = crash layer → after the grace period it should trigger `ShipCrashDetector` → `Fail()`, and its impulse pushes the ship. | Found in the files, **not play-tested**. Fix options: spawn outside the hull, or make bullets Kinematic triggers on layer 15 with a `Projectile`. |
 | 2 | `Bullet.prefab` has no script: no damage, no lifetime (never destroyed; 10 shots/s per turret at cooldown 0.1), Discrete collision at ~20 u/s. | Add `Projectile` (`hitLayers` = Enemy, `damageType` Projectile) + lifetime. |
-| 3 | **Ship has no HP in real levels:** `Spaceship.prefab` has no `Damageable`, so enemy damage hits nothing outside `EnemyTestScene`. | Add `Damageable` (destroyOnDeath off, accepted Projectile/Contact/Explosion, i-frames 0) + `FailLevelOnDeath` + `DamageFlash` to the ship root when the team is ready. |
+| 3 | **Ship has no HP in real levels:** `Spaceship.prefab` has no `Damageable`, so enemy damage hits nothing outside `EnemyTestScene`. | Add `Damageable` (destroyOnDeath off, accepted Projectile/Contact/Explosion, i-frames 0) + `FailLevelOnDeath` + `DamageFlash` + `GamepadRumbleOnDamage` to the ship root when the team is ready. |
 | 4 | **Light resource:** no `IResourceReceiver` on the ship (no ShipLight script yet); pickups stay uncollected and warn once. | Teammate's Light system implements `IResourceReceiver` on the ship root. |
 | 5 | **Attached latchers are triggers:** weapons/modules that use non-trigger queries miss them. | Use `ContactFilter2D { useTriggers = true }`; projectiles already use trigger events. Trigger-vs-trigger hits from ship projectiles on attached latchers are **untested**. |
 | 6 | **After level end the ship is `simulated = false`.** | Don't query ship physics unless `LevelGate.IsPlaying` / `State == Playing`. All enemy/pickup/spawner code already halts. |

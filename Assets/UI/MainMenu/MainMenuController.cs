@@ -1,42 +1,61 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.Utilities;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
+// Main menu + Controls page. The Controls page is per player: tabs Player 1-4, and for the selected player a table of
+// actions with a Keyboard column (key set KeyboardP<N>) and a Gamepad column (gamepad layout of player N).
 [RequireComponent(typeof(UIDocument))]
 public sealed class MainMenuController : MonoBehaviour {
     [SerializeField] private InputActionAsset playerControls;
 
-    private const int ProfileCount = 4;
-    // Ignore Esc/Enter briefly after a key capture so the same press doesn't also navigate.
+    // Ignore Esc/Enter/A/B briefly after a capture so the same press doesn't also navigate.
     private const float CaptureCooldown = 0.2f;
+    // Gamepad captures cancel through Start; it is also the join button, so it is never bound.
+    private const string GamepadCancelPath = "<Gamepad>/start";
+    private const int PlayerCount = PlayerRoster.MaxSlots;
+    // Buttons a gamepad action can be bound to: only the base Gamepad layout's buttons, so a saved layout works on
+    // any pad the player joins with. Sticks and the d-pad drive Move; Start cancels a capture.
+    private static readonly string[] BindableGamepadButtons = {
+        "buttonSouth", "buttonEast", "buttonWest", "buttonNorth", "leftShoulder", "rightShoulder",
+        "leftTrigger", "rightTrigger", "leftStickPress", "rightStickPress", "select",
+    };
 
-    private sealed class BindingRow {
+    // One editable binding: one cell of the table
+    private sealed class Cell {
         public string Label;
+        public bool IsGamepad;
         public InputAction Action;
         public int Index;
-        public Button Row;
-        public Label Key;
+        public Button Button;
+        public Label Key;                 // keyboard cells: light keycap
+        public GamepadButtonBadge Badge;  // gamepad cells: looks like the pad's button
     }
 
-    private readonly List<BindingRow> rows = new();
-    private readonly Button[] profiles = new Button[ProfileCount];
+    private readonly List<Cell> cells = new();
+    private readonly Button[] playerTabs = new Button[PlayerCount];
     private InputActionAsset editableControls;
     private InputActionRebindingExtensions.RebindingOperation rebind;
     private IVisualElementScheduledItem animation;
+    private IDisposable buttonListener;
     private VisualElement root, home, settings, bindings, hints, backdrop;
+    private VisualElement lastFocused;
     private Label status;
     private Button play, controls;
-    private int profile;
+    private int player;
+    private bool usingGamepad;
     private float captureEndedAt = float.NegativeInfinity;
 
     private bool InSettings => !settings.ClassListContains("hidden");
     private bool CoolingDown => Time.unscaledTime - captureEndedAt < CaptureCooldown;
+    private string PlayerName => $"Player {player + 1}";
 
     private void OnEnable() {
         editableControls = Instantiate(playerControls);
-        KeyboardBindingPreferences.Apply(editableControls);
 
         root = GetComponent<UIDocument>().rootVisualElement;
         // The document root sizes to its content by default; stretch it so the menu covers the screen.
@@ -54,26 +73,32 @@ public sealed class MainMenuController : MonoBehaviour {
         controls.clicked += ShowSettings;
         root.Q<Button>("quit").clicked += Quit;
         root.Q<Button>("back").clicked += ShowHome;
-        root.Q<Button>("reset").clicked += ResetLayout;
+        root.Q<Button>("reset").clicked += ResetPlayer;
         root.Query<Button>(className: "menu-item").ForEach(FocusOnHover);
         FocusOnHover(root.Q<Button>("back"));
         FocusOnHover(root.Q<Button>("reset"));
 
-        var tabs = root.Q("profiles");
-        tabs.Clear();
-        for (int i = 0; i < ProfileCount; i++) {
+        var tabRow = root.Q("profiles");
+        tabRow.Clear();
+        for (int i = 0; i < PlayerCount; i++) {
             int index = i;
-            var tab = new Button(() => SelectProfile(index)) { text = $"Keyboard {i + 1}" };
+            var tab = new Button(() => SelectPlayer(index)) { text = $"Player {i + 1}" };
             tab.AddToClassList("tab");
             FocusOnHover(tab);
-            tabs.Add(tab);
-            profiles[i] = tab;
+            tabRow.Add(tab);
+            playerTabs[i] = tab;
         }
 
         backdrop.generateVisualContent += SpaceBackdrop.Draw;
         animation = backdrop.schedule.Execute(backdrop.MarkDirtyRepaint).Every(33);
         root.RegisterCallback<NavigationCancelEvent>(OnNavigationCancel, TrickleDown.TrickleDown);
         root.RegisterCallback<NavigationSubmitEvent>(OnNavigationSubmit, TrickleDown.TrickleDown);
+        root.RegisterCallback<NavigationMoveEvent>(OnNavigationMove, TrickleDown.TrickleDown);
+        root.RegisterCallback<FocusInEvent>(OnFocusIn, TrickleDown.TrickleDown);
+
+        // Hints and labels follow whichever device was pressed last.
+        usingGamepad = Gamepad.current != null && Keyboard.current == null;
+        buttonListener = InputSystem.onAnyButtonPress.Call(OnAnyButtonPress);
 
         ShowHome();
         root.schedule.Execute(() => play.Focus());
@@ -83,22 +108,72 @@ public sealed class MainMenuController : MonoBehaviour {
         // Dispose directly: the UI document is being torn down, so don't update it.
         rebind?.Dispose();
         rebind = null;
+        buttonListener?.Dispose();
+        buttonListener = null;
         animation?.Pause();
         if (editableControls != null) Destroy(editableControls);
-        rows.Clear();
+        cells.Clear();
         if (root == null) return;
 
         backdrop.generateVisualContent -= SpaceBackdrop.Draw;
         root.UnregisterCallback<NavigationCancelEvent>(OnNavigationCancel, TrickleDown.TrickleDown);
         root.UnregisterCallback<NavigationSubmitEvent>(OnNavigationSubmit, TrickleDown.TrickleDown);
+        root.UnregisterCallback<NavigationMoveEvent>(OnNavigationMove, TrickleDown.TrickleDown);
+        root.UnregisterCallback<FocusInEvent>(OnFocusIn, TrickleDown.TrickleDown);
         play.clicked -= Play;
         controls.clicked -= ShowSettings;
         root.Q<Button>("quit").clicked -= Quit;
         root.Q<Button>("back").clicked -= ShowHome;
-        root.Q<Button>("reset").clicked -= ResetLayout;
+        root.Q<Button>("reset").clicked -= ResetPlayer;
+    }
+
+    private void Update() {
+        // A mouse click on empty space drops focus, which strands gamepad and keyboard navigation.
+        if (rebind == null && root.focusController?.focusedElement == null) {
+            var target = IsShown(lastFocused) ? lastFocused : InSettings ? playerTabs[player] : play;
+            target.Focus();
+        }
+
+        // Esc always cancels a capture, even a gamepad one (whose listener only sees the gamepad).
+        if (rebind != null && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) {
+            rebind.Cancel();
+            return;
+        }
+
+        if (!InSettings || rebind != null || CoolingDown) return;
+
+        // Gamepad shortcuts on the Controls page: bumpers switch player, Y resets the player.
+        foreach (var pad in Gamepad.all) {
+            if (pad.leftShoulder.wasPressedThisFrame) StepPlayer(-1);
+            else if (pad.rightShoulder.wasPressedThisFrame) StepPlayer(1);
+            else if (pad.buttonNorth.wasPressedThisFrame) ResetPlayer();
+        }
+    }
+
+    private static bool IsShown(VisualElement element) {
+        if (element?.panel == null) return false;
+        for (var e = element; e != null; e = e.parent)
+            if (e.ClassListContains("hidden")) return false;
+        return true;
     }
 
     private static void FocusOnHover(Button button) => button.RegisterCallback<PointerEnterEvent>(_ => button.Focus());
+
+    private void OnFocusIn(FocusInEvent evt) {
+        if (evt.target is VisualElement element) lastFocused = element;
+    }
+
+    private void OnAnyButtonPress(InputControl control) {
+        bool gamepad = control.device is Gamepad;
+        if (gamepad == usingGamepad) {
+            // Same kind of device, but maybe another brand: refresh A/Cross style names
+            if (gamepad && InSettings && rebind == null) RefreshKeys();
+            return;
+        }
+        usingGamepad = gamepad;
+        RefreshHints();
+        if (InSettings && rebind == null) RefreshKeys();
+    }
 
     private void OnNavigationCancel(NavigationCancelEvent evt) {
         evt.StopImmediatePropagation();
@@ -107,6 +182,11 @@ public sealed class MainMenuController : MonoBehaviour {
     }
 
     private void OnNavigationSubmit(NavigationSubmitEvent evt) {
+        if (rebind != null || CoolingDown) evt.StopImmediatePropagation();
+    }
+
+    // While listening, arrows/stick/d-pad are candidate bindings, not navigation.
+    private void OnNavigationMove(NavigationMoveEvent evt) {
         if (rebind != null || CoolingDown) evt.StopImmediatePropagation();
     }
 
@@ -127,122 +207,281 @@ public sealed class MainMenuController : MonoBehaviour {
         rebind?.Cancel();
         settings.AddToClassList("hidden");
         home.RemoveFromClassList("hidden");
-        SetHints(("Enter", "Select"));
+        RefreshHints();
         controls.Focus();
     }
 
     private void ShowSettings() {
         home.AddToClassList("hidden");
         settings.RemoveFromClassList("hidden");
-        SetHints(("Enter", "Change key"), ("Esc", "Back"));
-        SelectProfile(profile);
-        profiles[profile].Focus();
+        SelectPlayer(player);
+        // Start in the column of the device the menu is being driven with.
+        var first = cells.Find(c => c.IsGamepad == usingGamepad);
+        (first?.Button ?? (VisualElement)playerTabs[player]).Focus();
     }
 
-    private void SetHints(params (string key, string text)[] items) {
+    // ---- Hints ----
+
+    private void RefreshHints() {
+        // Gamepad hints use the same button badges as the table; keyboard hints use keycaps
+        var pad = usingGamepad ? Gamepad.current : null;
         hints.Clear();
-        foreach (var (key, text) in items) {
-            var cap = new Label(key);
-            cap.AddToClassList("hint-key");
-            var label = new Label(text);
-            label.AddToClassList("hint-text");
-            hints.Add(cap);
-            hints.Add(label);
+        if (rebind != null) {
+            if (pad != null) Hint("Cancel", pad.startButton);
+            else Hint("Cancel", "Esc");
+        } else if (!InSettings) {
+            if (pad != null) Hint("Select", pad.buttonSouth);
+            else Hint("Select", "Enter");
+        } else if (pad != null) {
+            Hint("Change", pad.buttonSouth);
+            Hint("Player", pad.leftShoulder, pad.rightShoulder);
+            Hint("Reset", pad.buttonNorth);
+            Hint("Back", pad.buttonEast);
+        } else {
+            Hint("Change", "Enter");
+            Hint("Back", "Esc");
         }
     }
 
-    private void SelectProfile(int index) {
+    private void Hint(string text, string key) {
+        var cap = new Label(key);
+        cap.AddToClassList("hint-key");
+        hints.Add(cap);
+        HintText(text);
+    }
+
+    private void Hint(string text, params ButtonControl[] buttons) {
+        foreach (var button in buttons) {
+            var badge = new GamepadButtonBadge();
+            badge.AddToClassList("hint-badge");
+            badge.SetControl(button);
+            hints.Add(badge);
+        }
+        HintText(text);
+    }
+
+    private void HintText(string text) {
+        var label = new Label(text);
+        label.AddToClassList("hint-text");
+        hints.Add(label);
+    }
+
+    // ---- Players and the bindings table ----
+
+    private void StepPlayer(int step) {
+        SelectPlayer((player + step + PlayerCount) % PlayerCount);
+    }
+
+    private void SelectPlayer(int index) {
         if (rebind != null) return;
-        profile = index;
-        for (int i = 0; i < ProfileCount; i++) profiles[i].EnableInClassList("selected", i == index);
+
+        // The table is rebuilt below; keep focus on the same cell so switching players doesn't lose your place.
+        int focusedCell = cells.FindIndex(c => c.Button == root.focusController?.focusedElement);
+
+        player = index;
+        for (int i = 0; i < PlayerCount; i++) playerTabs[i].EnableInClassList("selected", i == index);
+        // Load this player's saved layouts (keyboard keys + their own gamepad layout)
+        InputBindingPreferences.Apply(editableControls, player);
+        // From here on the asset holds only this player's overrides
 
         bindings.Clear();
-        rows.Clear();
+        cells.Clear();
+
+        var head = new VisualElement();
+        head.AddToClassList("table-head");
+        head.Add(Spacer("col-label"));
+        head.Add(ColumnHead("Keyboard"));
+        head.Add(ColumnHead("Gamepad"));
+        bindings.Add(head);
+
         AddGroup("Movement");
-        AddRow("Up", "Move", "up");
-        AddRow("Down", "Move", "down");
-        AddRow("Left", "Move", "left");
-        AddRow("Right", "Move", "right");
+        // Gamepad movement is fixed (stick + d-pad), shown as icons instead of an editable cell
+        AddRow("Up", "Move", "up", fixedDirection: Vector2.down);
+        AddRow("Down", "Move", "down", fixedDirection: Vector2.up);
+        AddRow("Left", "Move", "left", fixedDirection: Vector2.left);
+        AddRow("Right", "Move", "right", fixedDirection: Vector2.right);
         AddGroup("Actions");
         AddRow("Jump", "Jump");
         AddRow("Interact", "Interact");
         AddRow("Leave console", "Back");
 
         RefreshKeys();
-        status.text = "Pick an action to change its key. Changes save automatically.";
+        RefreshHints();
+        if (focusedCell >= 0 && focusedCell < cells.Count) cells[focusedCell].Button.Focus();
+        status.text = $"Join as {PlayerName} with {PlayerJoinManager.JoinKeyNames[player]}, or press Start on a controller " +
+                      "(controllers take the first free player). Changes save automatically.";
     }
 
-    private void AddGroup(string title) {
+    private static VisualElement Spacer(string cls) {
+        var e = new VisualElement();
+        e.AddToClassList(cls);
+        return e;
+    }
+
+    private static Label ColumnHead(string text) {
+        var l = new Label(text);
+        l.AddToClassList("col-head");
+        return l;
+    }
+
+    private void AddGroup(string title, string gamepadNote = null) {
+        var row = new VisualElement();
+        row.AddToClassList("group-row");
         var label = new Label(title);
         label.AddToClassList("group-label");
-        bindings.Add(label);
+        row.Add(label);
+        if (gamepadNote != null) {
+            row.Add(Spacer("col-cell"));
+            var note = new Label(gamepadNote);
+            note.AddToClassList("col-note");
+            row.Add(note);
+        }
+        bindings.Add(row);
     }
 
-    private void AddRow(string label, string actionName, string partName = null) {
-        var action = editableControls.FindActionMap("Gameplay", true).FindAction(actionName, true);
-        var mask = InputBinding.MaskByGroup($"KeyboardP{profile + 1}");
-        mask.name = partName;
-        int index = action.GetBindingIndex(mask);
-        if (index < 0) return;
-
-        var entry = new BindingRow { Label = label, Action = action, Index = index, Row = new Button(), Key = new Label() };
-        entry.Row.AddToClassList("bind-row");
-        entry.Row.clicked += () => BeginCapture(entry);
-        FocusOnHover(entry.Row);
+    // One action: label, keyboard cell, and a gamepad cell (or, for movement, fixed stick/d-pad icons; the direction
+    // is in UI space, y down)
+    private void AddRow(string label, string actionName, string partName = null, Vector2? fixedDirection = null) {
+        var row = new VisualElement();
+        row.AddToClassList("bind-row");
         var title = new Label(label);
         title.AddToClassList("bind-label");
-        entry.Key.AddToClassList("keycap");
-        entry.Row.Add(title);
-        entry.Row.Add(entry.Key);
-        bindings.Add(entry.Row);
-        rows.Add(entry);
+        row.Add(title);
+        row.Add(MakeCell(label, actionName, partName, isGamepad: false) ?? Spacer("col-cell"));
+        row.Add(fixedDirection is Vector2 dir ? FixedGamepadCell(dir) : MakeCell(label, actionName, partName, isGamepad: true) ?? Spacer("col-cell"));
+        bindings.Add(row);
+    }
+
+    private static VisualElement FixedGamepadCell(Vector2 direction) {
+        var cell = Spacer("col-cell");
+        cell.AddToClassList("fixed-cell");
+        var pill = Spacer("glyph-pill");
+        pill.Add(new GamepadGlyph(GamepadGlyph.Kind.Stick, direction));
+        var or = new Label("/");
+        or.AddToClassList("glyph-sep");
+        pill.Add(or);
+        pill.Add(new GamepadGlyph(GamepadGlyph.Kind.Dpad, direction));
+        cell.Add(pill);
+        return cell;
+    }
+
+    private VisualElement MakeCell(string label, string actionName, string partName, bool isGamepad) {
+        var action = editableControls.FindActionMap("Gameplay", true).FindAction(actionName, true);
+        var mask = InputBinding.MaskByGroup(isGamepad ? "Gamepad" : $"KeyboardP{player + 1}");
+        mask.name = partName;
+        int index = action.GetBindingIndex(mask);
+        if (index < 0) return null;
+
+        var cell = new Cell { Label = label, IsGamepad = isGamepad, Action = action, Index = index, Button = new Button() };
+        cell.Button.AddToClassList("col-cell");
+        cell.Button.AddToClassList("cell");
+        cell.Button.clicked += () => BeginCapture(cell);
+        FocusOnHover(cell.Button);
+        if (isGamepad) {
+            cell.Badge = new GamepadButtonBadge();
+            cell.Button.Add(cell.Badge);
+        } else {
+            cell.Key = new Label();
+            cell.Key.AddToClassList("keycap");
+            cell.Button.Add(cell.Key);
+        }
+        cells.Add(cell);
+        return cell.Button;
     }
 
     private void RefreshKeys() {
-        foreach (var row in rows) row.Key.text = row.Action.GetBindingDisplayString(row.Index);
+        foreach (var cell in cells) {
+            if (!cell.IsGamepad) {
+                cell.Key.text = DisplayName(cell);
+                continue;
+            }
+            // Draw the button as it looks on the pad in use (or a generic pad when none is connected)
+            string path = cell.Action.bindings[cell.Index].effectivePath;
+            var control = Gamepad.current != null ? InputControlPath.TryFindControl(Gamepad.current, path) : null;
+            if (control != null) cell.Badge.SetControl(control);
+            else cell.Badge.SetControl(path.Substring(path.LastIndexOf('/') + 1), DisplayName(cell), null);
+        }
     }
 
-    private void BeginCapture(BindingRow row) {
+    private static void SetListening(Cell cell) {
+        if (cell.IsGamepad) cell.Badge.SetText("...");
+        else cell.Key.text = "...";
+    }
+
+    private static string DisplayName(Cell cell) {
+        // Gamepad bindings use the generic <Gamepad> layout; show the name printed on the pad in use.
+        if (cell.IsGamepad && Gamepad.current != null) {
+            var control = InputControlPath.TryFindControl(Gamepad.current, cell.Action.bindings[cell.Index].effectivePath);
+            if (control != null) return control.shortDisplayName ?? control.displayName;
+        }
+        return cell.Action.GetBindingDisplayString(cell.Index);
+    }
+
+    // ---- Capture ----
+
+    private void BeginCapture(Cell cell) {
         if (rebind != null || CoolingDown) return;
-        if (Keyboard.current == null) {
-            status.text = "Connect a keyboard to change keys.";
+        bool gamepad = cell.IsGamepad;
+        if (gamepad ? Gamepad.all.Count == 0 : Keyboard.current == null) {
+            status.text = gamepad ? "Connect a gamepad to change buttons." : "Connect a keyboard to change keys.";
             return;
         }
 
-        row.Row.AddToClassList("listening");
-        row.Key.text = "...";
-        status.text = $"Press a new key for {row.Label}.";
-        SetHints(("Esc", "Cancel"));
+        string previousPath = cell.Action.bindings[cell.Index].effectivePath;
+        cell.Button.AddToClassList("listening");
+        SetListening(cell);
+        status.text = gamepad
+            ? $"Press a gamepad button for {cell.Label} ({PlayerName})."
+            : $"Press a new key for {cell.Label} ({PlayerName}).";
 
-        rebind = row.Action.PerformInteractiveRebinding(row.Index)
-            .WithExpectedControlType("Key")
-            .WithControlsHavingToMatchPath("<Keyboard>")
-            .WithCancelingThrough("<Keyboard>/escape")
-            .OnMatchWaitForAnother(0)
-            .OnCancel(operation => EndCapture(operation, row, "Nothing changed."))
+        rebind = cell.Action.PerformInteractiveRebinding(cell.Index).OnMatchWaitForAnother(0);
+        if (gamepad) {
+            rebind.WithExpectedControlType("Button")
+                .WithCancelingThrough(GamepadCancelPath)
+                // Save the generic path ("<Gamepad>/buttonSouth"), never a vendor-specific one
+                .OnGeneratePath(control => $"<Gamepad>/{control.name}");
+            foreach (string button in BindableGamepadButtons) rebind.WithControlsHavingToMatchPath($"<Gamepad>/{button}");
+        } else {
+            rebind.WithExpectedControlType("Key")
+                .WithControlsHavingToMatchPath("<Keyboard>")
+                .WithCancelingThrough("<Keyboard>/escape");
+        }
+
+        rebind.OnCancel(operation => EndCapture(operation, cell, "Nothing changed."))
             .OnComplete(operation => {
-                KeyboardBindingPreferences.Save(editableControls);
-                EndCapture(operation, row,
-                    $"{row.Label} is now {row.Action.GetBindingDisplayString(row.Index)} for Keyboard {profile + 1}.");
+                string message = $"{cell.Label} is now {DisplayName(cell)} for {PlayerName}.";
+                // A gamepad has few buttons: swap with the action that already used it instead of doubling up.
+                if (gamepad) {
+                    string newPath = cell.Action.bindings[cell.Index].effectivePath;
+                    foreach (var other in cells) {
+                        if (other == cell || !other.IsGamepad || other.Action.bindings[other.Index].effectivePath != newPath) continue;
+                        other.Action.ApplyBindingOverride(other.Index, previousPath);
+                        message += $" {other.Label} moved to {DisplayName(other)}.";
+                    }
+                }
+                InputBindingPreferences.Save(editableControls, player);
+                EndCapture(operation, cell, message);
             });
+        usingGamepad = gamepad;
         rebind.Start();
+        RefreshHints();
     }
 
-    private void EndCapture(InputActionRebindingExtensions.RebindingOperation operation, BindingRow row, string message) {
+    private void EndCapture(InputActionRebindingExtensions.RebindingOperation operation, Cell cell, string message) {
         rebind = null;
         operation.Dispose();
         captureEndedAt = Time.unscaledTime;
-        row.Row.RemoveFromClassList("listening");
+        cell.Button.RemoveFromClassList("listening");
         RefreshKeys();
         status.text = message;
-        SetHints(("Enter", "Change key"), ("Esc", "Back"));
+        RefreshHints();
     }
 
-    private void ResetLayout() {
+    private void ResetPlayer() {
         if (rebind != null) return;
-        foreach (var row in rows) row.Action.RemoveBindingOverride(row.Index);
-        KeyboardBindingPreferences.Save(editableControls);
+        editableControls.RemoveAllBindingOverrides();
+        InputBindingPreferences.Save(editableControls, player);
         RefreshKeys();
-        status.text = $"Keyboard {profile + 1} is back to its default keys.";
+        status.text = $"{PlayerName} is back to the default keys and buttons.";
     }
 }
