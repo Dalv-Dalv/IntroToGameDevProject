@@ -3,7 +3,7 @@
 This branch combines `feat/juice-and-shield`, `map-and-graphics` and `feat/better-enemies`, plus the cave levels built on top of them.
 
 ## What this branch touches
-- **New (juice + shield):** `Scripts/Juice/**`, `Scripts/Spaceship/Shield/**`, `Prefabs/Juice/**`, `Resources/Juice/**`, `Art/Juice/**`,
+- **New (juice + shield):** `Scripts/Juice/**`, `Scripts/Spaceship/Shield/**`, `Prefabs/Juice/**`, `Resources/Juice/**`, `Art/Juice/**`, `Art/Ship/**`,
   `UI/Juice/**`, `Scenes/JuiceTestScene*`.
 - **New (caves):** `Assets/Rendering/**` (vision mask, masked shaders, `VisionConeSource`, `CaveRock.mat`), `ParallaxLayer2D`,
   `PolygonTextureClipper2D`, `Prefabs/Levels/CaveRock`, `Layout_Cavern` + `Data/Levels/Level_Cavern`, `Art/Levels/**`.
@@ -16,9 +16,9 @@ This branch combines `feat/juice-and-shield`, `map-and-graphics` and `feat/bette
     `TagManager` / `Physics2DSettings`.
 - **Shared scripts, append-only edits:** `Damageable`, `Projectile`, `ProjectileLauncher`, `WeaponFire`, `MovementModule`,
   `SpaceshipController`, `PlayerMovement`, `PlayerInteract`, `EnemyBrain`, `EnemySpawner`, `HullAttacher`, `LevelManager`,
-  `ShipCrashDetector`, `SecondOrderFollower` (new members at the end of each class + one-line `?.Invoke`s), `Prefabs/Bullet.prefab`.
+  `ShipCrashDetector`, `SecondOrderFollower`, `Pickup` (`AnySpawned`, `AnyCollected`) (new members at the end of each class + one-line `?.Invoke`s), `Prefabs/Bullet.prefab`.
 - **Enemies:** `Enemy_Basic`, `Enemy_Chaser`, `DeathPop`, `EnemyHealthBar` and `ChaseAvoidBehavior` come unchanged from `feat/better-enemies`.
-- **Never touched:** `MapScene`, menus, `Player.prefab`, `ShipTurret.prefab`, pickup prefabs, `Scripts/Pickups`, Light system, Build Settings.
+- **Never touched:** `MapScene`, menus, `Player.prefab`, `ShipTurret.prefab`, pickup prefabs, the rest of `Scripts/Pickups`, Light system, Build Settings.
 
 **Open branches that will conflict**
 - `feat/level-objectives`: edits the same 5 `Layout_*` prefabs, `GoalZone`, `LevelBootstrap` and `LevelDebugKeys`, with positions for the
@@ -85,7 +85,9 @@ This branch combines `feat/juice-and-shield`, `map-and-graphics` and `feat/bette
 10. **Feature toggles:** `Resources/Juice/JuiceRoot` > `JuiceCoordinator` > **Feature toggles**, one checkbox each (all on):
    `enableBoost`, `enableShieldPulse` (these two change gameplay), `enableConsoleTether`, `enablePlayerColoredModules`,
    `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableGoalArrow`, `enableUnderwaterAmbience` + `ambienceVolume`, `enableSceneFade`,
-   `enableLevelBackdrop`, `enableCaveDressing`, `enableSearchlight`.
+   `enableLevelBackdrop`, `enableCaveDressing`, `enableSearchlight`, `enableStationHolograms`, `enableDiverCrew`, `enableTurretModels`,
+   `enableHullDetail`, `enableHullDamage`, `enableHydroWake`, `enablePickupGlow`.
+   The ship, crew, turret and pickup visuals are all attached at runtime: the plain squares and circles you see in the prefabs are only hidden in Play Mode.
    In Play Mode, flip them on the `JuiceRoot` under *DontDestroyOnLoad*; to keep a choice, set it on the prefab.
    `enableSceneFade` also fades **in** the menu and map (`sceneLoaded` only; `RunManager` and the menu code are untouched).
 11. **Smoke test** (SampleScene, then MainMenu → Map → Level): shoot, get hit, boost, shield scrape, pulse a shot back, bounce off a wall (hull and shield), win, lose. Expect no console

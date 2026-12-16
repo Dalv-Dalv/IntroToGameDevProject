@@ -8,6 +8,9 @@ using UnityEngine.InputSystem;
 //   untouched, and SquashAndStretch keeps owning Visuals.localScale). CrewJuice owns Bob's pose:
 //   a walk hop (|sin|) + tilt toward the move direction, and squash/stretch impulses (console grab/release,
 //   jump, land) on one 2-D spring. Everything pivots around the feet, so the player never sinks or floats.
+// - The diver (JuiceDiver, under Bob) replaces the plain circle: helmet, visor with eyes, suit in the player's color, arms,
+//   boots and an air tank, all from JuiceSprites. It looks where it moves (or where its station aims), blinks, swings its
+//   arms while walking, climbs hand over hand, and raises both arms to the controls at a console.
 // - Jump/land dust + tiny bubbles in ship space at the visual feet (they ride along with the ship).
 // - Jolt(): a visual-only stagger when the hull takes a hit (moves Bob, never the physics body).
 // - Tells the console it is looking at to glow in this player's color (ConsoleJuice), and exposes Focus for the
@@ -101,6 +104,7 @@ public class CrewJuice : MonoBehaviour {
                 if (JuiceVfx.SpriteMaterial != null) halo.sharedMaterial = JuiceVfx.SpriteMaterial;
                 halo.sortingLayerID = body.sortingLayerID;
                 halo.sortingOrder = SortingOrder - 2; // behind the console, so it doesn't wash it out
+                halo.transform.localPosition = new Vector3(0f, 0f, -0.05f);
             }
         }
         InteractLabel = ResolveInteractLabel();
@@ -123,6 +127,7 @@ public class CrewJuice : MonoBehaviour {
     // Foot height below the player root (local units), from the live sprite size
     float FootOffset {
         get {
+            if (diver != null && diver.gameObject.activeSelf) return DiverFeet;
             if (body == null || body.sprite == null || visuals == null) return 0.75f;
             return body.sprite.bounds.extents.y * Mathf.Abs(visuals.localScale.y);
         }
@@ -168,11 +173,145 @@ public class CrewJuice : MonoBehaviour {
         if (halo != null) {
             float breathe = 0.85f + 0.15f * Mathf.Sin(Time.time * 2.4f + Color.r * 7f);
             float size = Mathf.Max(1f, f * 2f) * 2.4f;
-            halo.transform.localPosition = Vector3.zero;
             halo.transform.localScale = new Vector3(size, size, 1f) * breathe;
             halo.color = JuiceVfx.Hdr(Color, haloIntensity) * new Color(1f, 1f, 1f, 0.45f * breathe);
         }
         if (body != null && body.color != Color) body.color = Color;
+        UpdateDiver(dt, operating, moveX);
+    }
+
+    // --- Diver ---
+
+    const float DiverFeet = 0.5f;     // the collider's bottom
+    const float ShoulderY = 0.60f, HeadY = 0.93f, EyeSize = 0.36f;
+    const float DiverScale = 1.2f;            // ~1.6 units tall; the collider stays 1 unit
+
+    Transform diver, head;
+    SpriteRenderer visor, tank;
+    readonly Transform[] arms = new Transform[2], boots = new Transform[2], eyes = new Transform[2];
+    Vector2 lookAt, lastLocal;
+    float blink = 2f, startle, glance, glanceTimer, climb, armLift, facing = 1f;
+
+    void BuildDiver() {
+        diver = new GameObject("JuiceDiver") { layer = body.gameObject.layer }.transform;
+        diver.SetParent(bob, false);
+        // One sorting group, so overlapping divers and consoles never cut through each other's parts
+        var group = diver.gameObject.AddComponent<UnityEngine.Rendering.SortingGroup>();
+        group.sortingLayerID = body.sortingLayerID;
+        group.sortingOrder = SortingOrder;
+
+        // Barely over full brightness: any more clips and drags violet toward pink
+        Color suit = JuiceVfx.Hdr(Color, 1.1f), dark = Color.Lerp(Color, new Color(0.10f, 0.14f, 0.20f), 0.45f);
+        tank = Part("Tank", JuiceSprites.Shape.Tank, diver, new Vector2(-0.34f, 0.60f), 0.52f, 0, Color.Lerp(Color.white, Color, 0.25f));
+        for (int i = 0; i < 2; i++) {
+            float side = i == 0 ? -1f : 1f;
+            boots[i] = Part("Boot", JuiceSprites.Shape.Boot, diver, new Vector2(side * 0.17f, 0.14f), 0.36f, 1, dark).transform;
+        }
+        Part("Suit", JuiceSprites.Shape.Body, diver, new Vector2(0f, 0.43f), 0.70f, 2, suit);
+        head = new GameObject("Head").transform;
+        head.SetParent(diver, false);
+        head.localPosition = new Vector3(0f, HeadY, 0f);
+        Part("Helmet", JuiceSprites.Shape.Helmet, head, Vector2.zero, 1.0f, 3, suit);
+        visor = Part("Visor", JuiceSprites.Shape.Visor, head, Vector2.zero, 0.74f, 4, Color.white);
+        for (int i = 0; i < 2; i++) {
+            eyes[i] = Part("Eye", JuiceSprites.Shape.Eye, visor.transform, Vector2.zero, EyeSize, 5, JuiceVfx.Hdr(Color.Lerp(Color, Color.white, 0.8f), 1.15f)).transform;
+            float side = i == 0 ? -1f : 1f;
+            arms[i] = Part("Arm", JuiceSprites.Shape.Arm, diver, new Vector2(side * 0.29f, ShoulderY), 0.50f, 6, suit).transform;
+        }
+        lastLocal = transform.localPosition;
+    }
+
+    SpriteRenderer Part(string partName, JuiceSprites.Shape shape, Transform parent, Vector2 at, float scale, int order, Color color) {
+        var go = new GameObject(partName) { layer = body.gameObject.layer };
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = at;
+        go.transform.localScale = Vector3.one * scale;
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = JuiceSprites.Get(shape);
+        // Unlit: the warm cabin light would wash out the player's color
+        if (JuiceVfx.SpriteMaterial != null) sr.sharedMaterial = JuiceVfx.SpriteMaterial;
+        sr.sortingOrder = order; // inside the group
+        sr.color = color;
+        return sr;
+    }
+
+    void UpdateDiver(float dt, bool operating, float moveX) {
+        bool on = JuiceCoordinator.DiverCrewOn && body != null;
+        if (on && diver == null) BuildDiver();
+        if (diver == null) return;
+        if (diver.gameObject.activeSelf != on) diver.gameObject.SetActive(on);
+        if (body.enabled == on) body.enabled = !on;
+        if (!on || dt <= 0f) return; // holds its pose during hitstop
+
+        // Movement seen from the ship, so flying around doesn't count as walking
+        Vector2 local = transform.localPosition, velocity = Vector2.ClampMagnitude((local - lastLocal) / dt, 12f);
+        lastLocal = local;
+        bool climbing = movement != null && movement.IsClimbing && !operating;
+        bool airborne = movement != null && !movement.IsGrounded && !climbing && !operating;
+
+        // Where to look: the station's aim, then the way it moves, then an idle glance now and then
+        Vector2 want;
+        if (operating) want = StationLook();
+        else if (Mathf.Abs(moveX) > 0.1f || velocity.sqrMagnitude > 0.6f) want = new Vector2(Mathf.Abs(moveX) > 0.1f ? moveX : velocity.x * 0.2f, velocity.y * 0.15f);
+        else {
+            glanceTimer -= dt;
+            if (glanceTimer <= 0f) {
+                glanceTimer = Random.Range(1.2f, 3.2f);
+                glance = Random.value < 0.45f ? 0f : Random.Range(-1f, 1f);
+            }
+            want = new Vector2(glance * 0.7f, 0f);
+        }
+        lookAt = Vector2.Lerp(lookAt, Vector2.ClampMagnitude(want, 1f), 1f - Mathf.Exp(-12f * dt));
+        if (Mathf.Abs(lookAt.x) > 0.25f) facing = Mathf.MoveTowards(facing, Mathf.Sign(lookAt.x), dt * 10f);
+
+        // Feet on the deck; Visuals keeps its own squash (SquashAndStretch), mirrored here
+        Vector3 squashScale = visuals.localScale;
+        diver.localPosition = new Vector3(0f, -DiverFeet, 0f);
+        float breath = Mathf.Sin(Time.time * 2.6f + Color.b * 5f) * 0.012f;
+        diver.localScale = new Vector3(squashScale.x * (1f - breath), squashScale.y * (1f + breath), 1f) * DiverScale;
+
+        head.localPosition = new Vector3(lookAt.x * 0.03f, HeadY + lookAt.y * 0.02f + (operating ? Mathf.Sin(Time.time * 5f + Color.g * 4f) * 0.012f : 0f), 0f);
+        head.localRotation = Quaternion.Euler(0f, 0f, -lookAt.x * 4f);
+        visor.transform.localPosition = new Vector3(lookAt.x * 0.09f, lookAt.y * 0.06f - 0.02f, 0f);
+        tank.transform.localPosition = new Vector3(-0.34f * facing, 0.60f, 0f);
+
+        // Eyes: blink, go wide when the hull is hit, narrow a little while operating
+        blink -= dt;
+        if (blink < -0.12f) blink = Random.value < 0.2f ? 0.14f : Random.Range(1.8f, 4.8f); // sometimes twice in a row
+        startle = Mathf.MoveTowards(startle, 0f, dt * 1.8f);
+        float open = (blink < 0f ? 0.12f : 1f) * (operating ? 0.82f : 1f) * (1f + 0.35f * startle);
+        for (int i = 0; i < 2; i++) {
+            float side = i == 0 ? -1f : 1f;
+            eyes[i].localPosition = new Vector3(side * 0.16f + lookAt.x * 0.09f, lookAt.y * 0.10f, 0f);
+            eyes[i].localScale = new Vector3(EyeSize * (1f + 0.2f * startle), EyeSize * open, 1f);
+        }
+
+        // Boots and arms. 0 degrees = hanging down; positive raises an arm outward
+        climb += velocity.y * dt * 5f;
+        armLift = Mathf.MoveTowards(armLift, operating ? 1f : 0f, dt * 7f);
+        float stride = Mathf.Sin(phase) * walk;
+        for (int i = 0; i < 2; i++) {
+            float side = i == 0 ? -1f : 1f;
+            float step = airborne ? 0.05f : climbing ? Mathf.Max(0f, Mathf.Sin(climb) * side) * 0.12f : Mathf.Max(0f, stride * side) * 0.11f;
+            boots[i].localPosition = new Vector3(side * 0.17f + stride * side * 0.07f, 0.14f + step, 0f);
+
+            float raise;
+            if (climbing) raise = 148f + Mathf.Sin(climb) * side * 26f;
+            else if (airborne) raise = velocity.y > 0f ? 60f : 118f;
+            else raise = 14f + stride * 38f * side + Mathf.Sin(Time.time * 2.6f + i) * 3f;
+            // At the controls: both hands up on the panel, the one on the side it steers toward reaches further
+            float work = 112f + Mathf.Sin(Time.time * 7f + i * 2.1f) * 7f + lookAt.x * side * 16f + lookAt.y * 10f;
+            arms[i].localRotation = Quaternion.Euler(0f, 0f, side * Mathf.Lerp(raise, work, armLift));
+        }
+    }
+
+    Vector2 StationLook() {
+        switch (interact.CurrentModule.Module) {
+            case WeaponFire w: return w.AimDirection;
+            case ShieldModule s: return s.CenterDirection;
+            case MovementModule m: return m.Thrust;
+            default: return Vector2.zero;
+        }
     }
 
     void UpdateFocus() {
@@ -204,6 +343,7 @@ public class CrewJuice : MonoBehaviour {
         // Always some hop, so even a hit from below reads as a stagger
         joltVelocity += new Vector2(d.x * 11f, 7f + 5f * Mathf.Abs(d.y)) * (k * Random.Range(0.85f, 1.15f));
         Impulse(new Vector2(1f - 0.2f * k, 1f + 0.22f * k));
+        startle = 1f;
     }
 
     void UpdateJolt(float dt) {

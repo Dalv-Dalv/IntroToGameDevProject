@@ -322,13 +322,7 @@ public class ShipHud : MonoBehaviour {
             promptStack.TryGetValue(console, out int stack);
             promptStack[console] = stack + 1;
 
-            Vector3 world;
-            if (console.TryGetComponent(out ConsoleJuice cj) && cj.Sprite != null) {
-                Bounds b = cj.Sprite.bounds;
-                world = new Vector3(b.center.x, b.max.y + 0.7f, 0f);
-            } else {
-                world = console.transform.position + Vector3.up * 1.2f;
-            }
+            Vector3 world = console.TryGetComponent(out ConsoleJuice cj) ? cj.PromptPoint : console.transform.position + Vector3.up * 1.2f;
             Vector2 pos = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, world, cam);
             float bobY = Mathf.Sin(time * 4f + i) * 3f;
             p.root.style.left = pos.x + stack * 58f;

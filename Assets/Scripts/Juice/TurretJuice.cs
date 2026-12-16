@@ -1,6 +1,8 @@
 using UnityEngine;
 
 // Added at runtime to each WeaponFire by JuiceCoordinator (ShipTurret.prefab is never edited).
+// - Visible turret (JuiceSprites): a bracket on the hull, an armoured head that follows the aim with a little lag, and a barrel
+//   with a sleeve and a muzzle brake. They replace the plain circle and bar, which are only hidden.
 // - Spring recoil of the barrel sprite along the barrel axis, plus a tiny squash of the turret body.
 // - Muzzle flash: a halo parented to the barrel tip (so it rides the moving ship), plus sparks and a bubble puff.
 // - A soft glowing accent along the dark barrel and a pilot light at its tip, so turrets read against the abyss.
@@ -34,6 +36,69 @@ public class TurretJuice : MonoBehaviour {
         phase = Random.Range(0f, 10f);
         FindVisuals();
         if (barrel != null) BuildGlow();
+        headAngle = transform.eulerAngles.z;
+    }
+
+    // --- Visible turret ---
+
+    [Header("Turret model (world units)")]
+    [SerializeField] float headSize = 1.06f;
+    [SerializeField] float headLag = 0.07f;          // seconds the head trails behind the barrel
+    [SerializeField] float heatPerShot = 0.07f;
+    [SerializeField] float heatCooling = 0.3f;       // per second
+    const float BarrelLength = 2.82f;                // the bar it replaces
+
+    Transform head, mount;
+    SpriteRenderer model, bodySprite;
+    float headAngle, headVelocity, barrelHeat;
+    bool modelOn;
+
+    // Builds up while firing, for the ring on the turret's console (0..1)
+    public float Heat01 => barrelHeat;
+
+    void BuildModel() {
+        Material lit = barrelSprite.sharedMaterial; // masked and lit like the hull
+        Transform ship = transform.parent != null ? transform.parent : transform;
+        Vector2 outward = ship.InverseTransformPoint(transform.position);
+        bodySprite = body != null ? body.GetComponent<SpriteRenderer>() : null;
+
+        mount = Child(ship, "JuiceTurretMount", JuiceSprites.Get(JuiceSprites.Shape.TurretMount), (Vector3)outward + Vector3.back * 0.06f, Vector3.one * 1.2f, 1).transform;
+        mount.localRotation = Quaternion.Euler(0f, 0f, Vector2.SignedAngle(Vector2.up, outward));
+        mount.GetComponent<SpriteRenderer>().sharedMaterial = lit;
+
+        head = Child(transform, "JuiceTurretHead", JuiceSprites.Get(JuiceSprites.Shape.TurretHead), Vector3.back * 0.08f, Vector3.one * headSize, 2).transform;
+        head.GetComponent<SpriteRenderer>().sharedMaterial = lit;
+
+        // Child of the bar, so it inherits the recoil; its scale undoes the bar's stretch. The sprite spans 3 units, muzzle on the left
+        Vector3 s = barrel.localScale;
+        float k = BarrelLength / 2.7f;
+        model = Child(barrel, "JuiceBarrel", JuiceSprites.Get(JuiceSprites.Shape.TurretBarrel), Vector3.back * 0.07f,
+            new Vector3(k / Mathf.Max(0.01f, Mathf.Abs(s.x)), 1.35f * k / Mathf.Max(0.01f, Mathf.Abs(s.y)), 1f), 2); // a third thicker, so it reads from afar
+        model.sharedMaterial = lit;
+    }
+
+    void UpdateModel(float dt) {
+        if (modelOn != JuiceCoordinator.TurretModelsOn) {
+            modelOn = !modelOn;
+            if (modelOn && head == null) BuildModel();
+            barrelSprite.enabled = !modelOn;
+            if (bodySprite != null) bodySprite.enabled = !modelOn;
+            head.gameObject.SetActive(modelOn);
+            mount.gameObject.SetActive(modelOn);
+            model.enabled = modelOn;
+            // The long soft glow was standing in for a barrel: now only the vents glow
+            accent.transform.localPosition = modelOn ? new Vector3(-0.03f, 0f, -0.09f) : new Vector3(-0.08f, 0f, 0f);
+            accent.transform.localScale = modelOn ? new Vector3(0.62f, 1.7f, 1f) : new Vector3(1.35f, 3.6f, 1f);
+            tipLight.transform.localScale = Vector3.one * (modelOn ? 0.8f : 1.1f);
+        }
+        barrelHeat = Mathf.Max(0f, barrelHeat - heatCooling * dt);
+        if (!modelOn) return;
+        headAngle = Mathf.SmoothDampAngle(headAngle, transform.eulerAngles.z, ref headVelocity, headLag, Mathf.Infinity, dt);
+        float kick = Mathf.Clamp(recoil, -1f, 1f);
+        head.SetPositionAndRotation(transform.position - (Vector3)weapon.AimDirection * (kick * 0.12f) + Vector3.back * 0.08f, Quaternion.Euler(0f, 0f, headAngle));
+        head.localScale = new Vector3(headSize * (1f - 0.05f * kick), headSize * (1f + 0.05f * kick), 1f);
+        // The steel warms up with sustained fire
+        model.color = Color.Lerp(Color.white, new Color(1f, 0.62f, 0.42f), barrelHeat * 0.8f);
     }
 
     void Start() {
@@ -128,6 +193,7 @@ public class TurretJuice : MonoBehaviour {
 
         recoilVelocity += 2f * Mathf.PI * springFrequency * 0.9f; // impulse: peaks near 1 with this damping
         heat = 1f;
+        barrelHeat = Mathf.Min(1f, barrelHeat + heatPerShot);
         flashT = 0f;
         if (flash != null) flash.transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(-12f, 12f));
 
@@ -249,6 +315,7 @@ public class TurretJuice : MonoBehaviour {
             body.localScale = new Vector3(bodyScaleRest.x * (1f + k), bodyScaleRest.y * (1f - k * 0.6f), bodyScaleRest.z);
         }
 
+        if (accent != null) UpdateModel(dt);
         UpdateMuzzle();
         TintBarrel();
         UpdateOperatorColor(dt);
@@ -259,7 +326,8 @@ public class TurretJuice : MonoBehaviour {
             float g = accentGlow + heat * heatGlow;
             float breathe = 0.9f + 0.1f * Mathf.Sin(Time.time * 2.2f + phase);
             Color glowColor = AccentColor;
-            accent.color = JuiceVfx.Hdr(Color.Lerp(glowColor, Color.white, heat * 0.35f), g * breathe) * new Color(1f, 1f, 1f, 0.7f);
+            if (modelOn) accent.color = JuiceVfx.Hdr(glowColor, (accentGlow + heat * 0.9f) * breathe) * new Color(1f, 1f, 1f, 0.5f + 0.25f * heat); // the barrel has to stay readable
+            else accent.color = JuiceVfx.Hdr(Color.Lerp(glowColor, Color.white, heat * 0.35f), g * breathe) * new Color(1f, 1f, 1f, 0.7f);
             tipLight.color = JuiceVfx.Hdr(glowColor, (1.6f + heat * 3f) * breathe);
         }
 
@@ -269,14 +337,21 @@ public class TurretJuice : MonoBehaviour {
             flash.enabled = flashCore.enabled = on;
             if (on) {
                 float e = Mathf.Exp(-3.5f * flashT) * (1f - flashT * flashT);
-                flash.color = JuiceVfx.Hdr(BoltColor, 4.5f * e);
-                flashCore.color = JuiceVfx.Hdr(Color.white, 6f * e);
+                // Alpha fades too: these are alpha blended, so a dark colour alone would leave a black smudge
+                var fade = new Color(1f, 1f, 1f, Mathf.Clamp01(e * 2f));
+                flash.color = JuiceVfx.Hdr(BoltColor, 4.5f * e) * fade;
+                flashCore.color = JuiceVfx.Hdr(Color.white, 6f * e) * fade;
             }
         }
     }
 
     void OnDestroy() {
         if (barrel != null) barrel.localPosition = barrelRest;
+        if (mount != null) Destroy(mount.gameObject);
+        if (head != null) Destroy(head.gameObject);
+        if (model != null) Destroy(model.gameObject);
+        if (barrelSprite != null) barrelSprite.enabled = true;
+        if (bodySprite != null) bodySprite.enabled = true;
         if (muzzle != null) Destroy(muzzle.gameObject);
         if (sightLine != null) Destroy(sightLine.gameObject);
         if (sightDot != null) Destroy(sightDot.gameObject);

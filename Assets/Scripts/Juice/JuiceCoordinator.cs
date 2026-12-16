@@ -61,6 +61,39 @@ public class JuiceCoordinator : MonoBehaviour {
 
     public static bool LevelBackdropOn => Enabled && Instance != null && Instance.enableLevelBackdrop;
 
+    [Header("Ship, stations, crew and pickups")]
+    [Tooltip("Terminals with a hologram icon (wheel, shield, crosshair + arrow) and recharge / heat rings instead of plain squares")]
+    [SerializeField] bool enableStationHolograms = true;
+    [Tooltip("Little divers in the player colors instead of plain circles")]
+    [SerializeField] bool enableDiverCrew = true;
+    [Tooltip("Visible turret head, barrel and muzzle brake")]
+    [SerializeField] bool enableTurretModels = true;
+    [Tooltip("Hull overlay layers from Art/Ship: plates, rim light, portholes, cabin wall, glass")]
+    [SerializeField] bool enableHullDetail = true;
+    [Tooltip("Cracks, leaks and sparks below 75 / 50 / 25 % HP")]
+    [SerializeField] bool enableHullDamage = true;
+    [Tooltip("Continuous water ribbons behind the active jets instead of loose bubbles")]
+    [SerializeField] bool enableHydroWake = true;
+    [Tooltip("Pulsing glow, trail and collect burst on Light orbs")]
+    [SerializeField] bool enablePickupGlow = true;
+    [SerializeField] HullSprites hullSprites = new();
+
+    // Art/Ship PNGs, all centred on the ship at 100 px per unit. Swap them here (or overwrite the files)
+    [System.Serializable]
+    public class HullSprites {
+        public Sprite plating, rim, lights, cabin, glass;
+        public Sprite[] cracks;
+    }
+
+    public static bool StationHologramsOn => Enabled && Instance != null && Instance.enableStationHolograms;
+    public static bool DiverCrewOn => Enabled && Instance != null && Instance.enableDiverCrew;
+    public static bool TurretModelsOn => Enabled && Instance != null && Instance.enableTurretModels;
+    public static bool HullDetailOn => Enabled && Instance != null && Instance.enableHullDetail;
+    public static bool HullDamageOn => Enabled && Instance != null && Instance.enableHullDamage;
+    public static bool HydroWakeOn => Enabled && Instance != null && Instance.enableHydroWake;
+    public static bool PickupGlowOn => Enabled && Instance != null && Instance.enablePickupGlow;
+    public static HullSprites HullArt => Instance != null ? Instance.hullSprites : null;
+
     [Header("Gameplay-affecting (documented in MERGE_GUIDE.md)")]
     [Tooltip("Enemy launchers hold each shot this long while a charge orb telegraphs it (ProjectileLauncher.DefaultWindup)")]
     [SerializeField] float enemyWindup = 0.35f;
@@ -151,6 +184,7 @@ public class JuiceCoordinator : MonoBehaviour {
         ProjectileLauncher.DefaultWindup = enemyWindup;
         PushToggles();
         JuiceFade.Create(transform, hudPanel);
+        JuiceSprites.Get(JuiceSprites.Shape.Helm); // builds the atlas now, not in the middle of a level load
     }
 
     void Update() {
@@ -172,6 +206,7 @@ public class JuiceCoordinator : MonoBehaviour {
         SceneManager.sceneLoaded -= OnSceneLoaded;
         Subscribe(false);
         ProjectileLauncher.DefaultWindup = 0f;
+        JuiceSprites.Release();
         Instance = null;
     }
 
@@ -203,6 +238,8 @@ public class JuiceCoordinator : MonoBehaviour {
             SpaceshipController.AnyOccupied += HandleOccupied;
             SpaceshipController.AnyReleased += HandleReleased;
             LevelManager.AnyStateChanged += HandleLevelState;
+            Pickup.AnySpawned += HandlePickupSpawned;
+            Pickup.AnyCollected += HandlePickupCollected;
         } else {
             WeaponFire.AnyFired -= HandleFired;
             Projectile.AnyLaunched -= HandleLaunched;
@@ -230,6 +267,8 @@ public class JuiceCoordinator : MonoBehaviour {
             SpaceshipController.AnyOccupied -= HandleOccupied;
             SpaceshipController.AnyReleased -= HandleReleased;
             LevelManager.AnyStateChanged -= HandleLevelState;
+            Pickup.AnySpawned -= HandlePickupSpawned;
+            Pickup.AnyCollected -= HandlePickupCollected;
         }
     }
 
@@ -283,6 +322,7 @@ public class JuiceCoordinator : MonoBehaviour {
             if (d.gameObject.layer == EnemyLayer) CacheEnemyColor(d.gameObject);
         }
         foreach (var player in FindObjectsByType<PlayerInteract>()) AddCrew(player.gameObject);
+        foreach (var pickup in FindObjectsByType<Pickup>()) HandlePickupSpawned(pickup); // placed in the scene
         SpawnHud(level, sandbox);
     }
 
@@ -310,6 +350,16 @@ public class JuiceCoordinator : MonoBehaviour {
         turretJuice.Clear();
         if (endSequence != null) StopCoroutine(endSequence);
         endSequence = null;
+    }
+
+    void HandlePickupSpawned(Pickup pickup) {
+        if (Enabled && pickup != null && LevelManager.Instance != null && !pickup.TryGetComponent(out PickupJuice _)) pickup.gameObject.AddComponent<PickupJuice>();
+    }
+
+    void HandlePickupCollected(Pickup pickup, float amount) {
+        if (!PickupGlowOn || pickup == null) return;
+        PickupJuice.CollectBurst(pickup.transform.position);
+        JuiceAudio.Play(Sfx.BoostReady, pickup.transform.position, 0.45f, 1.5f);
     }
 
     void HandlePlayerJoined(GameObject player) => AddCrew(player);
@@ -755,6 +805,7 @@ public class JuiceCoordinator : MonoBehaviour {
         toSource = toSource.sqrMagnitude > 1e-4f ? toSource.normalized : Random.insideUnitCircle.normalized;
         Vector2 point = center + toSource * HullRadius(ship.gameObject);
 
+        if (ship.TryGetComponent(out ShipJuice hull)) hull.HullHit(point);
         JuiceVfx.Impact(point, toSource, JuiceVfx.Amber, 1.1f);
         JuiceVfx.Burst(point, toSource, 110f, 18, 38f, Color.Lerp(JuiceVfx.Amber, Color.white, 0.4f), 0.4f, 0.45f);
         JuiceVfx.Debris(point, toSource, 100f, 5, 18f, new Color(0.25f, 0.35f, 0.45f), 0.45f, 0.8f);
@@ -793,6 +844,7 @@ public class JuiceCoordinator : MonoBehaviour {
     // Scaled by impact speed; a gentle brush (no damage) is only a scuff.
     void HandleHullWallBounce(ShipCrashDetector.WallBounce b) {
         if (!Enabled) return;
+        if (b.ship != null && b.ship.TryGetComponent(out ShipJuice hull)) hull.HullHit(b.point);
         Vector2 tangent = new Vector2(-b.normal.y, b.normal.x);
         Color hot = Color.Lerp(JuiceVfx.Amber, Color.white, 0.4f);
         // Inertia throws the crew toward the wall

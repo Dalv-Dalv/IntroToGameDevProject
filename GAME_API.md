@@ -289,7 +289,8 @@ Must live on the ship root (the GameObject with the ship's Rigidbody2D). **No re
   `magnetSpeed` = 16 · `magnetAcceleration` = 40 · `lifetime` = 15 (0 = forever) · `blinkTime` = 3 · `spriteRenderer`.
 - Collects on trigger Enter/Stay with the ship → `Receive`; keeps any rejected remainder; destroyed at 0. No receiver →
   one warning, stays. Frozen while not Playing.
-- API: `ResourceType ResourceType`, `float Amount`, `Vector2 Velocity` · `Launch(Vector2 initialVelocity)`.
+- API: `ResourceType ResourceType`, `float Amount`, `Vector2 Velocity` · `Launch(Vector2 initialVelocity)`. Events: §6.
+- Looks: `PickupJuice` hides the plain dot and draws a glowing orb about twice its size. The collider doesn't change.
 
 **`DropOnDeath`** (RC Damageable) — on `OnDied` spawns `drops[]` {`prefab`, `chance` = 1, `count` = (1, 1) min–max
 inclusive} with `scatterSpeed` = 4 (each 50–100%). Calls `Pickup.Launch` or sets a Dynamic body's velocity.
@@ -461,8 +462,12 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - **`JuiceCoordinator`** — the only place that maps game events (§6) to effects. Kill switch: `static bool Enabled`.
   - Feature toggles (all on): `enableBoost`*, `enableShieldPulse`*, `enableConsoleTether`, `enablePlayerColoredModules`,
     `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableGoalArrow`, `enableUnderwaterAmbience` (+ `ambienceVolume`
-    0.12), `enableSceneFade`, `enableAmbientParticles`, `enableLevelBackdrop`, `enableCaveDressing`, `enableSearchlight`. *Changes gameplay, and so does `enemyWindup` (0.35 s).
+    0.12), `enableSceneFade`, `enableAmbientParticles`, `enableLevelBackdrop`, `enableCaveDressing`, `enableSearchlight`,
+    `enableStationHolograms`, `enableDiverCrew`, `enableTurretModels`, `enableHullDetail`, `enableHullDamage`, `enableHydroWake`, `enablePickupGlow`. *Changes gameplay, and so does `enemyWindup` (0.35 s).
   - Flip them live on `JuiceRoot` under *DontDestroyOnLoad*; set them on the prefab to keep the choice.
+  - `hullSprites`: the ship overlay PNGs in **`Art/Ship/`** (2048 px, 100 px per unit, centred on the ship; cracks 512 px). To restyle the
+    hull, overwrite a file or assign another sprite.
+- **`JuiceSprites`** — `Get(Shape)`: stations, hologram icons, diver, turret and orb parts, drawn in code into one atlas when `JuiceRoot` starts.
 - **`JuiceAudio`** — `Play(Sfx, pos?, volume, pitch)`, `PlaySteady` (ignores slow-mo pitch), `Loop(Sfx, owner, …)` (call every
   frame; stops by itself). Clip source, first match wins: Inspector override → a file in **`Resources/Juice/Sfx/`** named
   after the `Sfx` enum (`Shoot.wav`, `ShipHit.ogg`; names in its README) → **`JuiceSynth`** (27 generated sounds).
@@ -475,8 +480,9 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - **`ShipHud`** (UI Toolkit, `UI/Juice/`) — hull HP bar (bottom centre), interact prompts, win/lose banners, damage vignette, and the
   mint **goal arrow** that circles the ship while the `Goal` is off screen (not in `JuiceTestScene`). Spawned in every scene with a
   `LevelManager`. **The top-left corner is reserved for the Light counter.**
-- Added at runtime: `ShipJuice` (thrusters, low-HP alarm), `TurretJuice`, `ShieldJuice`, `ConsoleJuice`, `CrewJuice` (player
-  colours, squash), `ThreatPings` (chevrons to latched/engaged enemies), `JuiceAbyss` (real levels: water gradient that gets
+- Added at runtime: `ShipJuice` (hull overlays, jet wake, low-HP alarm, cracks / leaks / sparks below 75 / 50 / 25 % HP), `TurretJuice`
+  (turret model, recoil, `Heat01`), `ShieldJuice`, `ConsoleJuice` (terminal + hologram, recharge and heat rings; new station type: add an icon
+  in `IconFor`), `CrewJuice` (the diver, under `JuiceBob`), `PickupJuice`, `ThreatPings` (chevrons to latched/engaged enemies), `JuiceAbyss` (real levels: water gradient that gets
   lighter toward the top of the level, light shafts, 2 parallax silhouette layers, mist; everywhere: plankton, bubbles, grit, floor vents;
   `JuiceTestScene` keeps its own opaque gradient), `JuiceFade` (fade-in after each scene load).
 
@@ -585,7 +591,7 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 | 22 | **The press that grabs a console is still held** when its module first sees `currentInteractInput`. | Ignore that press, as `MovementModule` and `ShieldModule` do. |
 | 23 | **Time scale:** hitstop and slow-mo change `Time.timeScale`, so `deltaTime` can be 0. | Never divide by `deltaTime` unguarded; UI and camera effects use unscaled time. Don't write `timeScale` outside `JuiceTime`. |
 | 24 | **LateUpdate order:** follower (0) → `JuiceCamera` (1000) → `ParallaxLayer2D` (1050) → `JuiceAbyss` (1100). | Scripts that need the final camera position run after 1000. |
-| 25 | **Sorting:** cave `Background` −95, water backdrop −90 to −86, ambient particles −78 to −76 (−98 to −96 in `JuiceTestScene`), plants −11, `CaveRock` −10, rock edges −9, hull 0–1, ladders and consoles 2, crew 3, effects about 50. | Keep new backgrounds at −95 or below. |
+| 25 | **Sorting:** cave `Background` −95, water backdrop −90 to −86, ambient particles −78 to −76 (−98 to −96 in `JuiceTestScene`), plants −11, `CaveRock` −10, rock edges −9, jet wake −1, hull and its overlays 0–1, ladders, consoles and turrets 2, crew 3 (one `SortingGroup` each), cabin glass 4, effects about 50. Layers with the same order are stacked by a small z step. | Keep new backgrounds at −95 or below. |
 | 26 | `SampleScene`'s volume profile has Bloom on (1.24 / 0.5 / 0.7), Tonemapping and SplitToning off. MSAA is 2x, set on the **URP asset** (URP ignores the Quality settings value). | Change MSAA on the asset, not in Quality settings. |
 | 27 | Unity 6000.6: `Object.GetInstanceID()` is a compile error and `FindObjectsSortMode` overloads warn. | Key dictionaries by the object; call `FindObjectsByType<T>()`. |
 
@@ -620,6 +626,7 @@ Shared scripts raise static events, so a listener needs no reference to the obje
 | `EnemySpawner` | `AnySpawned` (spawner, enemy) |
 | `HullAttacher` | `AnyAttached` (attacher) · `AnyDetached` (attacher, knocked off by a shield) |
 | `ShipCrashDetector` | `AnyCrash` (collision), instant fail only · `AnyWallBounce` (`WallBounce` {ship, point, normal, speed, damage}) |
+| `Pickup` | `AnySpawned` (pickup) · `AnyCollected` (pickup, accepted amount), before Destroy |
 | `LevelManager` | `AnyStateChanged` (Won or Lost) |
 | `PlayerMovement` | `AnyJumped` (player) · `AnyLanded` (player, fall speed). Use the visual player's position, never the proxy's |
 

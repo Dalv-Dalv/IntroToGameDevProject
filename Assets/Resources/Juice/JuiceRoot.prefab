@@ -48,12 +48,44 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6612f81c4edf6a04da351d9787a2a8a4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::JuiceCoordinator
+  enableBoost: 1
+  enableShieldPulse: 1
+  enableConsoleTether: 1
+  enablePlayerColoredModules: 1
+  enableTurretAimSight: 1
+  enableInteriorReactions: 1
+  enableThreatPings: 1
+  enableGoalArrow: 1
+  enableUnderwaterAmbience: 1
+  ambienceVolume: 0.12
+  enableSceneFade: 1
+  enableLevelBackdrop: 1
+  enableCaveDressing: 1
+  enableSearchlight: 1
+  enableStationHolograms: 1
+  enableDiverCrew: 1
+  enableTurretModels: 1
+  enableHullDetail: 1
+  enableHullDamage: 1
+  enableHydroWake: 1
+  enablePickupGlow: 1
+  hullSprites:
+    plating: {fileID: 21300000, guid: eb4a8f486edd652499f252bdb7a6365d, type: 3}
+    rim: {fileID: 21300000, guid: 96fedcf9a4ae65e47941cb67f8b936ed, type: 3}
+    lights: {fileID: 21300000, guid: 3b7195ba4100f5a4b8d8f684225c73ca, type: 3}
+    cabin: {fileID: 21300000, guid: b8bd861e458c70d428588abc6f0c2a64, type: 3}
+    glass: {fileID: 21300000, guid: 837b0914dcdec0049b12adfa0b72ffc4, type: 3}
+    cracks:
+    - {fileID: 21300000, guid: 9916c654456f979458614558d63879c8, type: 3}
+    - {fileID: 21300000, guid: 11f1f0d4d37fdb14a9569f69d4466353, type: 3}
+    - {fileID: 21300000, guid: 8a823aa4996daea4691bc710fc814b00, type: 3}
   enemyWindup: 0.35
   boltGlow: 3
   shipTrailTime: 0.08
   enemyTrailTime: 0.18
   shipTrailWidth: 0.55
   enemyTrailWidth: 0.6
+  enableAmbientParticles: 1
   hudLayout: {fileID: 9197481963319205126, guid: 60f879188357cf14a9feb1e7d45ddfde, type: 3}
   hudPanel: {fileID: 11400000, guid: d340d8bd1cd4c3842afe2f07aaa86847, type: 2}
   winSlowMo: 0.3
