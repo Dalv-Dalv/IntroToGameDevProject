@@ -19,6 +19,8 @@ public class CrewJuice : MonoBehaviour {
         new(0.15f, 1f, 0.82f), new(1f, 0.32f, 0.72f), new(1f, 0.74f, 0.2f), new(0.66f, 0.42f, 1f),
     };
 
+    const int SortingOrder = 3; // always in front of the consoles (2)
+
     static readonly List<CrewJuice> all = new();
     public static IReadOnlyList<CrewJuice> All => all;
 
@@ -90,6 +92,7 @@ public class CrewJuice : MonoBehaviour {
 
         if (body != null) {
             body.color = Color;
+            body.sortingOrder = SortingOrder;
             if (JuiceVfx.HaloSprite != null) {
                 var h = new GameObject("JuiceCrewGlow") { layer = body.gameObject.layer };
                 h.transform.SetParent(bob, false);
@@ -97,7 +100,7 @@ public class CrewJuice : MonoBehaviour {
                 halo.sprite = JuiceVfx.HaloSprite;
                 if (JuiceVfx.SpriteMaterial != null) halo.sharedMaterial = JuiceVfx.SpriteMaterial;
                 halo.sortingLayerID = body.sortingLayerID;
-                halo.sortingOrder = body.sortingOrder - 1;
+                halo.sortingOrder = SortingOrder - 2; // behind the console, so it doesn't wash it out
             }
         }
         InteractLabel = ResolveInteractLabel();

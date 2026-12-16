@@ -346,8 +346,13 @@ API: `HandlePlayerJoined(GameObject)`.
 
 **Spaceship.prefab wiring:** SteeringConsole → `MovementModule`; Left/Right/Top/Bottom TurretConsole → that turret's
 `WeaponFire`. Turrets sit at local (±9.61, 0) / (0, ±9.61). On the root, outside `Interior`: two point `Light2D`s with soft
-shadows, both 360° — `VisibilityCone` (blend style 1, the vision mask; carries the `VisionConeSource`) and `Light` (style 0) —
-plus 2 fog particle systems. Tune the cave look here, not on a scene instance.
+shadows, both 360° — `VisibilityCone` (blend style 1, the vision mask; carries the `VisionConeSource`) and `Light` (style 0, cold) —
+plus `CabinLight` (style 0, warm, no shadows, radius 9.2 = inside the hull), `Searchlight` and 2 fog particle systems. Tune the cave look
+here, not on a scene instance. Hull, cabin and console tints are neutral, so the warm light shows.
+
+**`ShipSearchlight`** (RC Light2D, on `Searchlight`) — beam on the hull that swings toward the steering direction. **Looks only** (style 0):
+it doesn't change what the crew can see. Inspector: `power` 1 · `mountRadius` 9.4 · `turnTime` 0.35 · `fadeSpeed` 3.
+API: **`float Power` (0–1)**, for the Light storage to drive · `static bool BeamEnabled` (set by `JuiceCoordinator`).
 
 **`Prefabs/Juice/Spaceship_Juice`** — the ship to use in levels: a **variant** of `Spaceship.prefab` that adds `Damageable`
 (100 HP, `destroyOnDeath` off, i-frames 0.3 s, all damage types), `FailLevelOnDeath`, `DamageFlash`, `ShipShield` and `ShieldConsole`.
@@ -379,7 +384,11 @@ grace period, in this order:
 
 Prefabs (`Prefabs/Levels/`):
 - **`CaveRock`** — the one building block for cave walls and obstacles: layer Default, solid `PolygonCollider2D` + textured mesh
-  (`PolygonTextureClipper2D`, material `CaveRock.mat`) + `ShadowCaster2D`. **Edit only the collider points;** mesh and shadow follow.
+  (`PolygonTextureClipper2D`, material `CaveRock.mat`) + `ShadowCaster2D` + `CaveDressing`. **Edit only the collider points;** mesh, shadow and dressing follow.
+- **`CaveDressing`** (on `CaveRock`, Play Mode only, nothing is saved) — builds one edge strip (`CaveEdge.mat`: broken outline, dark band,
+  rim, moss) and one plant mesh (`CaveFlora.mat`) per rock in `Start`. Kelp, grass and tube worms on floors, vines under ceilings, polyps
+  on walls, and a polyp colony on the rock next to every loose style-0 point `Light2D`. Skips outlines inside other rocks and stays
+  `goalClearance` (15) away from goals. Inspector: `floraDensity` 1. API: `static bool Visible` · `static CollectFloors(List<Vector2>)`.
 - **`Goal`** — trigger box + `GoalZone` + beacon: `VisionLight` (style 1, opens the dark around it), `GlowLight` (style 0), pulse and motes.
 - `Obstacle` — the old red box (solid, with `ShadowCaster2D`). Only the two test scenes still use it; use `CaveRock` in levels.
 - `Layout_*` — `LevelLayout` + ShipStart + `CaveRock` walls and obstacles + Goal + `Enemies` child (`Enemy_Chaser` spawners/instances):
@@ -428,7 +437,7 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
 
 ### Level graphics & vision cone — `Assets/Rendering/`, `Assets/Scripts/Map/`
 - **`VisionConeMaskFeature`** (renderer feature on the URP 2D renderer) — full-screen pass after transparents, before
-  post-processing. Replaces everything the vision light doesn't reach with `shadowColor` (black), whatever its material.
+  post-processing. Replaces everything the vision light doesn't reach with `shadowColor` (very dark navy, alpha 1), whatever its material.
   IMGUI and UI Toolkit draw on top and are not masked. `maskShader` must stay assigned, or builds lose the darkness (§5 #17).
 - **`VisionConeSource`** — marker on a vision-cone light (the ship's `VisibilityCone`). The mask runs only on Game cameras while at
   least one is active, so menus, the map and the Scene view are never masked. API: `static bool HasActive`.
@@ -452,7 +461,7 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - **`JuiceCoordinator`** — the only place that maps game events (§6) to effects. Kill switch: `static bool Enabled`.
   - Feature toggles (all on): `enableBoost`*, `enableShieldPulse`*, `enableConsoleTether`, `enablePlayerColoredModules`,
     `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableGoalArrow`, `enableUnderwaterAmbience` (+ `ambienceVolume`
-    0.12), `enableSceneFade`, `enableAmbientParticles`. *Changes gameplay, and so does `enemyWindup` (0.35 s).
+    0.12), `enableSceneFade`, `enableAmbientParticles`, `enableLevelBackdrop`, `enableCaveDressing`, `enableSearchlight`. *Changes gameplay, and so does `enemyWindup` (0.35 s).
   - Flip them live on `JuiceRoot` under *DontDestroyOnLoad*; set them on the prefab to keep the choice.
 - **`JuiceAudio`** — `Play(Sfx, pos?, volume, pitch)`, `PlaySteady` (ignores slow-mo pitch), `Loop(Sfx, owner, …)` (call every
   frame; stops by itself). Clip source, first match wins: Inspector override → a file in **`Resources/Juice/Sfx/`** named
@@ -467,8 +476,9 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
   mint **goal arrow** that circles the ship while the `Goal` is off screen (not in `JuiceTestScene`). Spawned in every scene with a
   `LevelManager`. **The top-left corner is reserved for the Light counter.**
 - Added at runtime: `ShipJuice` (thrusters, low-HP alarm), `TurretJuice`, `ShieldJuice`, `ConsoleJuice`, `CrewJuice` (player
-  colours, squash), `ThreatPings` (chevrons to latched/engaged enemies), `JuiceAbyss` (ambient particles; opaque backdrop in
-  `JuiceTestScene` only), `JuiceFade` (fade-in after each scene load).
+  colours, squash), `ThreatPings` (chevrons to latched/engaged enemies), `JuiceAbyss` (real levels: water gradient that gets
+  lighter toward the top of the level, light shafts, 2 parallax silhouette layers, mist; everywhere: plankton, bubbles, grit, floor vents;
+  `JuiceTestScene` keeps its own opaque gradient), `JuiceFade` (fade-in after each scene load).
 
 ### Run — `Assets/Scripts/Run/`
 - **`RunManager`** (static): `RunState State` · `RunConfig Config` · event `Action StateChanged` · `StartNewRun()` ·
@@ -575,7 +585,7 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 | 22 | **The press that grabs a console is still held** when its module first sees `currentInteractInput`. | Ignore that press, as `MovementModule` and `ShieldModule` do. |
 | 23 | **Time scale:** hitstop and slow-mo change `Time.timeScale`, so `deltaTime` can be 0. | Never divide by `deltaTime` unguarded; UI and camera effects use unscaled time. Don't write `timeScale` outside `JuiceTime`. |
 | 24 | **LateUpdate order:** follower (0) → `JuiceCamera` (1000) → `ParallaxLayer2D` (1050) → `JuiceAbyss` (1100). | Scripts that need the final camera position run after 1000. |
-| 25 | **Sorting:** cave `Background` −81, ambient particles −78 to −76 (−98 to −96 in `JuiceTestScene`), `CaveRock` −10, hull 0–2, effects about 50. | Keep new backgrounds at −81 or below. |
+| 25 | **Sorting:** cave `Background` −95, water backdrop −90 to −86, ambient particles −78 to −76 (−98 to −96 in `JuiceTestScene`), plants −11, `CaveRock` −10, rock edges −9, hull 0–1, ladders and consoles 2, crew 3, effects about 50. | Keep new backgrounds at −95 or below. |
 | 26 | `SampleScene`'s volume profile has Bloom on (1.24 / 0.5 / 0.7), Tonemapping and SplitToning off. MSAA is 2x, set on the **URP asset** (URP ignores the Quality settings value). | Change MSAA on the asset, not in Quality settings. |
 | 27 | Unity 6000.6: `Object.GetInstanceID()` is a compile error and `FindObjectsSortMode` overloads warn. | Key dictionaries by the object; call `FindObjectsByType<T>()`. |
 

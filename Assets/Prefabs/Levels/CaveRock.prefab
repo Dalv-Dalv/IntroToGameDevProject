@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 4072508706529215637}
   - component: {fileID: 7812638211730663322}
   - component: {fileID: 7200843882141798687}
+  - component: {fileID: 906237892756415694}
   m_Layer: 0
   m_Name: CaveRock
   m_TagString: Untagged
@@ -392,3 +393,19 @@ MonoBehaviour:
   uvOffset: {x: 0, y: 0}
   sortingLayerName: Default
   sortingOrder: -10
+--- !u!114 &906237892756415694
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 39647853291131251}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b74d903305c9fe24faab6bc2c816ceb6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CaveDressing
+  edgeMaterial: {fileID: 2100000, guid: 05bccb990c545394186c7a48e56311b6, type: 2}
+  floraMaterial: {fileID: 2100000, guid: 26ed7a694ff8c5c468e9d9ff0c03fc33, type: 2}
+  floraDensity: 1
+  goalClearance: 15

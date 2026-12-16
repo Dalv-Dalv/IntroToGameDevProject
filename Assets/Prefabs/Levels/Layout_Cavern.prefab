@@ -220,7 +220,7 @@ GameObject:
   - component: {fileID: 1458853017361174312}
   - component: {fileID: 4420674776276537707}
   m_Layer: 0
-  m_Name: Red
+  m_Name: Violet
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -235,7 +235,7 @@ Transform:
   m_GameObject: {fileID: 5692138240326149114}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -34, y: 60, z: 0}
+  m_LocalPosition: {x: -48, y: 46, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -261,8 +261,8 @@ MonoBehaviour:
   m_SelectionSources:
     rid: 2207941586717507664
   m_FalloffIntensity: 0.18
-  m_Color: {r: 1, g: 0, b: 0, a: 1}
-  m_Intensity: 2.5
+  m_Color: {r: 0.56, g: 0.34, b: 1, a: 1}
+  m_Intensity: 1.25
   m_LightVolumeIntensity: 1
   m_LightVolumeEnabled: 0
   m_ApplyToSortingLayers: 00000000i
@@ -288,8 +288,8 @@ MonoBehaviour:
     m_Extent: {x: 0.9985302, y: 0.99853027, z: 0}
   m_PointLightInnerAngle: 360
   m_PointLightOuterAngle: 360
-  m_PointLightInnerRadius: 7.67
-  m_PointLightOuterRadius: 36.49
+  m_PointLightInnerRadius: 3
+  m_PointLightOuterRadius: 30
   m_ShapeLightParametricSides: 5
   m_ShapeLightParametricAngleOffset: 0
   m_ShapeLightParametricRadius: 1
@@ -390,7 +390,7 @@ GameObject:
   - component: {fileID: 1663970931163869822}
   - component: {fileID: 6880167177612819096}
   m_Layer: 0
-  m_Name: Red_001
+  m_Name: Violet_001
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -405,7 +405,7 @@ Transform:
   m_GameObject: {fileID: 7546763352557148152}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 34, y: 104, z: 0}
+  m_LocalPosition: {x: 41.5, y: 92, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -431,8 +431,8 @@ MonoBehaviour:
   m_SelectionSources:
     rid: 2207941586717507664
   m_FalloffIntensity: 0.18
-  m_Color: {r: 1, g: 0, b: 0, a: 1}
-  m_Intensity: 2.5
+  m_Color: {r: 0.56, g: 0.34, b: 1, a: 1}
+  m_Intensity: 1.25
   m_LightVolumeIntensity: 0.01
   m_LightVolumeEnabled: 1
   m_ApplyToSortingLayers: 00000000i
@@ -458,8 +458,8 @@ MonoBehaviour:
     m_Extent: {x: 0.9985302, y: 0.99853027, z: 0}
   m_PointLightInnerAngle: 360
   m_PointLightOuterAngle: 360
-  m_PointLightInnerRadius: 7.67
-  m_PointLightOuterRadius: 67.594055
+  m_PointLightInnerRadius: 3
+  m_PointLightOuterRadius: 30
   m_ShapeLightParametricSides: 5
   m_ShapeLightParametricAngleOffset: 0
   m_ShapeLightParametricRadius: 1

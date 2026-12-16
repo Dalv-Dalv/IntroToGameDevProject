@@ -5,11 +5,13 @@ using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.RenderGraphModule.Util;
 
 public class VisionConeMaskFeature : ScriptableRendererFeature {
+    [Tooltip("What unseen areas look like. Keep alpha at 1: it has to hide everything")]
     public Color shadowColor = Color.black;
     [Tooltip("Hidden/2D/VisionConeScreenMask. Must be assigned here, or builds strip the shader")]
     [SerializeField] Shader maskShader;
 
     static readonly int globalShadowColorID = Shader.PropertyToID("_GlobalShadowColor");
+    static readonly int visionMaskOnID = Shader.PropertyToID("_VisionMaskOn"); // read by CaveEdge
     Material maskMaterial;
     VisionMaskPass maskPass;
 
@@ -26,10 +28,11 @@ public class VisionConeMaskFeature : ScriptableRendererFeature {
 
     public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData) {
         // SpriteVisionMaskedLit reads this too, so set it even when the mask is skipped
-        Shader.SetGlobalColor(globalShadowColorID, shadowColor);
+        Shader.SetGlobalColor(globalShadowColorID, shadowColor.linear); // globals skip the usual gamma conversion
 
-        if (maskMaterial == null || renderingData.cameraData.cameraType != CameraType.Game || !VisionConeSource.HasActive)
-            return;
+        bool masked = maskMaterial != null && renderingData.cameraData.cameraType == CameraType.Game && VisionConeSource.HasActive;
+        Shader.SetGlobalFloat(visionMaskOnID, masked ? 1f : 0f);
+        if (!masked) return;
 
         maskPass.Setup(maskMaterial);
         renderer.EnqueuePass(maskPass);

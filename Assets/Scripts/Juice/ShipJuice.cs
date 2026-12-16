@@ -49,8 +49,15 @@ public class ShipJuice : MonoBehaviour {
         }
     }
 
+    // Plants (CaveFlora.shader) bend away from the hull. z = 0 switches it off
+    static readonly int ShipWakeId = Shader.PropertyToID("_ShipWake");
+
+    void OnDisable() => Shader.SetGlobalVector(ShipWakeId, Vector4.zero);
+
     void Update() {
         float dt = Time.deltaTime;
+        Vector2 at = transform.position;
+        Shader.SetGlobalVector(ShipWakeId, new Vector4(at.x, at.y, hullRadius, body != null ? Mathf.Clamp01(body.linearVelocity.magnitude / 20f) : 0f));
         bool playing = LevelGate.IsPlaying;
         Vector2 thrust = movement != null && playing ? movement.Thrust : Vector2.zero;
         float amount = Mathf.Clamp01(thrust.magnitude);

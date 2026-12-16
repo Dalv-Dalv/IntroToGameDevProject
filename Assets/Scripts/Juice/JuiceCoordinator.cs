@@ -51,6 +51,16 @@ public class JuiceCoordinator : MonoBehaviour {
     public static bool GoalArrowOn => Enabled && Instance != null && Instance.enableGoalArrow;
     public static bool SceneFadeOn => Enabled && Instance != null && Instance.enableSceneFade;
 
+    [Header("Deep-sea look (real levels)")]
+    [Tooltip("Teal water gradient, distant cavern silhouettes, mist and light shafts in front of the level's Background")]
+    [SerializeField] bool enableLevelBackdrop = true;
+    [Tooltip("Broken, mossy rock edges and living plants on every CaveRock (CaveDressing)")]
+    [SerializeField] bool enableCaveDressing = true;
+    [Tooltip("The beam that follows the steering direction (look only, see ShipSearchlight.Power)")]
+    [SerializeField] bool enableSearchlight = true;
+
+    public static bool LevelBackdropOn => Enabled && Instance != null && Instance.enableLevelBackdrop;
+
     [Header("Gameplay-affecting (documented in MERGE_GUIDE.md)")]
     [Tooltip("Enemy launchers hold each shot this long while a charge orb telegraphs it (ProjectileLauncher.DefaultWindup)")]
     [SerializeField] float enemyWindup = 0.35f;
@@ -64,7 +74,7 @@ public class JuiceCoordinator : MonoBehaviour {
     [SerializeField] float enemyTrailWidth = 0.6f;
 
     [Header("Background")]
-    [Tooltip("Transparent marine snow / plankton / speed-streak bubbles over every gameplay scene. The opaque teal backdrop + light shafts are JuiceTestScene-only and never touch real levels.")]
+    [Tooltip("Transparent marine snow, plankton clouds, bubbles, speed streaks and bubble vents in every gameplay scene")]
     [SerializeField] bool enableAmbientParticles = true;
 
     [Header("Combat HUD (UI/Juice)")]
@@ -149,10 +159,12 @@ public class JuiceCoordinator : MonoBehaviour {
         if (Enabled && enableUnderwaterAmbience && LevelManager.Instance != null) JuiceAudio.LoopAmbient(Sfx.Ambience, this, ambienceVolume);
     }
 
-    // The two toggles that change gameplay live on their modules, which know nothing about juice
+    // These toggles live on their own components, which know nothing about juice
     void PushToggles() {
         MovementModule.BoostEnabled = enableBoost;
         ShieldModule.PulseEnabled = enableShieldPulse;
+        CaveDressing.Visible = enableCaveDressing;
+        ShipSearchlight.BeamEnabled = enableSearchlight;
     }
 
     void OnDestroy() {
@@ -249,7 +261,7 @@ public class JuiceCoordinator : MonoBehaviour {
         // Gameplay scenes only (sandbox or level): backdrop, ship, turrets, shields
         var level = LevelManager.Instance;
         if (level == null) return;
-        // The opaque backdrop is a sandbox placeholder only: real levels keep the team's own background and lighting
+        // The sandbox gets an opaque backdrop, real levels a see-through one in front of the team's Background
         bool sandbox = SceneManager.GetActiveScene().name == SandboxSceneName;
         if (cam != null) JuiceAbyss.Attach(cam, sandbox, enableAmbientParticles);
 

@@ -39,18 +39,22 @@ This branch combines `feat/juice-and-shield`, `map-and-graphics` and `feat/bette
    `JuiceCoordinator.enemyWindup`; per-launcher `windup` overrides it, 0 = old behavior). `HullAttacher` gained
    `Attached`, `ForceDetach`, `AnyAttached/AnyDetached`; `EnemyBrain` gained `AnyStateChanged`.
 5. **Tell Teammate 4:** the HUD keeps the **top-left corner free** for the Light counter (HP bar is bottom centre,
-   its own `UIDocument` / `UI/Juice/JuicePanelSettings`). Juice never uses `Light2D`.
+   its own `UIDocument` / `UI/Juice/JuicePanelSettings`). The Light storage can dim the ship's beam with
+   `ShipSearchlight.Power` (0–1, on the ship's `Searchlight` child).
 6. **Background & lighting (Dalv-Dalv's map/vision-cone work wins):**
-   - The opaque teal abyss gradient + light shafts are a **JuiceTestScene-only placeholder**. In `SampleScene` and every
-     real level, juice never creates a backdrop, so the `ParallaxLayer2D` backgrounds, cave walls and Light2D
-     vision cone are never covered or tinted.
-   - The transparent ambient particles (marine snow, plankton, speed-streak bubbles) stay on in every gameplay scene, above the
+   - **Deep-sea look (Pass 1):** real levels now get a see-through water backdrop from `JuiceAbyss` (gradient, light shafts, distant
+     silhouettes, mist) **in front of** the `Background`, which still shows through. It is built at runtime and never saved. Off switch:
+     `JuiceRoot` > `JuiceCoordinator` > **Enable Level Backdrop**. For it, `SampleScene`'s `Background` moved to sorting order −95 and its tint
+     went from 0.07 to (0.36, 0.42, 0.48). `JuiceTestScene` keeps its own opaque gradient.
+   - `SampleScene`'s camera is at **ortho 24** (was 27.49) with **dithering on**. 23 left under one hull length of view when flying up.
+   - Unseen areas are very dark navy instead of black: `VisionConeMaskFeature` > `shadowColor` (0.03, 0.06, 0.11). Keep alpha at 1.
+   - The transparent ambient particles (marine snow, plankton, bubbles, streaks, floor vents) stay on in every gameplay scene, above the
      `Background` and behind the rocks. Off switch: `Resources/Juice/JuiceRoot` > `JuiceCoordinator` > **Enable Ambient Particles**.
    - The neon glow (shield, bolts, explosions, HUD-adjacent VFX) needs **Bloom**, which is on in
      `SampleScene/Global Volume Profile`: threshold **1.24**, intensity **0.5**, scatter **0.7** (Tonemapping and SplitToning off).
      If a merge turns it off, everything still works but reads flat.
    - `Spaceship_Juice` is a **variant** of `Spaceship.prefab`, so the cave lights (`VisibilityCone`, `Light`), the fog particles
-     and the `Custom_LightMasked` materials flow into it automatically. Tune them on `Spaceship.prefab`, not on a scene instance.
+     `CabinLight`, `Searchlight` and the `Custom_LightMasked` materials flow into it automatically. Tune them on `Spaceship.prefab`, not on a scene instance.
      The variant only adds the shield, its console, `Damageable`, `FailLevelOnDeath` and `DamageFlash`. Re-check that its
      overrides list contains nothing else after the merge.
    - **World-space juice VFX are masked outside the vision cone.** `VisionConeMaskFeature` blacks out the finished image wherever
@@ -65,7 +69,9 @@ This branch combines `feat/juice-and-shield`, `map-and-graphics` and `feat/bette
    - The renderer's `VisionConeMaskFeature` > **Mask Shader** must stay assigned, or builds strip the shader and lose the darkness.
    - MSAA is **2x**, set on `Settings/New Universal Render Pipeline Asset`, not in Quality settings.
 7. **Cave levels:** walls and obstacles are `CaveRock` instances. Edit only the `PolygonCollider2D` points; the rock mesh and its
-   `ShadowCaster2D` follow by themselves. Never scale a rock or give it a Rigidbody2D. Each `Goal` has a light beacon, and the HUD shows
+   `ShadowCaster2D` follow by themselves. In Play Mode `CaveDressing` (on `CaveRock.prefab`) adds broken mossy edges and plants, so **no
+   `Layout_*` prefab needs an edit** and rocks merged from other branches are dressed too (off switch: **Enable Cave Dressing**).
+   `Layout_Cavern`'s two red lights are now violet and sit on rocks, where polyp colonies grow as their source. Never scale a rock or give it a Rigidbody2D. Each `Goal` has a light beacon, and the HUD shows
    a mint **goal arrow** while it is off screen (`JuiceCoordinator.enableGoalArrow`). To add a level: `GAME_API.md` §4, *Add a new cave level*.
 8. **Walls no longer kill on touch:** with `Spaceship_Juice` (it has a `Damageable`), the hull bounces off walls and loses
    15–25 HP, and a shield arc facing the wall bounces it for free. The plain `Spaceship` (no `Damageable`) keeps the instant
@@ -78,7 +84,8 @@ This branch combines `feat/juice-and-shield`, `map-and-graphics` and `feat/bette
      of `Projectile`: the shot keeps flying as the ship's own (layer 15, hits layer 13). Nothing else in `Projectile` changed.
 10. **Feature toggles:** `Resources/Juice/JuiceRoot` > `JuiceCoordinator` > **Feature toggles**, one checkbox each (all on):
    `enableBoost`, `enableShieldPulse` (these two change gameplay), `enableConsoleTether`, `enablePlayerColoredModules`,
-   `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableGoalArrow`, `enableUnderwaterAmbience` + `ambienceVolume`, `enableSceneFade`.
+   `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableGoalArrow`, `enableUnderwaterAmbience` + `ambienceVolume`, `enableSceneFade`,
+   `enableLevelBackdrop`, `enableCaveDressing`, `enableSearchlight`.
    In Play Mode, flip them on the `JuiceRoot` under *DontDestroyOnLoad*; to keep a choice, set it on the prefab.
    `enableSceneFade` also fades **in** the menu and map (`sceneLoaded` only; `RunManager` and the menu code are untouched).
 11. **Smoke test** (SampleScene, then MainMenu → Map → Level): shoot, get hit, boost, shield scrape, pulse a shot back, bounce off a wall (hull and shield), win, lose. Expect no console
