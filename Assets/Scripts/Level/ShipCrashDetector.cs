@@ -8,6 +8,7 @@ public class ShipCrashDetector : MonoBehaviour {
         var level = LevelManager.Instance;
         if (level == null || level.IsInGracePeriod) return;
         if ((crashLayers.value & (1 << c.collider.gameObject.layer)) == 0) return;
+        GamepadRumble.PulseAll(0.8f, 0.6f, 0.4f);
         level.Fail();
     }
 }

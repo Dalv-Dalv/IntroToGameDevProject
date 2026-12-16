@@ -10,6 +10,8 @@ public class WeaponFire : SpaceshipModule {
     [SerializeField] float maxRotation = 50.0f;
     [SerializeField] float gizmoRadius = 2.0f;
     [SerializeField] GameObject bullet;
+    [Header("Gamepad rumble per shot (low, high motor, seconds)")]
+    [SerializeField] Vector3 fireRumble = new Vector3(0.05f, 0.2f, 0.06f);
 
     float currentRotation;
     float currentTime;
@@ -28,6 +30,7 @@ public class WeaponFire : SpaceshipModule {
             Rigidbody2D rb = spawnedBullet.GetComponent<Rigidbody2D>();
             rb.AddForce(-centerPoint.transform.right * force, ForceMode2D.Impulse);
             currentTime = 0;
+            GamepadRumble.Pulse(currentOperator, fireRumble.x, fireRumble.y, fireRumble.z);
         }
 
         if (currentMoveInput == Vector2.zero) return;

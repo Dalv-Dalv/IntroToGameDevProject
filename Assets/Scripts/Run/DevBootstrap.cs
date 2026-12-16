@@ -12,7 +12,7 @@ public static class DevBootstrap {
         if (scene != SceneNames.Map && scene != SceneNames.Gameplay) return;
 
         RunManager.CreateRun();
-        PlayerRoster.Add("KeyboardP1", Keyboard.current);
+        PlayerRoster.Add("KeyboardP1", Keyboard.current, 0);
 
         // The level scene needs a level to load
         if (scene == SceneNames.Gameplay) RunManager.State.PendingNode = RunManager.State.map.Row(0)[0];
