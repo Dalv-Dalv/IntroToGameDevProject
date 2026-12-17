@@ -51,6 +51,9 @@ public class JuiceCamera : MonoBehaviour {
     Vector2 look, lookVelocity, surgeDir;
     float speedOut, speedOutVelocity, lean, leanVelocity, surgeT = 10f;
     MovementModule movement;
+    Vector2 frameToward, frameLook, frameLookVelocity;
+    float frameWider, frameOut, frameOutVelocity;
+    int frameAsked = -10;
 
     bool hasApplied;
     Vector3 appliedOffset, lastPosition;
@@ -94,6 +97,15 @@ public class JuiceCamera : MonoBehaviour {
         if (Main == null || !JuiceCoordinator.SpeedCameraOn || direction.sqrMagnitude < 1e-6f) return;
         Main.surgeDir = direction.normalized;
         Main.surgeT = 0f;
+    }
+
+    // Where a fight is: the camera drifts `toward` it (x ortho size) and shows `wider` more (0.1 = 10 %). Call it every frame while it
+    // matters; without calls the camera eases back. Slow on purpose, so it stays on when shake is turned down.
+    public static void Frame(Vector2 toward, float wider) {
+        if (Main == null || !JuiceCoordinator.Enabled) return;
+        Main.frameToward = toward;
+        Main.frameWider = wider;
+        Main.frameAsked = Time.frameCount;
     }
 
     // Pulse the screen edges in `color`; fades out. Drawn by ShipHud, so it does nothing in scenes without one.
@@ -154,12 +166,18 @@ public class JuiceCamera : MonoBehaviour {
         if (Mathf.Abs(zoom) < 1e-5f && Mathf.Abs(zoomVelocity) < 1e-4f) zoom = zoomVelocity = 0f;
 
         Vector2 surge = UpdateSpeedCamera(Mathf.Min(Time.deltaTime, 0.1f));
+        bool asked = Time.frameCount - frameAsked < 2;
+        if (Time.deltaTime > 0f) {
+            float fdt = Mathf.Min(Time.deltaTime, 0.1f), ease = asked ? 0.7f : 1.2f;
+            frameLook = Vector2.SmoothDamp(frameLook, asked ? frameToward : Vector2.zero, ref frameLookVelocity, ease, Mathf.Infinity, fdt);
+            frameOut = Mathf.SmoothDamp(frameOut, asked ? frameWider : 0f, ref frameOutVelocity, ease, Mathf.Infinity, fdt);
+        }
         float comfort = JuiceSettings.Shake; // the slow look-ahead and zoom-out stay, they don't jolt
         roll = Mathf.Clamp(roll + lean, -maxRoll, maxRoll) * comfort;
 
-        Vector3 offset = (Vector3)((shake + (kick + surge) * size) * comfort + look * size);
+        Vector3 offset = (Vector3)((shake + (kick + surge) * size) * comfort + (look + frameLook) * size);
         transform.SetPositionAndRotation(basePosition + offset, baseRotation * Quaternion.Euler(0f, 0f, roll));
-        if (cam.orthographic) cam.orthographicSize = Mathf.Max(0.01f, baseSize * (1f + zoom * comfort + speedOut));
+        if (cam.orthographic) cam.orthographicSize = Mathf.Max(0.01f, baseSize * (1f + zoom * comfort + speedOut + frameOut));
 
         appliedOffset = offset;
         appliedRoll = roll;
