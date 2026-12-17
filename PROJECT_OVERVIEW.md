@@ -78,12 +78,13 @@ Assets/
 | **Feedback** | | |
 | Combat HUD | 🟢 | Hull HP, interact prompts, win/lose banners |
 | Juice | 🟢 | Music, explosions, muzzle flash, trails, thrusters, shake, hitstop, slow-mo, rumble, threat pings, crew colours, ambience, scene fade. One toggle per feature on `JuiceRoot` |
-| Goal guidance | 🟢 | A mint arrow points to the exit while it's off screen; a light beacon marks it |
+| Beacon objectives | 🟢 | All 6 caves: the exit stays locked until enough beacons are lit |
+| Goal guidance | 🟢 | A gold arrow points to the nearest unlit beacon, then a mint one to the open exit |
 | Controls hint | 🟢 | Everyone's keys in the first level of a run |
 
 **Still missing:** Light storage on the ship · content for Items and Discard nodes · a boss enemy · hull HP that carries over between levels.
 
-**Already brought over by hand, don't merge:** `feat/gamepad-rebind` (gamepad rebinding) · `feat/level-objectives` (beacons, locked exit; the beacons are not placed in the caves yet).
+**Already brought over by hand, don't merge:** `feat/gamepad-rebind` (gamepad rebinding) · `feat/level-objectives` (beacons, locked exit).
 Both conflict with this work: see the merge notes in `GAME_API.md` §5.
 
 ---

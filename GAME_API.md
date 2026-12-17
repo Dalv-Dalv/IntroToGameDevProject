@@ -645,7 +645,7 @@ Checked on 2026-12-17 with trial merges. In shared scripts our additions sit at 
 For scenes and prefabs, take one side and redo the smaller change in the editor.
 
 **`feat/level-objectives`.** The objective system, beacons, exit lock and F8 are already brought over by hand. Don't merge the branch itself: it would replace our cave
-layouts with the old ones. No `Layout_*` has beacons yet, so every exit is still open from the start.
+layouts with the old ones. All six `Layout_*` have a `BeaconObjective` and their own beacons (2 of 3; Narrow Gap both, The Gauntlet 4 of 5).
 
 **`feat/gamepad-rebind`.** Already brought over by hand (rebinding, D-pad, A / Cross on the map). Don't merge the branch itself: it would bring back the old
 `ShipCrashDetector` and a second rumble system. All rumble goes through `JuiceRumble`.
