@@ -25,6 +25,14 @@ public class JuiceMusic : MonoBehaviour {
 
     public float CombatAmount => fight;
 
+    static float fightUntil = -100f;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => fightUntil = -100f;
+
+    // Keep-alive for fights ThreatPings doesn't know about (a boss): call it every frame or physics step
+    public static void KeepFighting() => fightUntil = Time.unscaledTime + 0.5f;
+
     void Awake() {
         calm = MakeSource("Calm");
         combat = MakeSource("Combat");
@@ -51,7 +59,7 @@ public class JuiceMusic : MonoBehaviour {
         float target = volume <= 0f ? 0f : manager == null ? (MenuStage.Active ? 0.8f : 0f) : manager.State == LevelManager.LevelState.Playing ? 1f : 0.15f;
         level = Mathf.MoveTowards(level, target, dt / (target > level ? 3f : 1.2f));
 
-        if (ThreatPings.InCombat) lastThreat = Time.unscaledTime;
+        if (ThreatPings.InCombat || Time.unscaledTime < fightUntil) lastThreat = Time.unscaledTime;
         bool fighting = LevelGate.IsPlaying && Time.unscaledTime < lastThreat + combatHold;
         fight = Mathf.MoveTowards(fight, fighting ? 1f : 0f, dt / (fighting ? combatFadeIn : combatFadeOut));
 

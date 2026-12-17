@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 // Armor that only covers one side. An IDamageable that must sit ABOVE the Damageable on the same object: everything that deals damage
@@ -12,9 +11,6 @@ public class ShellbackArmor : MonoBehaviour, IDamageable {
     [Tooltip("How much harder a reflected shot hits")]
     [SerializeField] float reflectedMultiplier = 4f;
 
-    static readonly HashSet<Projectile> reflected = new();
-    static int listeners;
-
     Damageable health;
     Rigidbody2D body;
     float stunnedUntil = -1f;
@@ -24,35 +20,19 @@ public class ShellbackArmor : MonoBehaviour, IDamageable {
     public float LastBlock { get; private set; } = -10f;
     public Vector2 LastBlockPoint { get; private set; }
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() {
-        reflected.Clear();
-        listeners = 0;
-    }
-
     void Awake() {
         health = GetComponent<Damageable>();
         body = GetComponent<Rigidbody2D>();
     }
 
     void OnEnable() {
-        if (listeners++ == 0) ShieldModule.AnyReflected += Remember;
+        ReflectedShots.Listen(HandleReflected);
         ShieldModule.AnyPulsed += HandlePulse;
-        Projectile.AnyImpact += HandleImpact;
     }
 
     void OnDisable() {
-        if (--listeners == 0) {
-            ShieldModule.AnyReflected -= Remember;
-            reflected.Clear();
-        }
+        ReflectedShots.Ignore(HandleReflected);
         ShieldModule.AnyPulsed -= HandlePulse;
-        Projectile.AnyImpact -= HandleImpact;
-    }
-
-    static void Remember(ShieldModule shield, Projectile shot, Vector2 point) {
-        reflected.RemoveWhere(p => p == null);
-        reflected.Add(shot);
     }
 
     public void DealDamage(DamageInfo hit) {
@@ -63,16 +43,18 @@ public class ShellbackArmor : MonoBehaviour, IDamageable {
         }
         LastBlock = Time.time;
         LastBlockPoint = hit.sourcePos.Value;
-        Vector2 n = (LastBlockPoint - body.position).normalized;
-        JuiceVfx.Burst(LastBlockPoint, n, 110f, 7, 30f, Color.Lerp(JuiceVfx.Amber, Color.white, 0.5f), 0.32f, 0.28f);
-        JuiceVfx.Flash(LastBlockPoint, 1.8f, JuiceVfx.Hdr(Color.white, 3f), 0.08f);
-        JuiceAudio.Play(Sfx.ShieldBlock, LastBlockPoint, 0.4f, Random.Range(1.6f, 1.9f));
+        Clang(LastBlockPoint, (LastBlockPoint - body.position).normalized);
     }
 
-    // The impact event comes right after DealDamage, and it's the only place that knows which shot it was
-    void HandleImpact(Projectile shot, Collider2D other) {
-        if (!reflected.Contains(shot) || other == null || other.attachedRigidbody != body || IsOpen) return;
-        reflected.Remove(shot);
+    // The look and sound of a bolt that does nothing
+    public static void Clang(Vector2 point, Vector2 normal) {
+        JuiceVfx.Burst(point, normal, 110f, 7, 30f, Color.Lerp(JuiceVfx.Amber, Color.white, 0.5f), 0.32f, 0.28f);
+        JuiceVfx.Flash(point, 1.8f, JuiceVfx.Hdr(Color.white, 3f), 0.08f);
+        JuiceAudio.Play(Sfx.ShieldBlock, point, 0.4f, Random.Range(1.6f, 1.9f));
+    }
+
+    void HandleReflected(Projectile shot, Collider2D other) {
+        if (other.attachedRigidbody != body || IsOpen) return;
         Stun();
         health.DealDamage(new DamageInfo(shot.Damage * reflectedMultiplier, DamageType.Projectile, shot.transform.position, shot.Owner));
     }

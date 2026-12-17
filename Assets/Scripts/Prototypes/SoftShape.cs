@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // A filled, animated silhouette for the prototype creatures and hazards: dark body, glowing rim, soft outer edge. Give it a new
@@ -19,10 +20,10 @@ public class SoftShape {
     public bool Visible { get => renderer.enabled; set => renderer.enabled = value; }
     public int SortingOrder { set => renderer.sortingOrder = value; }
 
-    // rest: only for concave shapes (a fish, a jaw): their outline once, at rest, to cut the fill into triangles that stay inside
-    public SoftShape(string name, Transform parent, int points, int sortingOrder, Vector2[] rest = null) {
+    // fill: only for concave shapes (a fish, a jaw): triangles that stay inside the outline, from Cut(outline at rest)
+    public SoftShape(string name, Transform parent, int points, int sortingOrder, List<int> fill = null) {
         count = points;
-        concave = rest != null;
+        concave = fill != null;
         gameObject = new GameObject(name) { layer = parent != null ? parent.gameObject.layer : 0 };
         transform = gameObject.transform;
         transform.SetParent(parent, false);
@@ -30,10 +31,9 @@ public class SoftShape {
         mesh.MarkDynamic();
         verts = new Vector3[1 + points * Rings];
         colors = new Color[verts.Length];
-        var cut = concave ? Cut(rest) : null;
-        var tris = new int[(concave ? cut.Count : points * 3) + points * 6 * (Rings - 1)];
+        var tris = new int[(concave ? fill.Count : points * 3) + points * 6 * (Rings - 1)];
         int t = 0;
-        if (concave) foreach (int i in cut) tris[t++] = 1 + i;
+        if (concave) foreach (int i in fill) tris[t++] = 1 + i;
         for (int i = 0; i < points; i++) {
             int j = (i + 1) % points;
             if (!concave) { tris[t++] = 0; tris[t++] = 1 + i; tris[t++] = 1 + j; }
@@ -93,8 +93,8 @@ public class SoftShape {
     }
 
     // Ear clipping
-    static System.Collections.Generic.List<int> Cut(Vector2[] p) {
-        var left = new System.Collections.Generic.List<int>();
+    public static List<int> Cut(Vector2[] p) {
+        var left = new List<int>();
         float area = 0f;
         for (int i = 0; i < p.Length; i++) {
             left.Add(i);
@@ -102,7 +102,7 @@ public class SoftShape {
             area += a.x * b.y - b.x * a.y;
         }
         if (area < 0f) left.Reverse();
-        var tris = new System.Collections.Generic.List<int>();
+        var tris = new List<int>();
         for (int guard = 0; left.Count > 2 && guard < 2000; guard++) {
             bool found = false;
             for (int i = 0; i < left.Count && !found; i++) {

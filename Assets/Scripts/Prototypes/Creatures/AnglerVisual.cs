@@ -33,9 +33,9 @@ public class AnglerVisual : CreatureVisual {
         pose.SetParent(transform, false);
         throat = new SoftShape("Throat", pose, throatLine.Length, 6);
         maw = ProtoGlow.Halo("Maw", pose, 7);
-        jaw = new SoftShape("Jaw", pose, Jaw.Length, 8, Jaw);
+        jaw = new SoftShape("Jaw", pose, Jaw.Length, 8, SoftShape.Cut(Jaw));
         jaw.transform.localPosition = Hinge;
-        upper = new SoftShape("Upper", pose, Upper.Length, 9, Upper);
+        upper = new SoftShape("Upper", pose, Upper.Length, 9, SoftShape.Cut(Upper));
         eyeGlow = ProtoGlow.Halo("EyeGlow", pose, 10);
         eye = ProtoGlow.Halo("Eye", pose, 11);
         stalk = ProtoGlow.Line("Stalk", transform, 10, 0.15f, 1f, 9);

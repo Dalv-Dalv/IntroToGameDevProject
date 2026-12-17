@@ -634,6 +634,9 @@ Not in the build. One big cave with the ideas from `EXPLORATION/`; code in `Scri
   (`LatchBehavior` + `HullAttacher`, no behavior of its own), `ArmoredShellback`. One `EnemyBehavior` and one `CreatureVisual` each; the visual is looks only, so swap it for real art.
 - **`ShellbackArmor`** — blocks damage from one side. It is an `IDamageable` that must sit **above** the `Damageable` on the root (damage goes to the first one found).
   A Hydro-Pulse opens it for 2.6 s, a reflected shot goes through at x4.
+- **Boss:** `Proto_AbyssalLeviathan` (`Leviathan` thinks, `LeviathanPart` per link, `LeviathanVisual`, `BossBar`). Tuning and setup: `EXPLORATION/03_BOSS_AND_ENEMIES.md`.
+  Nodes and head are `Damageable`s on layer 13. Calls `LevelManager.Complete()` when it dies.
+- **`ReflectedShots`** (static) — `Listen` / `Ignore`: a shot the shield reflected hit something. **`JuiceMusic.KeepFighting()`** — keeps the combat music on for fights without an `EnemyBrain`.
 - **Drawing:** `SoftShape` = animated silhouette mesh, `ProtoGlow` = glow sprites and lines. Call `ProtoGlow.Identity(root, color, radius)` on anything on layer 13 without
   a normal sprite: `JuiceCoordinator` takes hit and death effect colour **and size** from the first `SpriteRenderer` it finds.
 

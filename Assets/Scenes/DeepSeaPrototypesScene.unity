@@ -18936,6 +18936,9 @@ MonoBehaviour:
   - label: 3 Chasers
     prefab: {fileID: 1320706675439263466, guid: d5c6354461b73dd4ebdf596017ead2e1, type: 3}
     count: 3
+  - label: 'BOSS: ABYSSAL LEVIATHAN'
+    prefab: {fileID: 1783114576520257245, guid: ee7629b5006359f4d9ed1dd00ad35164, type: 3}
+    count: 1
   biomes:
   - {fileID: 11400000, guid: 45ace37be4e45b14a8f76a36540f531d, type: 2}
   - {fileID: 11400000, guid: a6de021dc079b94408bd2802a682cabd, type: 2}
