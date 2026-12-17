@@ -480,6 +480,9 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - **`JuiceCamera`** (added to `Camera.main`, order 1000, after the follower) — `Shake(trauma)`, `Kick(dir, strength)`, `Surge(dir)` (boost),
   `ZoomPunch(amount)`, `Vignette(intensity, color)`. `ShipHud` draws the vignette (above the vision mask), so it does nothing without a HUD.
 - **`JuiceTime`** — `Hitstop(seconds)`, `SlowMo(scale, seconds)`, `SetPaused(bool)`, `bool Paused`, `ResetTime()`. The only writer of `Time.timeScale`.
+- **`CaveBiome`** (ScriptableObject, `Data/Biomes/`, script in `Scripts/Level/`) — the look of a depth zone: water, unseen colour, particles, rock tint and rim, what grows
+  (`Kelp`, `Crystal`, `Ember`), cave and ship light colours. `JuiceCoordinator`: `enableDepthBiomes` (**off**; the map row picks one), `previewBiome` (shows one in every level,
+  live in Play Mode). Defaults = today's look. `CaveBiome.Switch(biome or null)` changes a running level; `CaveBiome.Look` is never null.
 - **`MenuStage`** + **`LobbyCards`** (toggle `enableMenuStage`) — the main menu and join screen as a real scene: `Prefabs/Juice/MenuStage` and `LobbyStage`
   (CaveRocks, lights, ship position) are spawned by `JuiceCoordinator`, the scenes themselves are untouched. `static bool Active`. In the lobby the divers run around in the
   ship (`PlayerAndSpaceshipSync`). The join cards (`UI/Juice/Lobby.uxml`) only display `PlayerRoster`; `JoinScreenController.ShowText` = false while they're up.

@@ -149,7 +149,7 @@
 .hint-side--right { right: 44px; align-items: flex-end; }
 .hint-row { flex-direction: row; align-items: center; height: 46px; }
 .hint-dot { width: 12px; height: 12px; margin-right: 14px; border-radius: 6px; }
-.hint { flex-direction: row; align-items: center; height: 40px; margin-right: 20px; }
+.hint { display: none; flex-direction: row; align-items: center; height: 40px; margin-right: 20px; } /* ControlsHint shows it; without it (later levels) nothing does */
 .hint--station {
     margin: 6px 0 0 0; padding: 0 16px 0 8px;
     border-radius: 10px;

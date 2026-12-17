@@ -10,6 +10,9 @@ public class VisionConeMaskFeature : ScriptableRendererFeature {
     [Tooltip("Hidden/2D/VisionConeScreenMask. Must be assigned here, or builds strip the shader")]
     [SerializeField] Shader maskShader;
 
+    // A biome's own darkness (CaveBiome). Static, so the renderer asset is never changed while playing
+    public static Color? ShadowOverride;
+
     static readonly int globalShadowColorID = Shader.PropertyToID("_GlobalShadowColor");
     static readonly int visionMaskOnID = Shader.PropertyToID("_VisionMaskOn"); // read by CaveEdge
     Material maskMaterial;
@@ -28,7 +31,7 @@ public class VisionConeMaskFeature : ScriptableRendererFeature {
 
     public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData) {
         // SpriteVisionMaskedLit reads this too, so set it even when the mask is skipped
-        Shader.SetGlobalColor(globalShadowColorID, shadowColor.linear); // globals skip the usual gamma conversion
+        Shader.SetGlobalColor(globalShadowColorID, (ShadowOverride ?? shadowColor).linear); // globals skip the usual gamma conversion
 
         bool masked = maskMaterial != null && renderingData.cameraData.cameraType == CameraType.Game && VisionConeSource.HasActive;
         Shader.SetGlobalFloat(visionMaskOnID, masked ? 1f : 0f);
