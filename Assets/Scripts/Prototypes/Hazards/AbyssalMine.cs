@@ -27,7 +27,7 @@ public class AbyssalMine : MonoBehaviour {
 
     const int Horns = 8, PerHorn = 8;
     const float Shell = 1.5f;
-    static readonly Color Steel = new(0.06f, 0.085f, 0.13f), Edge = new(0.3f, 0.46f, 0.58f);
+    static readonly Color Steel = new(0.12f, 0.16f, 0.23f), Edge = new(0.45f, 0.62f, 0.74f);
 
     static readonly List<AbyssalMine> all = new();
 
@@ -163,7 +163,7 @@ public class AbyssalMine : MonoBehaviour {
         blink += Time.deltaTime * Mathf.Lerp(0.7f, 7f, alarm * alarm);
         float on = Mathf.Pow(Mathf.Clamp01(Mathf.Sin(blink * Mathf.PI * 2f) * 0.5f + 0.5f), 3f);
         shell.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin((Time.time + phase) * 0.7f) * 9f);
-        shell.Draw(outline, Vector2.zero, Color.Lerp(new Color(0.16f, 0.2f, 0.28f), JuiceVfx.Danger, 0.1f + 0.5f * on * alarm), Steel, Color.Lerp(Edge, JuiceVfx.Danger, alarm * (0.4f + 0.6f * on)), 0.14f);
+        shell.Draw(outline, Vector2.zero, Color.Lerp(new Color(0.28f, 0.34f, 0.45f), JuiceVfx.Danger, 0.1f + 0.5f * on * alarm), Steel, Color.Lerp(Edge, JuiceVfx.Danger, alarm * (0.4f + 0.6f * on)), 0.14f);
         Color c = Color.Lerp(JuiceVfx.Amber, JuiceVfx.Danger, Mathf.Clamp01(alarm * 2f));
         lamp.transform.localScale = Vector3.one * (1.1f + 0.7f * on);
         lamp.color = JuiceVfx.Hdr(Color.Lerp(c, Color.white, 0.35f * on), 1f + 3.4f * on);

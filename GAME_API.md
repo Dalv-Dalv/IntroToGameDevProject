@@ -630,6 +630,10 @@ Not in the build. One big cave with the ideas from `EXPLORATION/`; code in `Scri
 **F1** lists every command (also buttons) · F2 next zone · digits spawn creatures · F7 auto-fire · F8 god mode · 0 next biome · F6 reload.
 - **Hazards** (drop the prefab into a layout to use it): `Hazard_ThermalVent` (blows along its up axis), `Hazard_Mine`, `Hazard_Current` (flows through its child points),
   `Hazard_BrittleCrystal` (solid on Default, its `HitZone` child on Enemy takes the shots; resize both box colliders).
+- **Creatures** (`Proto_*`, work in any level with an `EnemySpawner`): `LanternJellyfish` (fans of slow orbs), `AnglerStalker` (fake Light orb, then a lunge), `BarnacleLeech`
+  (`LatchBehavior` + `HullAttacher`, no behavior of its own), `ArmoredShellback`. One `EnemyBehavior` and one `CreatureVisual` each; the visual is looks only, so swap it for real art.
+- **`ShellbackArmor`** — blocks damage from one side. It is an `IDamageable` that must sit **above** the `Damageable` on the root (damage goes to the first one found).
+  A Hydro-Pulse opens it for 2.6 s, a reflected shot goes through at x4.
 - **Drawing:** `SoftShape` = animated silhouette mesh, `ProtoGlow` = glow sprites and lines. Call `ProtoGlow.Identity(root, color, radius)` on anything on layer 13 without
   a normal sprite: `JuiceCoordinator` takes hit and death effect colour **and size** from the first `SpriteRenderer` it finds.
 

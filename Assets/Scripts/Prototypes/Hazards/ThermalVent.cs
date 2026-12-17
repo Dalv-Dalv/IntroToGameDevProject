@@ -161,7 +161,7 @@ public class ThermalVent : MonoBehaviour {
             float y = Mathf.Max(0f, 1f - Mathf.Abs(x) / 3.6f) * 0.9f + lip + (Mathf.PerlinNoise(x * 1.7f + transform.position.x, 4.2f) - 0.5f) * 0.45f;
             outline[i] = new Vector2(x, i == 0 || i == outline.Length - 1 ? -0.8f : y);
         }
-        mound.Draw(outline, new Vector2(0f, 0.1f), new Color(0.35f, 0.14f, 0.08f), new Color(0.07f, 0.08f, 0.11f), new Color(0.45f, 0.24f, 0.2f), 0.16f);
+        mound.Draw(outline, new Vector2(0f, 0.1f), new Color(0.62f, 0.28f, 0.16f), new Color(0.15f, 0.17f, 0.23f), new Color(0.65f, 0.4f, 0.34f), 0.16f);
     }
 
     void OnDrawGizmos() {

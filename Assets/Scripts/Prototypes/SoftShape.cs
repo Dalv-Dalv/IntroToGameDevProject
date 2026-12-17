@@ -12,14 +12,17 @@ public class SoftShape {
     readonly Mesh mesh;
     readonly MeshRenderer renderer;
     readonly int count;
+    readonly bool concave;
     readonly Vector3[] verts;
     readonly Color[] colors;
 
     public bool Visible { get => renderer.enabled; set => renderer.enabled = value; }
     public int SortingOrder { set => renderer.sortingOrder = value; }
 
-    public SoftShape(string name, Transform parent, int points, int sortingOrder) {
+    // rest: only for concave shapes (a fish, a jaw): their outline once, at rest, to cut the fill into triangles that stay inside
+    public SoftShape(string name, Transform parent, int points, int sortingOrder, Vector2[] rest = null) {
         count = points;
+        concave = rest != null;
         gameObject = new GameObject(name) { layer = parent != null ? parent.gameObject.layer : 0 };
         transform = gameObject.transform;
         transform.SetParent(parent, false);
@@ -27,11 +30,13 @@ public class SoftShape {
         mesh.MarkDynamic();
         verts = new Vector3[1 + points * Rings];
         colors = new Color[verts.Length];
-        var tris = new int[points * 3 + points * 6 * (Rings - 1)];
+        var cut = concave ? Cut(rest) : null;
+        var tris = new int[(concave ? cut.Count : points * 3) + points * 6 * (Rings - 1)];
         int t = 0;
+        if (concave) foreach (int i in cut) tris[t++] = 1 + i;
         for (int i = 0; i < points; i++) {
             int j = (i + 1) % points;
-            tris[t++] = 0; tris[t++] = 1 + i; tris[t++] = 1 + j;
+            if (!concave) { tris[t++] = 0; tris[t++] = 1 + i; tris[t++] = 1 + j; }
             for (int r = 0; r < Rings - 1; r++) {
                 int a = 1 + r * points + i, b = 1 + r * points + j, c = a + points, d = b + points;
                 tris[t++] = a; tris[t++] = c; tris[t++] = b;
@@ -59,8 +64,14 @@ public class SoftShape {
             turn += a.x * b.y - b.x * a.y;
         }
         float sign = turn >= 0f ? 1f : -1f;
+        // A sprite's tint is converted to linear for us, vertex colors are not
+        core = core.linear;
+        body = body.linear;
+        rim = rim.linear;
         verts[0] = center;
         colors[0] = core;
+        float far = 0.01f;
+        if (concave) for (int i = 0; i < count; i++) far = Mathf.Max(far, (outline[i] - center).magnitude);
         Color clear = rim;
         clear.a = 0f;
         for (int i = 0; i < count; i++) {
@@ -71,7 +82,7 @@ public class SoftShape {
             verts[1 + count + i] = p - n * (rimWidth * 0.55f);
             verts[1 + count * 2 + i] = p;
             verts[1 + count * 3 + i] = p + n * feather;
-            colors[1 + i] = body;
+            colors[1 + i] = concave ? Color.Lerp(core, body, (p - center).magnitude / far * 1.4f) : body;
             colors[1 + count + i] = rim;
             colors[1 + count * 2 + i] = rim;
             colors[1 + count * 3 + i] = clear;
@@ -80,6 +91,39 @@ public class SoftShape {
         mesh.colors = colors;
         mesh.RecalculateBounds();
     }
+
+    // Ear clipping
+    static System.Collections.Generic.List<int> Cut(Vector2[] p) {
+        var left = new System.Collections.Generic.List<int>();
+        float area = 0f;
+        for (int i = 0; i < p.Length; i++) {
+            left.Add(i);
+            Vector2 a = p[i], b = p[(i + 1) % p.Length];
+            area += a.x * b.y - b.x * a.y;
+        }
+        if (area < 0f) left.Reverse();
+        var tris = new System.Collections.Generic.List<int>();
+        for (int guard = 0; left.Count > 2 && guard < 2000; guard++) {
+            bool found = false;
+            for (int i = 0; i < left.Count && !found; i++) {
+                int ia = left[(i + left.Count - 1) % left.Count], ib = left[i], ic = left[(i + 1) % left.Count];
+                if (Cross(p[ia], p[ib], p[ic]) <= 0f) continue;
+                bool clear = true;
+                foreach (int k in left) {
+                    if (k == ia || k == ib || k == ic) continue;
+                    if (Cross(p[ia], p[ib], p[k]) >= 0f && Cross(p[ib], p[ic], p[k]) >= 0f && Cross(p[ic], p[ia], p[k]) >= 0f) { clear = false; break; }
+                }
+                if (!clear) continue;
+                tris.Add(ia); tris.Add(ib); tris.Add(ic);
+                left.RemoveAt(i);
+                found = true;
+            }
+            if (!found) break;
+        }
+        return tris;
+    }
+
+    static float Cross(Vector2 a, Vector2 b, Vector2 c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 
     // Meshes aren't collected with their object
     public void Release() {
@@ -122,6 +166,7 @@ public static class ProtoGlow {
         line.useWorldSpace = true;
         line.widthMultiplier = width;
         line.numCapVertices = 2;
+        line.numCornerVertices = 2;
         line.textureMode = LineTextureMode.Stretch;
         line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         line.sortingOrder = order;

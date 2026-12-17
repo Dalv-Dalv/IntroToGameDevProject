@@ -84,7 +84,7 @@ public class BrittleCrystal : MonoBehaviour {
         flash = Mathf.MoveTowards(flash, 0f, Time.deltaTime * 6f);
         foreach (var s in shards) {
             float shimmer = 0.82f + 0.18f * Mathf.Sin(t * 1.3f + s.phase);
-            Color body = Color.Lerp(new Color(0.02f, 0.07f, 0.17f), color * 0.4f, s.tone * shimmer);
+            Color body = Color.Lerp(new Color(0.06f, 0.18f, 0.36f), color * 0.7f, s.tone * shimmer);
             body = Color.Lerp(body, Color.white, flash * 0.35f);
             body.a = 0.9f;
             Color rim = Color.Lerp(Color.Lerp(color, Color.white, 0.35f), crackColor, hurt * 0.7f) * shimmer;
