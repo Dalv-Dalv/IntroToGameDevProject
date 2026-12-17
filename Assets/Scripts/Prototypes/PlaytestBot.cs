@@ -23,6 +23,9 @@ public class PlaytestBot : MonoBehaviour {
     const float Cell = 2f, ShipRadius = 10.9f;
     const float ReactionTime = 0.4f, WalkTime = 1.8f, AimError = 9f, GunRange = 32f, TimeLimit = 240f;
 
+    // Runs when a level has loaded, before the crew starts: a test can add things to it without saving a changed layout
+    public static System.Action<LevelConfig, List<Vector2>> Prepare;
+
     static PlaytestBot instance;
     public static bool Running => instance != null;
     public static string Status { get; private set; } = "";
@@ -50,6 +53,7 @@ public class PlaytestBot : MonoBehaviour {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() {
         instance = null;
+        Prepare = null;
         Status = "";
     }
 
@@ -134,6 +138,7 @@ public class PlaytestBot : MonoBehaviour {
         int count = plan.crew >= 4 ? 2 : plan.crew >= 2 ? 1 : 0;
         for (int i = 0; i < count; i++) gunners.Add(new Gunner { at = guns[i * 2 % guns.Length], noise = Random.value * 100f });
         path = FindPath(ship.position, FindAnyObjectByType<GoalZone>().transform.position);
+        if (path != null && Prepare != null) Prepare(plan.level, path);
         startTime = lastSeen = lastStep = Time.time;
         quiet = longestQuiet = fightTime = wallDamage = enemyDamage = stuck = travelled = gateTime = 0f;
         kills = drops = wallHits = enemyHits = shieldSaves = 0;
@@ -175,8 +180,7 @@ public class PlaytestBot : MonoBehaviour {
             gateTime += dt;
             if (plan.crew == 1 && gunners.Count == 0) gunners.Add(new Gunner { at = guns[0], noise = Random.value * 100f });
             if (!targets.Any(CanShoot)) { // nothing the guns can reach: work on the crystal
-                Vector2 near = barrier.GetComponent<Collider2D>().ClosestPoint(ship.position);
-                targets.Add(near + (near - ship.position).normalized);
+                targets.Add(crystalSpot);
             }
         } else {
             if (plan.crew == 1 && gunners.Count > 0) {
@@ -229,8 +233,23 @@ public class PlaytestBot : MonoBehaviour {
 
     // A crystal close ahead on the route
     BrittleCrystal Barrier() {
-        foreach (var h in Physics2D.CircleCastAll(ship.position, 8f, (path[0] - ship.position).normalized, 22f, 1 << 0)) if (h.collider.TryGetComponent(out BrittleCrystal c)) return c;
+        foreach (var h in Physics2D.CircleCastAll(ship.position, 8f, (path[0] - ship.position).normalized, 22f, 1 << 0)) if (h.collider.TryGetComponent(out BrittleCrystal c) && FindSpot(c)) return c;
         return null;
+    }
+
+    // The closest part of the crystal that can be seen: its ends are inside the rock
+    Vector2 crystalSpot;
+    bool FindSpot(BrittleCrystal c) {
+        var box = c.GetComponent<BoxCollider2D>();
+        float best = GunRange;
+        for (int i = 0; i <= 20; i++) {
+            Vector2 p = c.transform.TransformPoint(box.offset + Vector2.up * ((i / 20f - 0.5f) * box.size.y));
+            float d = Vector2.Distance(p, ship.position);
+            if (d >= best || !CanShoot(p)) continue;
+            best = d;
+            crystalSpot = p;
+        }
+        return best < GunRange;
     }
 
     // ---------- Gunners ----------

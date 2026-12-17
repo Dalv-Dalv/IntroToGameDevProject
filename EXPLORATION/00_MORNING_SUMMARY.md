@@ -57,6 +57,7 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 | Map mockup (sonar chart) | **Keep** | Looks like this game, and the current map doesn't yet |
 | Sunken wreck | **Keep** | Hold still, winch, defend. The best co-op moment in this branch |
 | Coral rings | **Keep** | Cheap joy for the pilot |
+| Drop-in crystal gate (`Encounter_CrystalGate`) | **Tweak** | Fits itself into any cave. Six times the kills per level, but short levels stay too easy, and The Gauntlet becomes impossible with it |
 | Playtest bot | **Keep** | Run it after every layout change |
 | The Long Descent (test level) | **Keep** | Needs a crew, at last. Bots win 10, 4, 8 and 8 of 10 runs with 1 to 4 divers. Tuned against bots, so play it |
 | `CrewSize` (enemies per player count) | **Keep** | One small component, and a level works for 1 to 4 players |
@@ -122,7 +123,7 @@ The prototype and mockup scenes aren't in Build Settings, The Long Descent and T
 | `04_UPGRADES_AND_COOP.md` | The three upgrades, two turret weapons with measured kill times, and what each still needs |
 | `05_AUDIO_PERF_AUDIT.md` | Frame rates, what was fixed, and the 10 sounds most worth replacing |
 | `06_MAP_MOCKUP.md` | The map as a glowing depth chart, and how to move it into the real map |
-| `07_PLAYTEST_DATA.md` | 220 bot runs: how long and how dangerous the levels really are |
+| `07_PLAYTEST_DATA.md` | Over 300 bot runs: how long and how dangerous the levels really are |
 
 Screenshots: `EXPLORATION/img/`. Videos: `Builds/demo_overnight_lab.mp4`, `Builds/demo_night_two.mp4`, `Builds/demo_vertical_slice_discord.mp4` (9.0 MB).
 

@@ -48,7 +48,7 @@ you, an angler hollow with a sunken wreck, two coral rings, a mine gallery, and 
 
 **What does the work:** the places where the ship must stop. At a gate or the wreck somebody has to shoot while somebody else blocks. Everything else hurts
 because you can't just leave.
-**What to copy:** one gate with two jellyfish that can see it, or one wreck. An hour per level, no new code.
+**What to copy:** the mix of length, gates and a wreck. A gate alone isn't enough, see Part 4.
 
 ### Read this before trusting Part 2
 - **I tuned the level against the bot.** It was too hard at first, so I weakened the second gate (520 to 260 HP), removed two jellyfish and two chasers from
@@ -79,6 +79,31 @@ That's how The Long Descent is set up now. The table in Part 2 is from before.
 
 ---
 
+## Part 4: one gate in each real level
+I expected "one crystal gate and two jellyfish" to fix the real levels, so I tested it: the same six levels, with the encounter dropped into the middle of the route
+while the game was running. No layout was changed. 4 runs per level and crew size, 96 in total.
+
+| Level | Time before | With a gate | Won with a gate | Hull left |
+|---|---|---|---|---|
+| Narrow Gap | 5.6 s | 14.6 s | 16/16 | 92 |
+| Open Space | 7.5 s | 15.6 s | 16/16 | 90 |
+| Pillars | 9.5 s | 17.6 s | 16/16 | 88 |
+| Cavern | 16.0 s | 22.6 s | 16/16 | 95 |
+| Zigzag | 17.6 s | 19.0 s | 15/16 (1 ran out of time) | 95 |
+| The Gauntlet | 16.9 s | never finished | **0/16** | 0 |
+
+**It helps, but it isn't enough.** Crews shoot almost six times as many enemies (2.8 per level instead of 0.5) and Light income is four times higher (5 instead of 1.3). The other five levels
+together take 89 s instead of 56 s.
+Five of the six are still almost impossible to lose.
+**The Gauntlet becomes impossible:** its three spawners swarm a ship that has to stand still. Never put a gate next to an endless spawner.
+
+**So: length first, then gates.** A level needs two or three reasons to stop and the distance between them. The Long Descent has 824 u, two gates and a wreck.
+
+To try it: drag `Prefabs/Prototypes/Encounter_CrystalGate` into a passage, turn it so the jellyfish are on the side the crew comes from, then
+**Lumens > Fit Selected Gate To The Cave**. It adapts to the crew size by itself.
+
+---
+
 ## How much to trust the bot
 It flies a path it has worked out in advance and never gets lost in the dark. It does wobble, brake for corners, react 0.4 s late, aim up to 9° off, and need
 1.8 s to walk to another turret. It drives the ship's stations directly, so it doesn't test the cabin. **Real crews will be slower, I'd guess 2-3 times.**
@@ -90,10 +115,10 @@ forever without shooting. I fixed it and ran all 120 runs again. Four smaller bo
 
 | Fix | Effort | Effect |
 |---|---|---|
-| **A crystal gate with two jellyfish** in each level | 1 h per level | Tested above: gives every station a reason |
+| **A crystal gate with two jellyfish** in each level except The Gauntlet | 10 min per level, the prefab fits itself | Tested in Part 4: more to do, but still too easy on its own |
 | **Lock the goal** until N enemies are dead or a switch is hit | 1-2 h | Crude, works today |
 | **Merge the beacon objectives** (`origin/feat/level-objectives`) | Built for the old small layouts, so maybe half a day | The crew has to go somewhere and defend it |
-| **Longer caves:** 400-800 u of route instead of 60-180 | 1-2 h per level | Minutes instead of seconds |
+| **Longer caves with 2-3 stops:** 400-800 u of route instead of 60-180 | 1-2 h per level | **The real fix.** Minutes instead of seconds, and a crew that's needed |
 
 A rule of thumb: the ship covers about **10 units per second** in a cave. So *target seconds x 10 = route length*, plus 5-15 s for every gate.
 
