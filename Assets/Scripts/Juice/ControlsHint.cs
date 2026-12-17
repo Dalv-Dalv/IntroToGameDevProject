@@ -19,6 +19,7 @@ public class ControlsHint : MonoBehaviour {
 
     class Entry {
         public VisualElement element;
+        public Label key;
         public float alpha, until;  // shown until this time (Time.time, so a pause doesn't use it up)
         public bool done;
         public bool Wanted(float now) => !done && now < until;
@@ -104,8 +105,9 @@ public class ControlsHint : MonoBehaviour {
 
     void Update() {
         if (Time.time < startTime + StartDelay) return;
-        foreach (var crew in CrewJuice.All) {
-            if (crew != null && crew.Input != null && !divers.Exists(d => d.crew == crew)) AddDiver(crew);
+        for (int i = 0; i < CrewJuice.All.Count; i++) {
+            var crew = CrewJuice.All[i];
+            if (crew != null && crew.Input != null && !Knows(crew)) AddDiver(crew);
         }
         float now = Time.time, step = Time.deltaTime / fadeTime;
         bool playing = LevelGate.IsPlaying && JuiceCoordinator.ControlsHintOn;
@@ -117,6 +119,10 @@ public class ControlsHint : MonoBehaviour {
                 divers.RemoveAt(i);
                 continue;
             }
+            // The cached names, so a rebind shows at once. The same string again costs nothing
+            d.moveHint.key.text = d.crew.MoveLabel;
+            d.useHint.key.text = d.crew.InteractLabel;
+            d.leaveHint.key.text = d.crew.BackLabel;
             if (d.move != null && d.move.enabled && d.move.ReadValue<Vector2>().sqrMagnitude > 0.2f) d.moveHint.done = true;
             bool any = Fade(d.moveHint, playing, now, step);
             any |= Fade(d.useHint, playing, now, step);
@@ -124,6 +130,11 @@ public class ControlsHint : MonoBehaviour {
             d.row.style.display = any ? DisplayStyle.Flex : DisplayStyle.None;
         }
         foreach (var v in verbs) Fade(v, playing, now, step);
+    }
+
+    bool Knows(CrewJuice crew) {
+        foreach (var d in divers) if (d.crew == crew) return true;
+        return false;
     }
 
     static bool Fade(Entry e, bool playing, float now, float step) {
@@ -143,21 +154,19 @@ public class ControlsHint : MonoBehaviour {
         dot.style.backgroundColor = crew.Color;
         row.Add(dot);
         float until = Time.time + showTime;
-        var actions = crew.Input.actions;
-        string scheme = crew.Input.currentControlScheme;
         divers.Add(new Diver {
-            crew = crew, row = row, move = actions["Move"],
-            moveHint = AddKey(row, "MOVE", MoveKeys(actions, scheme), crew.Color, until),
-            useHint = AddKey(row, "USE", KeyLabel(actions["Interact"], scheme, "RT"), crew.Color, until),
-            leaveHint = AddKey(row, "LEAVE", KeyLabel(actions["Back"], scheme, "LT"), crew.Color, 0f), // appears when they sit down
+            crew = crew, row = row, move = crew.Input.actions["Move"],
+            moveHint = AddKey(row, "MOVE", crew.Color, until),
+            useHint = AddKey(row, "USE", crew.Color, until),
+            leaveHint = AddKey(row, "LEAVE", crew.Color, 0f), // appears when they sit down
         });
         crewSide.Add(row);
     }
 
-    static Entry AddKey(VisualElement row, string verb, string key, Color color, float until) {
+    static Entry AddKey(VisualElement row, string verb, Color color, float until) {
         var element = new VisualElement();
         element.AddToClassList("hint");
-        var cap = new Label(key);
+        var cap = new Label();
         cap.AddToClassList("hint__key");
         cap.style.borderTopColor = cap.style.borderBottomColor = cap.style.borderLeftColor = cap.style.borderRightColor = color;
         var label = new Label(verb);
@@ -165,44 +174,52 @@ public class ControlsHint : MonoBehaviour {
         element.Add(cap);
         element.Add(label);
         row.Add(element);
-        return new Entry { element = element, until = until };
+        return new Entry { element = element, key = cap, until = until };
     }
 
     // ---------- Key names ----------
 
     static bool IsPad(string scheme) => !string.IsNullOrEmpty(scheme) && scheme.Contains("Gamepad");
 
-    public static string KeyLabel(InputAction action, string scheme, string pad) {
-        if (action == null || IsPad(scheme)) return pad;
-        return Short(action.GetBindingDisplayString(InputBinding.MaskByGroup(scheme)));
+    // The key or button this player really uses, after rebinding: "E". On a pad, with the brand's own name: "RT", "R2", "CROSS"
+    public static string KeyLabel(PlayerInput player, string actionName) {
+        var action = player.actions[actionName];
+        string scheme = player.currentControlScheme;
+        int i = action.GetBindingIndex(InputBinding.MaskByGroup(scheme));
+        if (i < 0) return "";
+        var control = IsPad(scheme) ? PadControl(player, action, i) : null;
+        return Short(control != null ? GamepadButtonBadge.NameOf(control) : action.GetBindingDisplayString(i));
     }
 
-    // The button this action really uses on that pad, after rebinding and with the brand's own name: "RT", "R2", "CROSS"
-    public static string PadLabel(InputAction action, InputDevice pad) {
-        int i = action.GetBindingIndex(InputBinding.MaskByGroup("Gamepad"));
-        var control = i >= 0 && pad != null ? InputControlPath.TryFindControl(pad, action.bindings[i].effectivePath) : null;
-        return control != null ? Short(control.shortDisplayName ?? control.displayName) : "";
-    }
+    static InputControl PadControl(PlayerInput player, InputAction action, int binding) =>
+        player.devices.Count > 0 ? InputControlPath.TryFindControl(player.devices[0], action.bindings[binding].effectivePath) : null;
 
-    // The four move keys in the order up, left, down, right: "WASD"
-    public static string MoveKeys(InputActionAsset actions, string scheme) {
-        if (IsPad(scheme)) return "L STICK";
-        var move = actions["Move"];
-        string all = "";
+    // The four move keys in the order up, left, down, right: "WASD", "UP A S D". On a pad, the stick: "L STICK"
+    public static string MoveKeys(PlayerInput player) {
+        var move = player.actions["Move"];
+        string scheme = player.currentControlScheme;
+        if (IsPad(scheme)) {
+            int stick = move.GetBindingIndex(InputBinding.MaskByGroup(scheme));
+            if (stick < 0) return "";
+            var control = PadControl(player, move, stick);
+            return Short(control != null ? control.displayName : move.GetBindingDisplayString(stick));
+        }
+        var keys = new List<string>();
+        bool arrows = true, letters = true;
         foreach (string part in new[] { "up", "left", "down", "right" }) {
             var mask = InputBinding.MaskByGroup(scheme);
             mask.name = part;
             int i = move.GetBindingIndex(mask);
             if (i < 0) continue;
-            string key = Short(move.GetBindingDisplayString(i));
-            if (key.Length > 1) return move.bindings[i].effectivePath.Contains("Arrow") ? "ARROWS" : "MOVE KEYS";
-            all += key;
+            keys.Add(Short(move.GetBindingDisplayString(i)));
+            arrows &= move.bindings[i].effectivePath == $"<Keyboard>/{part}Arrow";
+            letters &= keys[^1].Length == 1;
         }
-        return all.Length > 0 ? all : "WASD";
+        string all = string.Join(letters ? "" : " ", keys);
+        return arrows ? "ARROWS" : all.Length > 16 ? "MOVE KEYS" : all;
     }
 
-    static string Short(string label) {
-        int sep = label.IndexOf('|');
-        return (sep > 0 ? label.Substring(0, sep) : label).Trim().ToUpperInvariant();
-    }
+    // "Right Shift" -> "R SHIFT", so a row of long names stays clear of the hull bar
+    static string Short(string label) =>
+        label.Trim().ToUpperInvariant().Replace("LEFT ", "L ").Replace("RIGHT ", "R ").Replace("NUMPAD ", "NUM ");
 }

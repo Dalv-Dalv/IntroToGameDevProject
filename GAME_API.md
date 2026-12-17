@@ -498,6 +498,8 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
   follow them, so effects that go through those need nothing extra. Drawing your own flash? Multiply it by `JuiceSettings.Flashes`.
 - **`ControlsHint`** (toggle `enableControlsHint`) — keys beside the hull bar in the first level of a run. Entries go away once done, or after 12 s; an unused station
   action comes back once when somebody first sits there.
+- **`CrewJuice.MoveLabel` / `InteractLabel` / `BackLabel`** — a diver's own keys as printed on their device (`E`, `RT`, `CROSS`), after rebinding. Cached, refreshed when a
+  binding or pad changes, so reading them every frame is free. Writing a prompt? Use these, never a fixed "RT". Without a `CrewJuice`: `ControlsHint.KeyLabel(playerInput, "Interact")`.
 - **`JuiceVfx`** — pooled, built in code, no `Light2D`. `Death` (enemies: 3 beats, sized by the sprite's bounds; rings only when heavy:
   over 1.4 units or 90 HP), `Blast` (pushes plants and plankton), `Explosion`, `Impact`, `Burst`, `Motes`, `Bubbles`, `Debris`, `Smoke`,
   `Ring`, `GlowRing`, `Flash`, `Alert`, `Implode`, `ShipBurst` (moves with the ship) + the colour palette. Glow needs Bloom.
@@ -535,7 +537,7 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
   `SetPhysicsRigidbody(rb)`.
 - `UI/MainMenu/MainMenuController` (RC UIDocument) — `playerControls`; Play → PlayerJoinScreen. Controls page: tabs
   Player 1–4, each a table action | keyboard | gamepad of the `Gameplay` map, saved via `InputBindingPreferences`. A gamepad button already in use is
-  swapped; Start or Esc cancels; LB/RB change player, Y resets. `GamepadButtonBadge` draws a button the way the pad's brand does. `SpaceBackdrop` only draws the background when `MenuStage` is off.
+  swapped; Start or Esc cancels; LB/RB change player, Y resets. The columns say which device they are for: "Keyboard N" is key set N, "Gamepad N" the Nth pad to join. `GamepadButtonBadge` draws a button the way the pad's brand does. `SpaceBackdrop` only draws the background when `MenuStage` is off.
 
 ---
 

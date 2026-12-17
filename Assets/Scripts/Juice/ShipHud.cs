@@ -42,7 +42,7 @@ public class ShipHud : MonoBehaviour {
     Label hullTitle, hullValue, bannerTitle, bannerSub;
     readonly Dictionary<CrewJuice, Prompt> promptMap = new();
     readonly List<CrewJuice> stalePrompts = new();
-    readonly Dictionary<SpaceshipController, int> promptStack = new();
+    readonly Dictionary<SpaceshipController, float> promptStack = new();
 
     float lastFrac = 1f, shown = 1f, chunkFrac = 1f, holdTimer, flashAmt, time;
     Vector2 shakePos, shakeVel;
@@ -320,13 +320,14 @@ public class ShipHud : MonoBehaviour {
             p.root.style.opacity = Mathf.Clamp01(p.scale * 1.5f);
 
             // Several players on the same console: fan the prompts out sideways
-            promptStack.TryGetValue(console, out int stack);
-            promptStack[console] = stack + 1;
+            float half = float.IsNaN(p.key.resolvedStyle.width) ? 23f : p.key.resolvedStyle.width * 0.5f; // NaN before the first layout
+            float x = promptStack.TryGetValue(console, out float taken) ? taken + half : 0f;
+            promptStack[console] = x + half + 12f;
 
             Vector3 world = console.TryGetComponent(out ConsoleJuice cj) ? cj.PromptPoint : console.transform.position + Vector3.up * 1.2f;
             Vector2 pos = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, world, cam);
             float bobY = Mathf.Sin(time * 4f + i) * 3f;
-            p.root.style.left = pos.x + stack * 58f;
+            p.root.style.left = pos.x + x;
             p.root.style.top = pos.y + bobY;
 
             Color col = c.Color;

@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 // Main menu + Controls page. The Controls page is per player: tabs Player 1-4, and for the selected player a table of
-// actions with a Keyboard column (key set KeyboardP<N>) and a Gamepad column (layout of the Nth gamepad to join).
+// actions with a "Keyboard N" column (key set KeyboardP<N>) and a "Gamepad N" column (layout of the Nth gamepad to join).
 [RequireComponent(typeof(UIDocument))]
 public sealed class MainMenuController : MonoBehaviour {
     [SerializeField] private InputActionAsset playerControls;
@@ -18,6 +18,7 @@ public sealed class MainMenuController : MonoBehaviour {
     // Gamepad captures cancel through Start; it is also the join button, so it is never bound.
     private const string GamepadCancelPath = "<Gamepad>/start";
     private const int PlayerCount = 4;
+    private static readonly string[] Ordinals = { "1st", "2nd", "3rd", "4th" };
     // Buttons a gamepad action can be bound to: only the base Gamepad layout's buttons, so a saved layout works on
     // any pad the player joins with. Sticks and the d-pad drive Move; Start cancels a capture.
     private static readonly string[] BindableGamepadButtons = {
@@ -55,7 +56,8 @@ public sealed class MainMenuController : MonoBehaviour {
     private bool CoolingDown => Time.unscaledTime - captureEndedAt < CaptureCooldown;
     // The pad pressed last. onAnyButtonPress fires before Gamepad.current changes, so that one is a press behind
     private Gamepad Pad => pressedPad != null && pressedPad.added ? pressedPad : Gamepad.current;
-    private string PlayerName => $"Player {player + 1}";
+    // Pads and key sets are counted separately (PlayerRoster), so messages name the device, not the player
+    private string DeviceName(Cell cell) => $"{(cell.IsGamepad ? "Gamepad" : "Keyboard")} {player + 1}";
 
     private void OnEnable() {
         editableControls = Instantiate(playerControls);
@@ -301,25 +303,25 @@ public sealed class MainMenuController : MonoBehaviour {
         var head = new VisualElement();
         head.AddToClassList("table-head");
         head.Add(Spacer("col-label"));
-        head.Add(ColumnHead("Keyboard"));
-        head.Add(ColumnHead("Gamepad"));
+        head.Add(ColumnHead($"KEYBOARD {player + 1}", $"{PlayerJoinManager.JoinKeyNames[player]} to join"));
+        head.Add(ColumnHead($"GAMEPAD {player + 1}", $"{Ordinals[player]} pad to join"));
         bindings.Add(head);
 
-        AddGroup("Movement");
+        var card = AddCard("MOVEMENT");
         // Gamepad movement is fixed (stick + d-pad), shown as icons instead of an editable cell
-        AddRow("Up", "Move", "up", fixedDirection: Vector2.down);
-        AddRow("Down", "Move", "down", fixedDirection: Vector2.up);
-        AddRow("Left", "Move", "left", fixedDirection: Vector2.left);
-        AddRow("Right", "Move", "right", fixedDirection: Vector2.right);
-        AddGroup("Actions");
-        AddRow("Jump", "Jump");
-        AddRow("Interact", "Interact");
-        AddRow("Leave console", "Back");
+        AddRow(card, "Up", "Move", "up", fixedDirection: Vector2.down);
+        AddRow(card, "Down", "Move", "down", fixedDirection: Vector2.up);
+        AddRow(card, "Left", "Move", "left", fixedDirection: Vector2.left);
+        AddRow(card, "Right", "Move", "right", fixedDirection: Vector2.right);
+        card = AddCard("ACTIONS");
+        AddRow(card, "Jump", "Jump");
+        AddRow(card, "Interact", "Interact");
+        AddRow(card, "Leave console", "Back");
 
         RefreshKeys();
         RefreshHints();
         if (focusedCell >= 0 && focusedCell < cells.Count) cells[focusedCell].Button.Focus();
-        status.text = $"These keys join with {PlayerJoinManager.JoinKeyNames[player]}. The buttons are for gamepad {player + 1}, in join order. " +
+        status.text = "Keyboards and gamepads are numbered separately: a pad that joins first never changes anyone's keys. " +
                       "Changes save automatically.";
     }
 
@@ -329,30 +331,30 @@ public sealed class MainMenuController : MonoBehaviour {
         return e;
     }
 
-    private static Label ColumnHead(string text) {
-        var l = new Label(text);
-        l.AddToClassList("col-head");
-        return l;
+    // Which device the column is for, and how that device gets this number
+    private static VisualElement ColumnHead(string text, string howToJoin) {
+        var head = Spacer("col-head");
+        var name = new Label(text);
+        name.AddToClassList("col-name");
+        var note = new Label(howToJoin);
+        note.AddToClassList("col-note");
+        head.Add(name);
+        head.Add(note);
+        return head;
     }
 
-    private void AddGroup(string title, string gamepadNote = null) {
-        var row = new VisualElement();
-        row.AddToClassList("group-row");
+    private VisualElement AddCard(string title) {
+        var card = Spacer("card");
         var label = new Label(title);
         label.AddToClassList("group-label");
-        row.Add(label);
-        if (gamepadNote != null) {
-            row.Add(Spacer("col-cell"));
-            var note = new Label(gamepadNote);
-            note.AddToClassList("col-note");
-            row.Add(note);
-        }
-        bindings.Add(row);
+        card.Add(label);
+        bindings.Add(card);
+        return card;
     }
 
     // One action: label, keyboard cell, and a gamepad cell (or, for movement, fixed stick/d-pad icons; the direction
     // is in UI space, y down)
-    private void AddRow(string label, string actionName, string partName = null, Vector2? fixedDirection = null) {
+    private void AddRow(VisualElement card, string label, string actionName, string partName = null, Vector2? fixedDirection = null) {
         var row = new VisualElement();
         row.AddToClassList("bind-row");
         var title = new Label(label);
@@ -360,7 +362,7 @@ public sealed class MainMenuController : MonoBehaviour {
         row.Add(title);
         row.Add(MakeCell(label, actionName, partName, isGamepad: false) ?? Spacer("col-cell"));
         row.Add(fixedDirection is Vector2 dir ? FixedGamepadCell(dir) : MakeCell(label, actionName, partName, isGamepad: true) ?? Spacer("col-cell"));
-        bindings.Add(row);
+        card.Add(row);
     }
 
     private static VisualElement FixedGamepadCell(Vector2 direction) {
@@ -423,7 +425,7 @@ public sealed class MainMenuController : MonoBehaviour {
         // Gamepad bindings use the generic <Gamepad> layout; show the name printed on the pad in use.
         if (cell.IsGamepad && Pad != null) {
             var control = InputControlPath.TryFindControl(Pad, cell.Action.bindings[cell.Index].effectivePath);
-            if (control != null) return control.shortDisplayName ?? control.displayName;
+            if (control != null) return GamepadButtonBadge.NameOf(control);
         }
         return cell.Action.GetBindingDisplayString(cell.Index);
     }
@@ -442,8 +444,8 @@ public sealed class MainMenuController : MonoBehaviour {
         cell.Button.AddToClassList("listening");
         SetListening(cell);
         status.text = gamepad
-            ? $"Press a gamepad button for {cell.Label} ({PlayerName})."
-            : $"Press a new key for {cell.Label} ({PlayerName}).";
+            ? $"Press a gamepad button for {cell.Label} ({DeviceName(cell)})."
+            : $"Press a new key for {cell.Label} ({DeviceName(cell)}).";
 
         rebind = cell.Action.PerformInteractiveRebinding(cell.Index).OnMatchWaitForAnother(0);
         if (gamepad) {
@@ -460,7 +462,7 @@ public sealed class MainMenuController : MonoBehaviour {
 
         rebind.OnCancel(operation => EndCapture(operation, cell, "Nothing changed."))
             .OnComplete(operation => {
-                string message = $"{cell.Label} is now {DisplayName(cell)} for {PlayerName}.";
+                string message = $"{cell.Label} is now {DisplayName(cell)} on {DeviceName(cell)}.";
                 // A gamepad has few buttons: swap with the action that already used it instead of doubling up.
                 if (gamepad) {
                     string newPath = cell.Action.bindings[cell.Index].effectivePath;
@@ -493,6 +495,6 @@ public sealed class MainMenuController : MonoBehaviour {
         editableControls.RemoveAllBindingOverrides();
         InputBindingPreferences.Save(editableControls, player);
         RefreshKeys();
-        status.text = $"{PlayerName} is back to the default keys and buttons.";
+        status.text = $"Player {player + 1} is back to the default keys and buttons.";
     }
 }

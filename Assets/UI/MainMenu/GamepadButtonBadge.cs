@@ -15,7 +15,7 @@ public sealed class GamepadButtonBadge : VisualElement {
     private static readonly Color PsCircle = new(1f, 0.42f, 0.42f);
     private static readonly Color PsSquare = new(0.93f, 0.58f, 0.84f);
     private static readonly Color PsTriangle = new(0.30f, 0.83f, 0.66f);
-    private static readonly Color Neutral = new(0.91f, 0.89f, 1f);
+    private static readonly Color Neutral = new(0.91f, 1f, 0.98f); // no brand colour: MainMenu.uss colours the badge
 
     private readonly Label text;
     private readonly VisualElement symbol;
@@ -43,9 +43,15 @@ public sealed class GamepadButtonBadge : VisualElement {
         Apply("pad-other", value, Shape.None, Neutral);
     }
 
+    // The name printed on the pad: "RT", "R2", "Cross". The one place for it, the in-level key hints use it too
+    public static string NameOf(InputControl control) => control.shortDisplayName ?? control.name switch {
+        "leftStickPress" => "LS",
+        "rightStickPress" => "RS",
+        _ => control.displayName,
+    };
+
     // Use the active pad so names and shapes match its layout.
-    public void SetControl(InputControl control) =>
-        SetControl(control.name, control.shortDisplayName ?? control.displayName, control.device);
+    public void SetControl(InputControl control) => SetControl(control.name, NameOf(control), control.device);
 
     // A null device uses the generic gamepad style.
     public void SetControl(string controlName, string name, InputDevice device) {
@@ -81,11 +87,12 @@ public sealed class GamepadButtonBadge : VisualElement {
         foreach (var cls in new[] { "pad-face", "pad-shoulder", "pad-trigger", "pad-other" })
             EnableInClassList(cls, cls == kind);
         text.text = label;
-        text.style.color = newColor;
+        bool branded = newColor != Neutral;
+        text.style.color = branded ? new StyleColor(newColor) : new StyleColor(StyleKeyword.Null);
         text.style.display = newShape == Shape.None ? DisplayStyle.Flex : DisplayStyle.None;
         symbol.style.display = newShape == Shape.None ? DisplayStyle.None : DisplayStyle.Flex;
         style.borderTopColor = style.borderBottomColor = style.borderLeftColor = style.borderRightColor =
-            kind == "pad-face" ? new StyleColor(newColor * new Color(1f, 1f, 1f, 0.55f)) : new StyleColor(StyleKeyword.Null);
+            branded ? new StyleColor(newColor * new Color(1f, 1f, 1f, 0.7f)) : new StyleColor(StyleKeyword.Null);
         shape = newShape;
         color = newColor;
         symbol.MarkDirtyRepaint();

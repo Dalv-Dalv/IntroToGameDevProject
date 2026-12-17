@@ -5,10 +5,10 @@ using UnityEngine.UIElements;
 public sealed class GamepadGlyph : VisualElement {
     public enum Kind { Stick, Dpad }
 
-    private static readonly Color Muted = new(0.43f, 0.39f, 0.63f);     // #6d64a0
-    private static readonly Color Dim = new(0.43f, 0.39f, 0.63f);       // #6d64a0 (on the #1f1a3d pill)
-    private static readonly Color Light = new(0.91f, 0.89f, 1f);        // #e9e4ff
-    private static readonly Color Gold = new(1f, 0.81f, 0.35f);         // #ffcf5a
+    // The deep-sea palette of MainMenu.uss
+    private static readonly Color Muted = new(0.22f, 0.45f, 0.48f);     // #38737a
+    private static readonly Color Light = new(0.91f, 1f, 0.98f);        // #e9fffb
+    private static readonly Color Accent = new(0.15f, 1f, 0.85f);       // #26ffd9
 
     private readonly Kind kind;
     private readonly Vector2 direction; // UI space: y down
@@ -43,7 +43,7 @@ public sealed class GamepadGlyph : VisualElement {
         float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
         painter.lineWidth = 3f;
         painter.lineCap = LineCap.Round;
-        painter.strokeColor = Gold;
+        painter.strokeColor = Accent;
         painter.BeginPath();
         painter.Arc(center, ring, angle - 40f, angle + 40f);
         painter.Stroke();
@@ -60,11 +60,11 @@ public sealed class GamepadGlyph : VisualElement {
         float half = arm * 0.5f;
         float reach = radius - 1f;         // center to arm tip
 
-        painter.fillColor = Dim;
+        painter.fillColor = Muted;
         FillRect(painter, center.x - half, center.y - reach, arm, reach * 2f);
         FillRect(painter, center.x - reach, center.y - half, reach * 2f, arm);
 
-        painter.fillColor = Gold;
+        painter.fillColor = Accent;
         if (direction.y < -0.5f) FillRect(painter, center.x - half, center.y - reach, arm, reach - half);
         else if (direction.y > 0.5f) FillRect(painter, center.x - half, center.y + half, arm, reach - half);
         else if (direction.x < -0.5f) FillRect(painter, center.x - reach, center.y - half, reach - half, arm);
