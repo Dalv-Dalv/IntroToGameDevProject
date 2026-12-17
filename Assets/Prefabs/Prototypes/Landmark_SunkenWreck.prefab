@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &6844813871136575859
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6449545382980411288}
+  - component: {fileID: 8705252693009079248}
+  m_Layer: 0
+  m_Name: Landmark_SunkenWreck
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6449545382980411288
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6844813871136575859}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8705252693009079248
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6844813871136575859}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 963c0c82f18711b4bb98a3df5c81e096, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SunkenWreck
+  reach: 19
+  holdTime: 14
+  enemy: {fileID: 1320706675439263466, guid: d5c6354461b73dd4ebdf596017ead2e1, type: 3}
+  waves: 020000000300000004000000i
+  cargo:
+  - {fileID: 8368144439600107719, guid: 581d33d8980fd0c4394bbac0502a4007, type: 3}
+  - {fileID: 8368144439600107719, guid: 581d33d8980fd0c4394bbac0502a4007, type: 3}
+  - {fileID: 524088435985920666, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+  - {fileID: 8368144439600107719, guid: 581d33d8980fd0c4394bbac0502a4007, type: 3}
+  - {fileID: 8368144439600107719, guid: 581d33d8980fd0c4394bbac0502a4007, type: 3}
+  color: {r: 1, g: 0.78, b: 0.32, a: 1}

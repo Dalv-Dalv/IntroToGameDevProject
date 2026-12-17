@@ -10,7 +10,7 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 
 ## What I'd do with it
 
-1. **Make the levels stop the crew.** Nothing else matters as much. Try the menu **Lumens > Play The Long Descent** for what one crystal gate and two jellyfish do.
+1. **Make the levels stop the crew.** Nothing else matters as much. Try the menu **Lumens > Play The Long Descent** for what gates and a wreck do: there, four divers win 9 of 10 runs and two divers none.
 2. **Take the real-game part today.** Pause menu, playable lobby, new main menu, biomes (off), and the fixes. It's finished and tested.
 3. **Show the boss and the angler to the team** before deciding anything else. They answer "what is this game missing?" better than a document.
 4. **Show the map mockup** (`MapMockupScene`) to whoever owns the map. It's only a look, nothing in `MapScene` changed.
@@ -50,6 +50,8 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 | Weld canister | **Keep** | Ordinary health pack, lovely repair |
 | New look for `Enemy_Chaser` | **Keep** | The only real enemy stops being an orange circle, and its jaw warns before it bites. Off until its owner agrees |
 | Map mockup (sonar chart) | **Keep** | Looks like this game, and the current map doesn't yet |
+| Sunken wreck | **Keep** | Hold still, winch, defend. The best co-op moment in this branch |
+| Coral rings | **Keep** | Cheap joy for the pilot |
 | Playtest bot | **Keep** | Run it after every layout change |
 | The Long Descent (test level) | **Tweak** | Needs a crew, at last. Tuned against a bot, probably too hard for two players |
 
@@ -110,7 +112,7 @@ The prototype and mockup scenes aren't in Build Settings, The Long Descent isn't
 | `04_UPGRADES_AND_COOP.md` | The three upgrades, two turret weapons with measured kill times, and what each still needs |
 | `05_AUDIO_PERF_AUDIT.md` | Frame rates, what was fixed, and the 10 sounds most worth replacing |
 | `06_MAP_MOCKUP.md` | The map as a glowing depth chart, and how to move it into the real map |
-| `07_PLAYTEST_DATA.md` | 140 bot runs: how long and how dangerous the levels really are |
+| `07_PLAYTEST_DATA.md` | 160 bot runs: how long and how dangerous the levels really are |
 
 Screenshots: `EXPLORATION/img/`. Videos: `Builds/demo_overnight_lab.mp4`, `Builds/demo_vertical_slice_discord.mp4` (9.0 MB).
 

@@ -1,7 +1,7 @@
 # 07: What the bot crew says about the levels
 
 **1. The six real levels are far too short, and nothing in them can stop you.** A bot crew won 120 of 120 runs. All six together are **73 seconds** of flying.
-**2. It doesn't have to be that way.** In a test level with gates and chambers, four divers won 5 of 5, three won 1 of 5, one or two never won.
+**2. It doesn't have to be that way.** In a test level with gates, chambers and a wreck, four divers won 9 of 10, three won 3 of 10, one or two never won.
 
 ---
 
@@ -36,24 +36,26 @@
 Menu **Lumens > Play The Long Descent**. It isn't in `RunConfig`, so it never shows up in a normal run. Pictures: `img/descent_*.jpg`.
 
 824 u of cave in six parts: a current that carries you down, a jellyfish hall behind a crystal gate, a leech tunnel, a shaft with a vent blowing against
-you, an angler hollow with a repair kit, a mine gallery, and a last hall with a second gate.
+you, an angler hollow with a sunken wreck, two coral rings, a mine gallery, and a last hall with a second gate.
 
 | Crew | Won | How far (median) | Time | Kills | Light |
 |---|---|---|---|---|---|
-| 1 | 0/5 | 536 u | 58 s | 3.6 | 6 |
-| 2 | 0/5 | 706 u | 89 s | 8.4 | 17 |
-| 3 | 1/5 | 703 u | 99 s | 11.0 | 23 |
-| 4 | **5/5** | 758 u (finished) | 106 s | 19.4 | 40 |
+| 1 | 0/10 | 548 u | 67 s | 4.2 | 8 |
+| 2 | 0/10 | 557 u | 66 s | 7.1 | 14 |
+| 3 | 3/10 | 697 u | 124 s | 12.6 | 29 |
+| 4 | **9/10** | 757 u (finished) | 119 s | 18.9 | 42 |
 
-**What does the work:** the crystal gates. The ship must stop, so someone has to shoot while someone else blocks. Everything else hurts because you can't just leave.
-**What to copy:** one gate per level, with two jellyfish that can see it. That's an hour of work and needs no new code.
+**What does the work:** the places where the ship must stop. At a gate or the wreck somebody has to shoot while somebody else blocks. Everything else hurts
+because you can't just leave.
+**What to copy:** one gate with two jellyfish that can see it, or one wreck. An hour per level, no new code.
 
 ### Read this before trusting Part 2
 - **I tuned the level against the bot.** It was too hard at first, so I weakened the second gate (520 to 260 HP), removed two jellyfish and two chasers from
-  the last hall and added a second repair kit. "Four divers win" was the goal, not a discovery. That fewer divers do worse on the *same* level is the finding.
-- **5 runs per crew size is few.** 5/5 against 1/5 is a clear gap. 1/5 against 0/5 isn't.
-- **The solo bot is dumber than a solo player.** It only leaves the wheel at gates. A good player alone may do better.
-- Two divers never won. For a two-player team the level is probably still too hard.
+  the last hall and added a repair kit. "Four divers win" was the goal, not a discovery. That fewer divers do worse on the *same* level is the finding.
+- **The bot plays three-diver crews badly.** Its only gunner runs in circles when enemies come from all sides, and its pilot never leaves the wheel to help.
+- **The solo bot is dumber than a solo player.** It only leaves the wheel at gates.
+- Only crews of 3 and 4 stop at the wreck.
+- **Two divers never won.** For a two-player team this level is too hard. Enemy numbers should depend on the crew size.
 
 ---
 
@@ -62,7 +64,7 @@ It flies a path it has worked out in advance and never gets lost in the dark. It
 1.8 s to walk to another turret. It drives the ship's stations directly, so it doesn't test the cabin. **Real crews will be slower, I'd guess 2-3 times.**
 
 **A correction:** the first version of this page (commit `7543291`) said a fourth diver adds nothing. That was a bug in the bot: two gunners could swap turrets
-forever without shooting. I fixed it and ran all 120 runs again. The numbers above are the new ones. The main conclusion didn't change.
+forever without shooting. I fixed it and ran all 120 runs again. Four smaller bot bugs turned up in The Long Descent; they can't happen in the six real levels. The numbers above are the new ones. The main conclusion didn't change.
 
 ## Fixes for the real levels, cheapest first
 

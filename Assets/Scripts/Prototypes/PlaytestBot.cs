@@ -44,7 +44,8 @@ public class PlaytestBot : MonoBehaviour {
     float startTime, lastSeen, quiet, longestQuiet, fightTime, wallDamage, enemyDamage, thinkTimer, stuck, lowest;
     int kills, drops, wallHits, enemyHits, shieldSaves;
     Vector2 shieldWant, lastPosition;
-    float shieldReady, travelled, gateTime;
+    float shieldReady, travelled, gateTime, lastStep;
+    int lastCount;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() {
@@ -67,7 +68,7 @@ public class PlaytestBot : MonoBehaviour {
         instance.speed = timeScale;
         var list = levels.ToList();
         for (int r = 0; r < repeats; r++) foreach (var l in list) foreach (int c in crews) instance.plans.Enqueue(new Plan { level = l, crew = c });
-        if (!File.Exists(CsvPath)) File.WriteAllText(CsvPath, "level,crew,result,seconds,hull,lowest,wallDamage,enemyDamage,wallHits,enemyHits,shieldSaves,kills,light,fightShare,longestQuiet,distance,gateSeconds\n");
+        if (!File.Exists(CsvPath)) File.WriteAllText(CsvPath, "level,crew,result,seconds,hull,lowest,wallDamage,enemyDamage,wallHits,enemyHits,shieldSaves,kills,light,fightShare,longestQuiet,distance,gateSeconds,endX,endY\n");
         instance.Next();
     }
 
@@ -131,7 +132,7 @@ public class PlaytestBot : MonoBehaviour {
         int count = plan.crew >= 4 ? 2 : plan.crew >= 2 ? 1 : 0;
         for (int i = 0; i < count; i++) gunners.Add(new Gunner { at = guns[i * 2 % guns.Length], noise = Random.value * 100f });
         path = FindPath(ship.position, FindAnyObjectByType<GoalZone>().transform.position);
-        startTime = lastSeen = Time.time;
+        startTime = lastSeen = lastStep = Time.time;
         quiet = longestQuiet = fightTime = wallDamage = enemyDamage = stuck = travelled = gateTime = 0f;
         kills = drops = wallHits = enemyHits = shieldSaves = 0;
         lowest = hull.Health;
@@ -164,7 +165,9 @@ public class PlaytestBot : MonoBehaviour {
         }
         while (path.Count > 1 && Vector2.Distance(ship.position, path[0]) < 5f) path.RemoveAt(0);
         var barrier = Barrier();
-        if (barrier != null) {
+        if (barrier == null && plan.crew >= 3 && Wreck()) { // enough hands to hold a wreck: parks next to it until the cargo is out
+            engine.SetMoveInput(Vector2.ClampMagnitude(-ship.linearVelocity * 0.15f, 0.6f));
+        } else if (barrier != null) {
             // Holds still in front of it. Alone, the pilot has to leave the wheel and find a turret
             engine.SetMoveInput(Vector2.ClampMagnitude(-ship.linearVelocity * 0.15f, 0.6f));
             gateTime += dt;
@@ -200,9 +203,12 @@ public class PlaytestBot : MonoBehaviour {
         float throttle = Mathf.Lerp(0.95f, 0.45f, Mathf.Clamp01(turn));
         engine.SetMoveInput(steer * throttle);
 
+        // Standing still, or no new waypoint for a while (a jet threw it off its route): looks for a new way
         stuck = ship.linearVelocity.magnitude < 1f ? stuck + dt : 0f;
-        if (stuck < 3f) return;
+        if (path.Count != lastCount) (lastCount, lastStep) = (path.Count, Time.time);
+        if (stuck < 3f && Time.time < lastStep + 7f) return;
         stuck = 0f;
+        lastStep = Time.time;
         path = FindPath(at, path[^1]) ?? path;
     }
 
@@ -213,6 +219,11 @@ public class PlaytestBot : MonoBehaviour {
 
     // Crystal isn't rock to the pathfinder: the crew knows it can shoot its way through
     static bool IsRock(Collider2D c) => !c.isTrigger && c.attachedRigidbody == null && !c.TryGetComponent(out BrittleCrystal _);
+
+    bool Wreck() {
+        foreach (var w in FindObjectsByType<SunkenWreck>()) if (!w.IsOpen && w.IsWinching && Vector2.Distance(w.transform.position, ship.position) < 21f) return true;
+        return false;
+    }
 
     // A crystal close ahead on the route
     BrittleCrystal Barrier() {
@@ -292,7 +303,7 @@ public class PlaytestBot : MonoBehaviour {
         longestQuiet = Mathf.Max(longestQuiet, Time.time - lastSeen);
         string F(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);
         File.AppendAllText(CsvPath, string.Join(",", plan.level.displayName, plan.crew, result, F(seconds), F(hull != null ? hull.Health : 0f), F(lowest), F(wallDamage), F(enemyDamage), wallHits, enemyHits, shieldSaves, kills, drops,
-                                                (fightTime / Mathf.Max(0.1f, seconds)).ToString("0.00", CultureInfo.InvariantCulture), F(longestQuiet), F(travelled), F(gateTime)) + "\n");
+                                                (fightTime / Mathf.Max(0.1f, seconds)).ToString("0.00", CultureInfo.InvariantCulture), F(longestQuiet), F(travelled), F(gateTime), F(lastPosition.x), F(lastPosition.y)) + "\n");
         Invoke(nameof(Next), 0.1f);
     }
 

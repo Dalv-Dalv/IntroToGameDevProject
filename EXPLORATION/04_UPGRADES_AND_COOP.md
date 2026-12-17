@@ -101,3 +101,17 @@ My first version of this test was wrong (targets got knocked out of range) and I
 
 **Verdict:** lance **Keep**, the recoil makes it a co-op weapon. Flak **Tweak**, it needs real players to prove itself.
 **To use one in a run:** `TurretVariant.Fit(weapon, 1 or 2)` on one turret. One special turret out of four is more interesting than four: somebody has to run to it.
+
+---
+
+## Landmarks: places to stop, and places to fly
+Both are in the prototype scene (**F2** until "Sunken Wreck" / "Coral Rings") and in The Long Descent.
+
+**Sunken wreck** (`img/wreck_winching.jpg`, `img/wreck_open.jpg`). Stay close for 14 seconds and a cable winches the cargo up: 4 Light and a repair kit. The winch is loud, so
+2, then 3, then 4 chasers arrive. Fly off and the cargo slowly sinks back. The chasers also push the ship, so **somebody has to hold the wheel the whole time**:
+one pilot, one shield, and never enough gunners. A ring around the ship shows how far it is.
+**Verdict: Keep. The best co-op moment in this whole branch**, and it doubles as an objective: let the goal open when `SunkenWreck.IsOpen`.
+
+**Coral rings** (`img/coral_rings.jpg`). The ship flies *through* them, half the ring in front and half behind. Each one throws you forward (up to 20 u/s, the engine does 12),
+and rings in a row play a rising scale.
+**Verdict: Keep.** Cheap joy for the pilot between two fights. They make a level shorter, so put them after a hard part, never instead of one.
