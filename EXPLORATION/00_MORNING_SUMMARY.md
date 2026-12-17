@@ -40,7 +40,7 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 | Kelp Trench biome | **Keep** | Same as today's look |
 | Crystal Reef biome | **Tweak** | Beautiful next to walls, plain in open water |
 | Abyssal Leviathan | **Keep** | Three phases, readable, loses to teamwork. Charges ignore walls |
-| The Leviathan's Lair (boss level) | **Keep** | The run finally has an ending. Nobody survives it without the shield |
+| The Leviathan's Lair (boss level) | **Keep** | The run finally has an ending. Simulated crews without a shield player died both times |
 | Angler Stalker | **Keep** | The one people will talk about |
 | Lantern Jellyfish | **Keep** | The shield finally has something to reflect |
 | Barnacle Leech | **Keep** | In groups of 3-4 |
@@ -138,7 +138,7 @@ Screenshots: `EXPLORATION/img/`. Videos: `Builds/demo_overnight_lab.mp4`, `Build
 
 ## The Windows build
 `Builds/OvernightLab/Lumens.exe` has the normal game (the prototype scenes and levels only open in the editor). A temporary self-test played the same code in a build: menu,
-lobby with 2 divers, map, level, combat, pause, win, back to the map. **0 errors, 0 warnings, about 300 FPS, worst frame 10 ms.**
+lobby with 2 divers, map, level, combat, pause, win, back to the map. **0 errors, 0 warnings, 270-320 FPS, worst frame 11 ms.**
 
 ## What I could not check
 - **Nobody played this.** Difficulty numbers come from a bot crew. All "fun" ratings are my guess.
