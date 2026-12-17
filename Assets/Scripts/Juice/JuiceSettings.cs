@@ -1,12 +1,13 @@
 using UnityEngine;
 
-// The player's own volume settings (0-1 sliders), saved in PlayerPrefs and shared by every scene.
-// They multiply the mix that is set up on JuiceRoot (JuiceAudio.masterVolume, JuiceCoordinator.musicVolume), so 1 = as designed.
+// The player's own settings (0-1 sliders): volumes, and how much the game shakes, flashes and rumbles. Saved in PlayerPrefs and
+// shared by every scene.
+// Volumes multiply the mix that is set up on JuiceRoot (JuiceAudio.masterVolume, JuiceCoordinator.musicVolume), so 1 = as designed.
 public static class JuiceSettings {
-    public enum Channel { Master, Effects, Music }
+    public enum Channel { Master, Effects, Music, Shake, Flashes, Rumble }
 
     const string KeyPrefix = "Juice.Volume.";
-    static readonly float[] values = { 1f, 1f, 1f };
+    static readonly float[] values = { 1f, 1f, 1f, 1f, 1f, 1f };
     static bool loaded;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -17,6 +18,11 @@ public static class JuiceSettings {
         Load();
         return values[(int)c];
     }
+
+    // Comfort: 1 = as designed, 0 = none. Camera shake and kicks / light flashes and red screen edges / gamepad motors
+    public static float Shake => Get(Channel.Shake);
+    public static float Flashes => Get(Channel.Flashes);
+    public static float Rumble => Get(Channel.Rumble);
 
     // What the sound is multiplied by. Squared: even slider steps sound like even steps
     public static float Gain(Channel c) {

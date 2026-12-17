@@ -201,7 +201,7 @@ public class ShipJuice : MonoBehaviour {
             cabinIntensity = cabinLight.intensity;
         }
         flicker = FlickerTime;
-        flickerPower = Mathf.Clamp01(0.45f + 0.5f * strength);
+        flickerPower = Mathf.Clamp01(0.45f + 0.5f * strength) * JuiceSettings.Flashes;
     }
 
     void UpdateCabinLight(float dt) {

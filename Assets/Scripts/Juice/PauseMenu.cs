@@ -161,6 +161,9 @@ public class PauseMenu : MonoBehaviour {
         BindSlider(root.Q("master"), JuiceSettings.Channel.Master);
         BindSlider(root.Q("effects"), JuiceSettings.Channel.Effects);
         BindSlider(root.Q("music"), JuiceSettings.Channel.Music);
+        BindSlider(root.Q("shake"), JuiceSettings.Channel.Shake);
+        BindSlider(root.Q("flashes"), JuiceSettings.Channel.Flashes);
+        BindSlider(root.Q("rumble"), JuiceSettings.Channel.Rumble);
 
         root.RegisterCallback<NavigationCancelEvent>(e => {
             e.StopPropagation();
@@ -205,7 +208,9 @@ public class PauseMenu : MonoBehaviour {
             if (Mathf.Approximately(v, JuiceSettings.Get(channel))) return;
             JuiceSettings.Set(channel, v);
             Show();
-            if (sound) JuiceAudio.PlaySteady(Sfx.ShieldBlock, null, 0.7f, 1.2f); // so the new level can be heard
+            if (!sound) return;
+            if (channel == JuiceSettings.Channel.Rumble) JuiceRumble.All(0.5f, 0.5f, 0.2f); // and felt
+            JuiceAudio.PlaySteady(Sfx.ShieldBlock, null, 0.7f, 1.2f); // so the new level can be heard
         }
 
         void FromPointer(Vector2 position) => Change(track.WorldToLocal(position).x / Mathf.Max(1f, track.resolvedStyle.width), true);

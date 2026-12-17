@@ -34,6 +34,31 @@
                 <ui:Label text="100" class="volume__value" />
             </ui:VisualElement>
             <ui:VisualElement class="pause-rule" />
+            <ui:VisualElement name="shake" class="volume">
+                <ui:Label text="SHAKE" class="volume__name" />
+                <ui:VisualElement class="volume__track">
+                    <ui:VisualElement class="volume__fill" picking-mode="Ignore" />
+                    <ui:VisualElement class="volume__knob" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label text="100" class="volume__value" />
+            </ui:VisualElement>
+            <ui:VisualElement name="flashes" class="volume">
+                <ui:Label text="FLASHES" class="volume__name" />
+                <ui:VisualElement class="volume__track">
+                    <ui:VisualElement class="volume__fill" picking-mode="Ignore" />
+                    <ui:VisualElement class="volume__knob" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label text="100" class="volume__value" />
+            </ui:VisualElement>
+            <ui:VisualElement name="rumble" class="volume">
+                <ui:Label text="RUMBLE" class="volume__name" />
+                <ui:VisualElement class="volume__track">
+                    <ui:VisualElement class="volume__fill" picking-mode="Ignore" />
+                    <ui:VisualElement class="volume__knob" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label text="100" class="volume__value" />
+            </ui:VisualElement>
+            <ui:VisualElement class="pause-rule" />
             <ui:Button name="quit" text="QUIT TO MAIN MENU" class="pause-item" />
         </ui:VisualElement>
     </ui:VisualElement>

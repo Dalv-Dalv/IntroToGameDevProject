@@ -22,11 +22,12 @@ public class JuiceRumble : MonoBehaviour {
 
     // Rumble one player's gamepad(s). low = low-frequency motor, high = high-frequency motor (0-1).
     public static void Player(PlayerInput player, float low, float high, float duration) {
-        if (instance == null || !JuiceCoordinator.Enabled || player == null || duration <= 0f) return;
+        float strength = JuiceSettings.Rumble;
+        if (instance == null || !JuiceCoordinator.Enabled || player == null || duration <= 0f || strength <= 0f) return;
         foreach (var device in player.devices) {
             if (device is Gamepad pad) {
                 instance.envelopes.Add(new Envelope {
-                    pad = pad, low = Mathf.Clamp01(low), high = Mathf.Clamp01(high),
+                    pad = pad, low = Mathf.Clamp01(low) * strength, high = Mathf.Clamp01(high) * strength,
                     start = Time.unscaledTime, duration = duration
                 });
             }

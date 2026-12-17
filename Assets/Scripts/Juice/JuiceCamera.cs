@@ -154,11 +154,12 @@ public class JuiceCamera : MonoBehaviour {
         if (Mathf.Abs(zoom) < 1e-5f && Mathf.Abs(zoomVelocity) < 1e-4f) zoom = zoomVelocity = 0f;
 
         Vector2 surge = UpdateSpeedCamera(Mathf.Min(Time.deltaTime, 0.1f));
-        roll = Mathf.Clamp(roll + lean, -maxRoll, maxRoll);
+        float comfort = JuiceSettings.Shake; // the slow look-ahead and zoom-out stay, they don't jolt
+        roll = Mathf.Clamp(roll + lean, -maxRoll, maxRoll) * comfort;
 
-        Vector3 offset = (Vector3)(shake + (kick + look + surge) * size);
+        Vector3 offset = (Vector3)((shake + (kick + surge) * size) * comfort + look * size);
         transform.SetPositionAndRotation(basePosition + offset, baseRotation * Quaternion.Euler(0f, 0f, roll));
-        if (cam.orthographic) cam.orthographicSize = Mathf.Max(0.01f, baseSize * (1f + zoom + speedOut));
+        if (cam.orthographic) cam.orthographicSize = Mathf.Max(0.01f, baseSize * (1f + zoom * comfort + speedOut));
 
         appliedOffset = offset;
         appliedRoll = roll;
