@@ -465,7 +465,8 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
     `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableGoalArrow`, `enableUnderwaterAmbience` (+ `ambienceVolume`
     0.12), `enableSceneFade`, `enableAmbientParticles`, `enableLevelBackdrop`, `enableCaveDressing`, `enableSearchlight`,
     `enableStationHolograms`, `enableDiverCrew`, `enableTurretModels`, `enableHullDetail`, `enableHullDamage`, `enableHydroWake`, `enablePickupGlow`,
-    `enableSpeedCamera`, `enableVariedDeaths`, `enableMicroReactions`, `enableMusic` (+ `musicVolume` 0.35), `enableDucking`, `enableLowHullMuffle`. *Changes gameplay, and so does `enemyWindup` (0.35 s).
+    `enableSpeedCamera`, `enableVariedDeaths`, `enableMicroReactions`, `enableMusic` (+ `musicVolume` 0.35), `enableDucking`, `enableLowHullMuffle`,
+    `enableCombatFraming`, `enableDepthBiomes` (+ `previewBiome`), `enableMenuStage`, `enablePauseMenu`, `enableControlsHint`. *Changes gameplay, and so does `enemyWindup` (0.35 s).
   - Flip them live on `JuiceRoot` under *DontDestroyOnLoad*; set them on the prefab to keep the choice.
   - `hullSprites`: the ship overlay PNGs in **`Art/Ship/`** (2048 px, 100 px per unit, centred on the ship; cracks 512 px). To restyle the
     hull, overwrite a file or assign another sprite.
@@ -481,16 +482,17 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - **`JuiceCamera`** (added to `Camera.main`, order 1000, after the follower) — `Shake(trauma)`, `Kick(dir, strength)`, `Surge(dir)` (boost),
   `ZoomPunch(amount)`, `Vignette(intensity, color)`. `ShipHud` draws the vignette (above the vision mask), so it does nothing without a HUD.
 - **`JuiceCamera.Frame(toward, wider)`**, every frame while something off to the side matters: drifts (x ortho size) and zooms out slowly, eases back by itself.
-  `CombatFraming` (`enableCombatFraming`, **off**) uses it to keep hunting enemies in the picture.
+  `CombatFraming` (`enableCombatFraming`, on) uses it to keep hunting enemies in the picture.
 - **`JuiceTime`** — `Hitstop(seconds)`, `SlowMo(scale, seconds)`, `SetPaused(bool)`, `bool Paused`, `ResetTime()`. The only writer of `Time.timeScale`.
 - **`CaveBiome`** (ScriptableObject, `Data/Biomes/`, script in `Scripts/Level/`) — the look of a depth zone: water, unseen colour, particles, rock tint and rim, what grows
-  (`Kelp`, `Crystal`, `Ember`), cave and ship light colours. `JuiceCoordinator`: `enableDepthBiomes` (**off**; the map row picks one), `previewBiome` (shows one in every level,
+  (`Kelp`, `Crystal`, `Ember`), cave and ship light colours. `JuiceCoordinator`: `enableDepthBiomes` (on; the map row picks one, in even parts from the first row to the boss), `previewBiome` (shows one in every level,
   live in Play Mode). Defaults = today's look. `CaveBiome.Switch(biome or null)` changes a running level; `CaveBiome.Look` is never null.
 - **`MenuStage`** + **`LobbyCards`** (toggle `enableMenuStage`) — the main menu and join screen as a real scene: `Prefabs/Juice/MenuStage` and `LobbyStage`
   (CaveRocks, lights, ship position) are spawned by `JuiceCoordinator`, the scenes themselves are untouched. `static bool Active`. In the lobby the divers run around in the
   ship (`PlayerAndSpaceshipSync`). The join cards (`UI/Juice/Lobby.uxml`) only display `PlayerRoster`; `JoinScreenController.ShowText` = false while they're up.
 - **`PauseMenu`** (UI Toolkit, `UI/Juice/PauseMenu.uxml`; toggle `enablePauseMenu`) — Esc, or Start on a joined gamepad, in scenes with a `LevelManager` while Playing.
-  Resume, Restart, Return to map (keeps the run, frees the node), volumes, Quit (second press confirms). Player input and joining are off while it's open. `static bool IsOpen`.
+  Resume, volume and comfort sliders, Abandon Run (`RunManager.FailRun`: new run on the map) and Quit to main menu. Both lose the run and need a second press.
+  Restart Level shows only in sandboxes (`LevelManager.IsSandbox`), so nobody can refill the hull for free. Player input and joining are off while it's open. `static bool IsOpen`.
 - **`JuiceSettings`** (static) — the players' Master / Effects / Music sliders, saved in PlayerPrefs. `Get`, `Set`, `Gain(Channel)`. Multiplies the mix on `JuiceRoot`.
 - **`JuiceSettings.Shake` / `Flashes` / `Rumble`** (0-1, pause menu sliders, saved) — comfort. `JuiceCamera`, `JuiceVfx.Flash`, the red screen edges and `JuiceRumble` already
   follow them, so effects that go through those need nothing extra. Drawing your own flash? Multiply it by `JuiceSettings.Flashes`.

@@ -87,7 +87,8 @@ MonoBehaviour:
   musicVolume: 0.35
   enableDucking: 1
   enableLowHullMuffle: 1
-  enableDepthBiomes: 0
+  enableCombatFraming: 1
+  enableDepthBiomes: 1
   previewBiome: {fileID: 0}
   depthBiomes:
   - {fileID: 11400000, guid: 45ace37be4e45b14a8f76a36540f531d, type: 2}

@@ -7,7 +7,6 @@
             <ui:VisualElement class="pause-rule" />
             <ui:Button name="resume" text="RESUME" class="pause-item" />
             <ui:Button name="restart" text="RESTART LEVEL" class="pause-item" />
-            <ui:Button name="map" text="RETURN TO MAP" class="pause-item" />
             <ui:VisualElement class="pause-rule" />
             <ui:VisualElement name="master" class="volume">
                 <ui:Label text="MASTER" class="volume__name" />
@@ -59,6 +58,7 @@
                 <ui:Label text="100" class="volume__value" />
             </ui:VisualElement>
             <ui:VisualElement class="pause-rule" />
+            <ui:Button name="abandon" text="ABANDON RUN" class="pause-item" />
             <ui:Button name="quit" text="QUIT TO MAIN MENU" class="pause-item" />
         </ui:VisualElement>
     </ui:VisualElement>

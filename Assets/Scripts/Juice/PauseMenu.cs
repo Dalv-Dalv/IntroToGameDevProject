@@ -8,6 +8,8 @@ using UnityEngine.UIElements;
 // Opens with Esc, or Start on a gamepad that has joined, in scenes with a LevelManager while the level is being played (not during
 // the win / lose sequence: LevelManager counts that down in real time).
 // Time goes through JuiceTime.SetPaused, so a hitstop or slow-mo that was running continues afterwards and timeScale always ends at 1.
+// In a real run the only ways out are Abandon Run and Quit, and both lose the run: a dying crew can't leave to get its hull back.
+// Restart Level is for sandboxes (LevelManager.IsSandbox).
 // While it's open the crew's input and joining are off: otherwise Enter on "Resume" would also add player 2.
 [DefaultExecutionOrder(-450)] // before PlayerJoinManager: the Start press that joins a new player must not pause as well
 public class PauseMenu : MonoBehaviour {
@@ -22,7 +24,8 @@ public class PauseMenu : MonoBehaviour {
     UIDocument document;
     PanelSettings panel;
     VisualElement screen, card;
-    Button quit;
+    Button armed;       // waits for its second press
+    string armedText;   // what it says otherwise
     Label who;
     readonly List<PlayerInput> silenced = new();
     PlayerJoinManager joining;
@@ -78,7 +81,7 @@ public class PauseMenu : MonoBehaviour {
             if (open) Resume();
             else if (JuiceCoordinator.PauseMenuOn && LevelGate.IsPlaying && JuiceFade.Alpha <= 0f) Open(player);
         }
-        if (open && quit != null && confirmUntil > 0f && Time.unscaledTime > confirmUntil) SetQuitConfirm(false);
+        if (open && armed != null && Time.unscaledTime > confirmUntil) Disarm();
     }
 
     // player = index in the roster, -1 for the keyboard (Esc belongs to nobody)
@@ -145,7 +148,6 @@ public class PauseMenu : MonoBehaviour {
         screen = root.Q("pause");
         card = root.Q("card");
         who = root.Q<Label>("who");
-        quit = root.Q<Button>("quit");
 
         who.text = player < 0 ? "THE CREW HOLDS ITS BREATH" : $"DIVER {player + 1} CALLS A HALT";
         Color accent = player < 0 ? JuiceVfx.Turquoise : CrewJuice.Palette[player % CrewJuice.Palette.Length];
@@ -153,10 +155,12 @@ public class PauseMenu : MonoBehaviour {
 
         BindButton(root, "resume", Resume);
         BindButton(root, "restart", () => Leave(ReloadScene));
-        BindButton(root, "map", () => Leave(ReturnToMap));
-        BindButton(root, "quit", QuitPressed);
-        root.Q("map").style.display = RunManager.State != null ? DisplayStyle.Flex : DisplayStyle.None; // sandboxes have no run
-        SetQuitConfirm(false);
+        BindButton(root, "abandon", () => LeaveRun(root.Q<Button>("abandon"), RunManager.FailRun));
+        BindButton(root, "quit", () => LeaveRun(root.Q<Button>("quit"), QuitToMenu));
+        bool sandbox = LevelManager.Instance != null && LevelManager.Instance.IsSandbox;
+        root.Q("restart").style.display = sandbox ? DisplayStyle.Flex : DisplayStyle.None;
+        root.Q("abandon").style.display = sandbox ? DisplayStyle.None : DisplayStyle.Flex;
+        armed = null; // the buttons are new
 
         BindSlider(root.Q("master"), JuiceSettings.Channel.Master);
         BindSlider(root.Q("effects"), JuiceSettings.Channel.Effects);
@@ -236,16 +240,25 @@ public class PauseMenu : MonoBehaviour {
 
     // ---------- Leaving the level ----------
 
-    void QuitPressed() {
-        if (Time.unscaledTime < confirmUntil) Leave(QuitToMenu);
-        else SetQuitConfirm(true);
+    // Loses the run, so it takes a second press
+    void LeaveRun(Button button, System.Action load) {
+        if (armed == button && Time.unscaledTime < confirmUntil) {
+            Leave(load);
+            return;
+        }
+        Disarm();
+        armed = button;
+        armedText = button.text;
+        confirmUntil = Time.unscaledTime + ConfirmTime;
+        button.text = "PRESS AGAIN - THE RUN IS LOST";
+        button.AddToClassList("pause-item--danger");
     }
 
-    // Quitting loses the run, so it takes a second press
-    void SetQuitConfirm(bool on) {
-        confirmUntil = on ? Time.unscaledTime + ConfirmTime : -10f;
-        quit.text = on ? "PRESS AGAIN - THE RUN IS LOST" : "QUIT TO MAIN MENU";
-        quit.EnableInClassList("pause-item--danger", on);
+    void Disarm() {
+        if (armed == null) return;
+        armed.text = armedText;
+        armed.RemoveFromClassList("pause-item--danger");
+        armed = null;
     }
 
     // The world stays frozen behind the fade; OnSceneLoaded closes the menu and JuiceTime resets with the new scene
@@ -268,12 +281,6 @@ public class PauseMenu : MonoBehaviour {
 #else
         SceneManager.LoadScene(scene.buildIndex);
 #endif
-    }
-
-    // Gives up the level but not the run: the same nodes are open again
-    static void ReturnToMap() {
-        if (RunManager.State != null) RunManager.State.PendingNode = null;
-        SceneManager.LoadScene(SceneNames.Map);
     }
 
     static void QuitToMenu() => SceneManager.LoadScene(JuiceCoordinator.MenuSceneName);

@@ -145,7 +145,7 @@ public class JuiceCoordinator : MonoBehaviour {
     public static bool MenuStageOn => Enabled && Instance != null && Instance.enableMenuStage && Instance.menuStage != null;
 
     [Header("Pause menu and first-level help")]
-    [Tooltip("Esc / Start in a level: resume, restart, map, volumes, quit (UI/Juice/PauseMenu.uxml)")]
+    [Tooltip("Esc / Start in a level: resume, volumes, comfort, abandon run, quit; restart in sandboxes (UI/Juice/PauseMenu.uxml)")]
     [SerializeField] bool enablePauseMenu = true;
     [Tooltip("Keys beside the hull bar in the first level of a run; each one goes away once somebody has used it")]
     [SerializeField] bool enableControlsHint = true;
