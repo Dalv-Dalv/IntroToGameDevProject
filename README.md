@@ -54,7 +54,7 @@ Gamepads and up to four players on one keyboard, in any mix. Keys and gamepad bu
 | **Turret** (4) | Aim | Hold to **fire** |
 | **Shield** | Point the shield in any direction | **Hydro-Pulse**: throws enemy shots back and blasts enemies away, every 3 s |
 
-**Pause:** `Esc`, or `Start` on a gamepad that has joined. **Editor and development builds:** `F9` wins the level, `F10` loses it.
+**Pause:** `Esc`, or `Start` on a gamepad that has joined. **Editor and development builds:** `F8` lights every beacon, `F9` wins the level, `F10` loses it.
 
 The bare hull bounces off walls and takes damage. A shield facing the wall takes the hit for free.
 

@@ -8,7 +8,8 @@ using Random = UnityEngine.Random;
 public enum Sfx {
     Shoot, EnemyShoot, Hit, EnemyDie, ShipHit, ShipExplode, Latch, ConsoleIn, ConsoleOut, Win, Lose, Spawn,
     ShieldBlock, ShieldBump, ShieldScrape, ShieldHum, Thruster, Alarm, Aggro, Jump, Land, Charge,
-    Boost, BoostReady, ShieldPulse, ShieldReflect, Ambience // append only: Inspector overrides store the index
+    Boost, BoostReady, ShieldPulse, ShieldReflect, Ambience,
+    BeaconCharge, BeaconLit, ExitOpen // append only: Inspector overrides store the index
 }
 
 // All game sound. A voice pool of 2D AudioSources (stereo pan from the screen x only, so the physics-proxy
@@ -67,6 +68,7 @@ public class JuiceAudio : MonoBehaviour {
         { Sfx.Thruster, 0.35f }, { Sfx.Alarm, 0.35f }, { Sfx.Aggro, 0.5f }, { Sfx.Jump, 0.3f },
         { Sfx.Land, 0.4f }, { Sfx.Charge, 0.5f }, { Sfx.Boost, 0.85f }, { Sfx.BoostReady, 0.35f },
         { Sfx.ShieldPulse, 0.85f }, { Sfx.ShieldReflect, 0.75f }, { Sfx.Ambience, 1.6f },
+        { Sfx.BeaconCharge, 0.5f }, { Sfx.BeaconLit, 0.8f }, { Sfx.ExitOpen, 0.85f },
     };
 
     readonly AudioClip[][] clips = new AudioClip[SfxCount][]; // [sfx][variant]
@@ -80,7 +82,7 @@ public class JuiceAudio : MonoBehaviour {
     float renderStart;
 
     public static int Count => SfxCount;
-    public static bool IsLoop(Sfx s) => s == Sfx.ShieldHum || s == Sfx.Thruster || s == Sfx.Alarm || s == Sfx.Ambience;
+    public static bool IsLoop(Sfx s) => s == Sfx.ShieldHum || s == Sfx.Thruster || s == Sfx.Alarm || s == Sfx.Ambience || s == Sfx.BeaconCharge;
     public static bool Ready => instance != null && instance.rendering == null;
     public static float LastRenderMs { get; private set; }
     public static float MasterVolume => instance != null ? instance.masterVolume * JuiceSettings.Gain(JuiceSettings.Channel.Master) : 0f;
@@ -181,7 +183,7 @@ public class JuiceAudio : MonoBehaviour {
 
     static readonly Dictionary<Sfx, (float amount, float hold)> Ducks = new() {
         { Sfx.EnemyDie, (0.35f, 0.12f) }, { Sfx.ShipHit, (0.6f, 0.2f) }, { Sfx.ShipExplode, (0.85f, 0.9f) }, { Sfx.Boost, (0.3f, 0.15f) },
-        { Sfx.ShieldPulse, (0.4f, 0.2f) }, { Sfx.ShieldScrape, (0.4f, 0.2f) }, { Sfx.Win, (0.75f, 1.6f) }, { Sfx.Lose, (0.75f, 1.6f) },
+        { Sfx.ShieldPulse, (0.4f, 0.2f) }, { Sfx.ShieldScrape, (0.4f, 0.2f) }, { Sfx.BeaconLit, (0.4f, 0.5f) }, { Sfx.ExitOpen, (0.5f, 1f) }, { Sfx.Win, (0.75f, 1.6f) }, { Sfx.Lose, (0.75f, 1.6f) },
     };
     const float DuckAttack = 0.05f, DuckRelease = 0.7f; // seconds for the full range
 

@@ -204,7 +204,7 @@ public class JuiceCoordinator : MonoBehaviour {
     readonly Dictionary<WeaponFire, TurretJuice> turretJuice = new();
     readonly List<Projectile> stale = new();
     readonly List<Transform> finished = new();
-    float attachTick, bubbleTick, lastAggroSfx = -10f, lastHitKick = -10f;
+    float attachTick, bubbleTick, chargeTick, lastAggroSfx = -10f, lastHitKick = -10f;
 
     // Domain reload is off: statics survive between Play Mode sessions unless we reset them
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -305,6 +305,10 @@ public class JuiceCoordinator : MonoBehaviour {
             LevelManager.AnyStateChanged += HandleLevelState;
             Pickup.AnySpawned += HandlePickupSpawned;
             Pickup.AnyCollected += HandlePickupCollected;
+            Beacon.AnyCharging += HandleBeaconCharging;
+            Beacon.AnyLit += HandleBeaconLit;
+            LevelManager.AnyObjectivesCompleted += HandleObjectivesCompleted;
+            GoalZone.AnyLockedBump += HandleLockedBump;
         } else {
             WeaponFire.AnyFired -= HandleFired;
             Projectile.AnyLaunched -= HandleLaunched;
@@ -334,6 +338,10 @@ public class JuiceCoordinator : MonoBehaviour {
             LevelManager.AnyStateChanged -= HandleLevelState;
             Pickup.AnySpawned -= HandlePickupSpawned;
             Pickup.AnyCollected -= HandlePickupCollected;
+            Beacon.AnyCharging -= HandleBeaconCharging;
+            Beacon.AnyLit -= HandleBeaconLit;
+            LevelManager.AnyObjectivesCompleted -= HandleObjectivesCompleted;
+            GoalZone.AnyLockedBump -= HandleLockedBump;
         }
     }
 
@@ -506,6 +514,67 @@ public class JuiceCoordinator : MonoBehaviour {
             default:
                 return () => module == null ? Vector2.zero : (Vector2)module.transform.position;
         }
+    }
+
+    // =================================================================================================
+    // Objectives: beacons and the exit (their lights live in BeaconJuice and GoalZone)
+    // =================================================================================================
+
+    void HandleBeaconCharging(Beacon beacon) {
+        if (!Enabled || beacon == null) return;
+        float c = beacon.Charge01;
+        JuiceAudio.Loop(Sfx.BeaconCharge, beacon, 0.45f + 0.55f * c, 0.8f + 0.75f * c);
+        chargeTick -= Time.deltaTime;
+        if (chargeTick > 0f) return;
+        chargeTick = Mathf.Lerp(0.26f, 0.1f, c); // faster and faster
+        JuiceVfx.Implode(beacon.transform.position, 3, BeaconJuice.Gold, Mathf.Lerp(5f, 3f, c), 0.6f);
+        JuiceRumble.All(0.04f + 0.1f * c, 0.06f + 0.1f * c, 0.09f);
+    }
+
+    void HandleBeaconLit(Beacon beacon) {
+        if (!Enabled || beacon == null) return;
+        Vector2 pos = beacon.transform.position;
+        Color mint = BeaconJuice.Mint, gold = BeaconJuice.Gold;
+        JuiceVfx.Flash(pos, 9f, JuiceVfx.Hdr(Color.Lerp(mint, Color.white, 0.5f), 2.5f), 0.35f);
+        JuiceVfx.Ring(pos, beacon.Range, beacon.Range * 2.6f, JuiceVfx.Hdr(mint, 3f), 0.6f, 0.35f);
+        JuiceVfx.GlowRing(pos, 1.5f, 15f, JuiceVfx.Hdr(mint, 1.1f), 1.1f);
+        JuiceVfx.Burst(pos, Vector2.zero, 360f, 26, 34f, mint, 0.5f, 0.8f);
+        JuiceVfx.Burst(pos, Vector2.zero, 360f, 14, 24f, gold, 0.5f, 0.9f);
+        JuiceVfx.Motes(pos, 16, mint, 6f);
+        JuiceVfx.Motes(pos, 8, gold, 4f);
+        JuiceVfx.Bubbles(pos, 14, 2f, 0.9f);
+        JuiceVfx.Blast(pos, 0.7f);
+        JuiceAudio.Play(Sfx.BeaconLit, pos);
+        JuiceCamera.Shake(0.2f);
+        JuiceRumble.All(0.3f, 0.45f, 0.3f);
+    }
+
+    void HandleObjectivesCompleted() {
+        if (Enabled) StartCoroutine(ExitOpens());
+    }
+
+    // A moment after the last beacon, so its bells ring out first
+    IEnumerator ExitOpens() {
+        yield return WaitUnscaled(0.55f);
+        if (!Enabled || !LevelGate.IsPlaying) yield break;
+        JuiceAudio.Play(Sfx.ExitOpen);
+        JuiceRumble.All(0.35f, 0.2f, 0.4f);
+        var goal = FindAnyObjectByType<GoalZone>();
+        if (goal == null) yield break;
+        Vector2 pos = goal.transform.position;
+        JuiceVfx.GlowRing(pos, 4f, 20f, JuiceVfx.Hdr(JuiceVfx.Turquoise, 1.1f), 1.2f);
+        JuiceVfx.Ring(pos, 6.5f, 16f, JuiceVfx.Hdr(BeaconJuice.Gold, 3f), 0.7f, 0.4f);
+        JuiceVfx.Motes(pos, 24, BeaconJuice.Mint, 8f);
+        JuiceVfx.Motes(pos, 10, BeaconJuice.Gold, 6f);
+    }
+
+    // The closed exit answers with a dull thud. The message is in ShipHud
+    void HandleLockedBump(GoalZone goal, Vector2 point) {
+        if (!Enabled) return;
+        JuiceVfx.GlowRing(point, 0.5f, 5f, JuiceVfx.Hdr(BeaconJuice.Gold, 1.3f), 0.5f);
+        JuiceVfx.Bubbles(point, 6, 1.5f, 0.7f);
+        JuiceAudio.Play(Sfx.ShieldBump, point, 0.8f, 0.65f);
+        JuiceRumble.All(0.3f, 0.1f, 0.18f);
     }
 
     // =================================================================================================

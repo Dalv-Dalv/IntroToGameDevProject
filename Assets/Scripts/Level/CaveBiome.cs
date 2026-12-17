@@ -100,7 +100,8 @@ public class CaveBiome : ScriptableObject {
 
         int index = 0;
         foreach (var light in FindObjectsByType<Light2D>()) {
-            if (light.lightType != Light2D.LightType.Point || light.blendStyleIndex != 0 || light.GetComponentInParent<GoalZone>() != null) continue;
+            if (light.lightType != Light2D.LightType.Point || light.blendStyleIndex != 0 || light.GetComponentInParent<GoalZone>() != null
+                || light.GetComponentInParent<Beacon>() != null) continue;
             bool ship = light.name == "Light" && light.GetComponentInParent<Rigidbody2D>() != null;
             if (!ship && light.GetComponentInParent<Rigidbody2D>() != null) continue; // cabin, searchlight
             if (!placed.ContainsKey(light)) placed[light] = light.color;
