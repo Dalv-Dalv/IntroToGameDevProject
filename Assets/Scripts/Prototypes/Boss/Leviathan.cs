@@ -56,7 +56,7 @@ public class Leviathan : MonoBehaviour {
     public LeviathanPart Head => parts[0];
     public float Heading => heading;
     public float ActionProgress { get; private set; } // of Aim, 0 to 1
-    public bool CoreOpen => Head.Open;
+    public bool CoreOpen => Head != null && Head.Open; // the head goes before this object does
     public Vector2 LaneFrom => laneFrom;
     public Vector2 LaneDirection => laneDir;
     public float Spacing => spacing;

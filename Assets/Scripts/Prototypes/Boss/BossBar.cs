@@ -53,7 +53,7 @@ public class BossBar : MonoBehaviour {
     }
 
     void Update() {
-        if (root == null) return;
+        if (root == null || boss == null) return;
         foreach (var (pip, part) in pips) pip.style.height = Length.Percent(part != null && part.Health != null ? 100f * part.Health.Health / part.Health.MaxHealth : 0f);
         float hp = boss.Head != null ? boss.Head.Health.Health / boss.Head.Health.MaxHealth : 0f;
         shown = Mathf.Lerp(shown, hp, 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
