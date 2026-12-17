@@ -172,6 +172,9 @@ public class JuiceAudio : MonoBehaviour {
         if (fallbackListener != null) fallbackListener.enabled = !sceneHasListener;
         if (listener == null) listener = fallbackListener;
         muffler = null;
+        // Not on our own object: it also holds the voices, and a filter can only serve one source or listener. Scenes without a camera
+        // listener (the join screen) are quiet anyway
+        if (listener != null && !listener.TryGetComponent(out AudioSource _) && !listener.TryGetComponent(out JuiceLimiter _)) listener.gameObject.AddComponent<JuiceLimiter>();
     }
 
     // ---------- Ducking: how far music and loops step back for a sound (amount, hold seconds) ----------

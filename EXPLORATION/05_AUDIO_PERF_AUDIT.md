@@ -26,6 +26,7 @@ Every scene averages above 60. In the heaviest fights the slowest 1 % of frames 
 | Every level load made 4 new materials that were never freed | Slow memory growth in long sessions | `JuiceVfx.GlowMaterial` shares them |
 | A gamepad unplugged during a run threw an exception in the next scene | That player was lost, and so was everyone after them in the list | `PlayerRoster.SpawnAll` skips missing devices. Plug it back in and the player returns in the next scene |
 | Rocks whose first edge is very long drew a streak across the screen | Visual glitch, seen on the lobby's rocks | `CaveDressing` no longer closes the outline to the wrong point |
+| The final mix peaked at **1.9** in combat (1.0 is the limit), so big moments were cut off as harsh distortion | Audible crackle when several large sounds land together | New `JuiceLimiter` on the listener turns the mix down for a few milliseconds. Peaks now stop at 0.9, calm scenes sound the same |
 | Hint chips stayed on screen in later levels | Clutter | Hidden by default in the stylesheet |
 
 ## 3. Audio
