@@ -43,6 +43,8 @@ public static class PlayerRoster {
     // Creates a player for every roster entry
     public static void SpawnAll(GameObject prefab, Action<PlayerInput> onSpawned = null) {
         foreach (var e in entries) {
+            // A gamepad that was unplugged during the run: spawning with it throws. Its player is back in the next scene after plugging it in
+            if (e.device == null || !e.device.added) continue;
             var player = Spawn(prefab, e.controlScheme, e.device);
             onSpawned?.Invoke(player);
         }

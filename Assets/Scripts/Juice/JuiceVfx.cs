@@ -90,9 +90,15 @@ public class JuiceVfx : MonoBehaviour {
         return m;
     }
 
-    // Additive glow material with any of the soft textures, for juice particle systems built elsewhere (abyss)
+    readonly Dictionary<(Texture, int), Material> glowMats = new();
+
+    // Additive glow material with any of the soft textures, for juice particle systems built elsewhere (abyss). Shared per texture and
+    // intensity, so reloading a level doesn't add new ones
     public static Material GlowMaterial(Texture tex, float intensity) {
-        return instance != null && tex != null ? instance.Mat(instance.glowMaterial, tex, intensity) : null;
+        if (instance == null || tex == null) return null;
+        var key = (tex, Mathf.RoundToInt(intensity * 100f));
+        if (!instance.glowMats.TryGetValue(key, out var m) || m == null) instance.glowMats[key] = m = instance.Mat(instance.glowMaterial, tex, intensity);
+        return m;
     }
 
     static bool On => instance != null && JuiceCoordinator.Enabled;
@@ -304,7 +310,7 @@ public class JuiceVfx : MonoBehaviour {
         if (!On) return;
         var ring = instance.GetRing();
         ring.pos = pos; ring.r0 = r0; ring.r1 = r1; ring.width = width; ring.t = 0f; ring.dur = Mathf.Max(0.01f, duration); ring.color = hdr;
-        ring.line.gameObject.SetActive(true);
+        ring.line.enabled = true;
         instance.UpdateRing(ring);
     }
 
@@ -381,8 +387,8 @@ public class JuiceVfx : MonoBehaviour {
 
     void Clear() {
         foreach (var ps in new[] { sparks, motes, bubbles, debris, murk, wake }) ps.Clear();
-        foreach (var r in rings) r.line.gameObject.SetActive(false);
-        foreach (var s in sprites) s.sprite.gameObject.SetActive(false);
+        foreach (var r in rings) r.line.enabled = false;
+        foreach (var s in sprites) s.sprite.enabled = false;
         foreach (var a in alerts) a.root.gameObject.SetActive(false);
         beats.Clear();
     }
@@ -628,8 +634,9 @@ public class JuiceVfx : MonoBehaviour {
     // Pools
     // ------------------------------------------------------------------------------------------------
 
+    // The pools switch renderers, not GameObjects: activating objects many times a second makes the editor rebuild its Hierarchy window
     RingFx GetRing() {
-        foreach (var r in rings) if (!r.line.gameObject.activeSelf) return r;
+        foreach (var r in rings) if (!r.line.enabled) return r;
         var go = new GameObject("Ring");
         go.transform.SetParent(transform, false);
         var line = go.AddComponent<LineRenderer>();
@@ -649,7 +656,7 @@ public class JuiceVfx : MonoBehaviour {
     // aspect = height / width, angle in degrees
     void SpawnSprite(Sprite sprite, Vector2 pos, float s0, float s1, Color hdr, float duration, float fadePow, bool expoFade, float aspect = 1f, float angle = 0f) {
         SpriteFx fx = null;
-        foreach (var s in sprites) if (!s.sprite.gameObject.activeSelf) { fx = s; break; }
+        foreach (var s in sprites) if (!s.sprite.enabled) { fx = s; break; }
         if (fx == null) {
             var go = new GameObject("GlowSprite");
             go.transform.SetParent(transform, false);
@@ -663,7 +670,7 @@ public class JuiceVfx : MonoBehaviour {
         fx.s0 = s0; fx.s1 = s1; fx.t = 0f; fx.dur = Mathf.Max(0.01f, duration);
         fx.color = hdr; fx.fadePow = fadePow; fx.expoFade = expoFade; fx.aspect = aspect;
         fx.sprite.transform.SetPositionAndRotation(new Vector3(pos.x, pos.y, 0f), Quaternion.Euler(0f, 0f, angle));
-        fx.sprite.gameObject.SetActive(true);
+        fx.sprite.enabled = true;
         UpdateSprite(fx);
     }
 
@@ -706,15 +713,15 @@ public class JuiceVfx : MonoBehaviour {
             PlayBeat(b);
         }
         foreach (var r in rings) {
-            if (!r.line.gameObject.activeSelf) continue;
+            if (!r.line.enabled) continue;
             r.t += dt;
-            if (r.t >= r.dur) { r.line.gameObject.SetActive(false); continue; }
+            if (r.t >= r.dur) { r.line.enabled = false; continue; }
             UpdateRing(r);
         }
         foreach (var s in sprites) {
-            if (!s.sprite.gameObject.activeSelf) continue;
+            if (!s.sprite.enabled) continue;
             s.t += dt;
-            if (s.t >= s.dur) { s.sprite.gameObject.SetActive(false); continue; }
+            if (s.t >= s.dur) { s.sprite.enabled = false; continue; }
             UpdateSprite(s);
         }
         foreach (var a in alerts) {
