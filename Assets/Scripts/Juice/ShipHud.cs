@@ -52,7 +52,14 @@ public class ShipHud : MonoBehaviour {
     Vector2 bannerShake, bannerShakeVel;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => Instance = null;
+    static void ResetStatics() {
+        Instance = null;
+        GoalGuide = null;
+    }
+
+    // A level that knows its own way (CaveRoute) answers where to go from here. Without one the goal arrow points straight at the goal
+    public static System.Func<Vector2, Vector2> GoalGuide;
+    Vector2 goalDir;
 
     public void Init(Damageable shipHealth) {
         hull = shipHealth;
@@ -274,7 +281,10 @@ public class ShipHud : MonoBehaviour {
 
             // Keep aiming while it fades out
             Vector2 center = ship.transform.position;
-            Vector2 dir = ((Vector2)goal.transform.position - center).normalized;
+            Vector2 want = GoalGuide != null ? GoalGuide(center) : (Vector2)goal.transform.position - center;
+            // Swings around a bend instead of jumping
+            goalDir = goalDir == Vector2.zero || GoalGuide == null ? want.normalized : ((Vector2)Vector3.RotateTowards(goalDir, want.normalized, 2.5f * dt, 0f)).normalized;
+            Vector2 dir = goalDir;
             float bob = Mathf.Sin(time * 5f) * 0.5f;
             Vector2 pos = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, center + dir * (goalArrowRadius + bob), cam);
             goalArrow.style.left = pos.x;
