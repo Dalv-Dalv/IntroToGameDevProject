@@ -106,6 +106,7 @@ The prototype and mockup scenes aren't in Build Settings, The Long Descent and T
 | `59ea198` | Turret weapons: flak, plasma lance |
 | `cd6ff7b` | Sunken wreck, coral rings, 40 new bot runs |
 | `a5caa79` | The Leviathan's Lair, a boss level |
+| `cf0a92f` | Levels adapt to the crew size |
 
 ## Documents
 | File | In one line |
