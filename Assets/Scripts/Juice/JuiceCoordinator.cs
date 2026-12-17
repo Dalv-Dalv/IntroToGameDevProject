@@ -107,6 +107,10 @@ public class JuiceCoordinator : MonoBehaviour {
     [Tooltip("Everything sounds muffled while the hull is below 30 %")]
     [SerializeField] bool enableLowHullMuffle = true;
 
+    [Tooltip("The camera widens and drifts a little toward enemies that hunt the ship from the edge of the screen (CombatFraming)")]
+    [SerializeField] bool enableCombatFraming = false;
+
+    public static bool CombatFramingOn => Enabled && Instance != null && Instance.enableCombatFraming;
     public static bool SpeedCameraOn => Enabled && Instance != null && Instance.enableSpeedCamera;
     public static bool MicroReactionsOn => Enabled && Instance != null && Instance.enableMicroReactions;
     public static bool DuckingOn => Enabled && Instance != null && Instance.enableDucking;
@@ -392,6 +396,7 @@ public class JuiceCoordinator : MonoBehaviour {
         var ship = level == null ? MenuStage.Ship : level.Ship != null ? level.Ship.transform : null;
         if (ship != null && !ship.TryGetComponent(out ShipJuice _)) ship.gameObject.AddComponent<ShipJuice>();
         if (level != null && ship != null && !ship.TryGetComponent(out ThreatPings _)) ship.gameObject.AddComponent<ThreatPings>();
+        if (level != null && ship != null && !ship.TryGetComponent(out CombatFraming _)) ship.gameObject.AddComponent<CombatFraming>();
         foreach (var console in FindObjectsByType<SpaceshipController>(FindObjectsInactive.Include)) {
             if (console.Module != null) consoles[console.Module] = console;
             if (!console.TryGetComponent(out ConsoleJuice _)) console.gameObject.AddComponent<ConsoleJuice>();
