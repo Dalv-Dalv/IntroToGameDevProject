@@ -44,7 +44,7 @@ public class PlaytestBot : MonoBehaviour {
     float startTime, lastSeen, quiet, longestQuiet, fightTime, wallDamage, enemyDamage, thinkTimer, stuck, lowest;
     int kills, drops, wallHits, enemyHits, shieldSaves;
     Vector2 shieldWant, lastPosition;
-    float shieldReady, travelled;
+    float shieldReady, travelled, gateTime;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() {
@@ -67,7 +67,7 @@ public class PlaytestBot : MonoBehaviour {
         instance.speed = timeScale;
         var list = levels.ToList();
         for (int r = 0; r < repeats; r++) foreach (var l in list) foreach (int c in crews) instance.plans.Enqueue(new Plan { level = l, crew = c });
-        if (!File.Exists(CsvPath)) File.WriteAllText(CsvPath, "level,crew,result,seconds,hull,lowest,wallDamage,enemyDamage,wallHits,enemyHits,shieldSaves,kills,light,fightShare,longestQuiet,distance\n");
+        if (!File.Exists(CsvPath)) File.WriteAllText(CsvPath, "level,crew,result,seconds,hull,lowest,wallDamage,enemyDamage,wallHits,enemyHits,shieldSaves,kills,light,fightShare,longestQuiet,distance,gateSeconds\n");
         instance.Next();
     }
 
@@ -132,7 +132,7 @@ public class PlaytestBot : MonoBehaviour {
         for (int i = 0; i < count; i++) gunners.Add(new Gunner { at = guns[i * 2 % guns.Length], noise = Random.value * 100f });
         path = FindPath(ship.position, FindAnyObjectByType<GoalZone>().transform.position);
         startTime = lastSeen = Time.time;
-        quiet = longestQuiet = fightTime = wallDamage = enemyDamage = stuck = travelled = 0f;
+        quiet = longestQuiet = fightTime = wallDamage = enemyDamage = stuck = travelled = gateTime = 0f;
         kills = drops = wallHits = enemyHits = shieldSaves = 0;
         lowest = hull.Health;
         lastPosition = ship.position;
@@ -155,13 +155,32 @@ public class PlaytestBot : MonoBehaviour {
         // Threats: whatever is hunting the ship, and shots on their way
         var enemies = new List<Vector2>();
         foreach (var b in FindObjectsByType<EnemyBrain>()) if (b.CurrentState == EnemyBrain.State.Engaged) enemies.Add(b.transform.position);
+        var targets = new List<Vector2>();
+        foreach (var b in FindObjectsByType<EnemyBrain>()) if (b.CurrentState == EnemyBrain.State.Engaged && CanHurt(b)) targets.Add(b.transform.position);
         if (enemies.Count > 0) {
             fightTime += dt;
             longestQuiet = Mathf.Max(longestQuiet, Time.time - lastSeen);
             lastSeen = Time.time;
         }
-        Fly(dt);
-        foreach (var g in gunners) Shoot(g, enemies);
+        while (path.Count > 1 && Vector2.Distance(ship.position, path[0]) < 5f) path.RemoveAt(0);
+        var barrier = Barrier();
+        if (barrier != null) {
+            // Holds still in front of it. Alone, the pilot has to leave the wheel and find a turret
+            engine.SetMoveInput(Vector2.ClampMagnitude(-ship.linearVelocity * 0.15f, 0.6f));
+            gateTime += dt;
+            if (plan.crew == 1 && gunners.Count == 0) gunners.Add(new Gunner { at = guns[0], noise = Random.value * 100f });
+            if (!targets.Any(CanShoot)) { // nothing the guns can reach: work on the crystal
+                Vector2 near = barrier.GetComponent<Collider2D>().ClosestPoint(ship.position);
+                targets.Add(near + (near - ship.position).normalized);
+            }
+        } else {
+            if (plan.crew == 1 && gunners.Count > 0) {
+                Rest(gunners[0].at);
+                gunners.Clear();
+            }
+            Fly(dt);
+        }
+        foreach (var g in gunners) Shoot(g, targets);
         if (plan.crew >= 3) Guard(enemies);
     }
 
@@ -169,7 +188,6 @@ public class PlaytestBot : MonoBehaviour {
 
     void Fly(float dt) {
         Vector2 at = ship.position;
-        while (path.Count > 1 && Vector2.Distance(at, path[0]) < 5f) path.RemoveAt(0);
         // Cuts corners a little, the way people do: aims at the furthest of the next points it can see
         Vector2 aim = path[0];
         for (int i = Mathf.Min(6, path.Count - 1); i > 0; i--) if (Free(at, path[i])) { aim = path[i]; break; }
@@ -189,8 +207,17 @@ public class PlaytestBot : MonoBehaviour {
     }
 
     bool Free(Vector2 a, Vector2 b) {
-        foreach (var h in Physics2D.CircleCastAll(a, 10.2f, b - a, Vector2.Distance(a, b), 1 << 0)) if (!h.collider.isTrigger && h.rigidbody == null) return false;
+        foreach (var h in Physics2D.CircleCastAll(a, 10.2f, b - a, Vector2.Distance(a, b), 1 << 0)) if (IsRock(h.collider)) return false;
         return true;
+    }
+
+    // Crystal isn't rock to the pathfinder: the crew knows it can shoot its way through
+    static bool IsRock(Collider2D c) => !c.isTrigger && c.attachedRigidbody == null && !c.TryGetComponent(out BrittleCrystal _);
+
+    // A crystal close ahead on the route
+    BrittleCrystal Barrier() {
+        foreach (var h in Physics2D.CircleCastAll(ship.position, 8f, (path[0] - ship.position).normalized, 22f, 1 << 0)) if (h.collider.TryGetComponent(out BrittleCrystal c)) return c;
+        return null;
     }
 
     // ---------- Gunners ----------
@@ -199,25 +226,41 @@ public class PlaytestBot : MonoBehaviour {
         Vector2 hub = ship.position;
         Vector2? target = null;
         float best = GunRange;
-        foreach (var e in enemies) if (Vector2.Distance(e, hub) < best) { best = Vector2.Distance(e, hub); target = e; }
+        foreach (var e in enemies) if (Vector2.Distance(e, hub) < best && CanShoot(e)) { best = Vector2.Distance(e, hub); target = e; }
         if (target is not { } t) { Rest(g.at); return; }
 
-        // The right turret for this enemy. Walking there takes time, and nobody shoots meanwhile
-        var right = guns.OrderBy(w => Vector2.Angle((Vector2)w.transform.position - hub, t - hub)).First(w => gunners.All(o => o == g || o.at != w));
-        if (right != g.at && g.goal != right) {
-            g.goal = right;
-            g.arrives = Time.time + WalkTime;
-            Rest(g.at);
-        }
+        // Already walking: finishes the walk, even if the enemy moved on. Nobody shoots meanwhile
         if (g.goal != null) {
             if (Time.time < g.arrives) return;
             g.at = g.goal;
             g.goal = null;
         }
+        // Stays while the enemy is roughly on this side, else walks to the best turret no other gunner has or is heading for
+        float Off(WeaponFire w) => Vector2.Angle((Vector2)w.transform.position - hub, t - hub);
+        var right = guns.OrderBy(Off).First(w => gunners.All(o => o == g || o.at != w && o.goal != w));
+        if (right != g.at && Off(g.at) > 60f) {
+            g.goal = right;
+            g.arrives = Time.time + WalkTime;
+            Rest(g.at);
+            return;
+        }
         float miss = (Mathf.PerlinNoise(Time.time * 1.1f, g.noise) - 0.5f) * 2f * AimError;
         Vector2 aim = Quaternion.Euler(0f, 0f, miss) * (t - (Vector2)g.at.transform.position).normalized;
         g.at.SetMoveInput(aim);
         g.at.SetInteractInput(Vector2.Angle(g.at.AimDirection, aim) < 12f);
+    }
+
+    // Guns do nothing to a leech that already sits on the hull, or to a shellback that faces the ship
+    bool CanHurt(EnemyBrain b) {
+        if (b.TryGetComponent(out HullAttacher leech) && leech.IsAttached) return false;
+        return !b.TryGetComponent(out ShellbackArmor _);
+    }
+
+    // In range, with no rock in between
+    bool CanShoot(Vector2 e) {
+        if (Vector2.Distance(e, ship.position) >= GunRange) return false;
+        foreach (var h in Physics2D.LinecastAll(ship.position, e, 1 << 0)) if (IsRock(h.collider)) return false;
+        return true;
     }
 
     static void Rest(WeaponFire w) {
@@ -249,7 +292,7 @@ public class PlaytestBot : MonoBehaviour {
         longestQuiet = Mathf.Max(longestQuiet, Time.time - lastSeen);
         string F(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);
         File.AppendAllText(CsvPath, string.Join(",", plan.level.displayName, plan.crew, result, F(seconds), F(hull != null ? hull.Health : 0f), F(lowest), F(wallDamage), F(enemyDamage), wallHits, enemyHits, shieldSaves, kills, drops,
-                                                (fightTime / Mathf.Max(0.1f, seconds)).ToString("0.00", CultureInfo.InvariantCulture), F(longestQuiet), F(travelled)) + "\n");
+                                                (fightTime / Mathf.Max(0.1f, seconds)).ToString("0.00", CultureInfo.InvariantCulture), F(longestQuiet), F(travelled), F(gateTime)) + "\n");
         Invoke(nameof(Next), 0.1f);
     }
 
@@ -265,7 +308,7 @@ public class PlaytestBot : MonoBehaviour {
         Vector2 World(int i) => new(b.min.x + (i % nx + 0.5f) * Cell, b.min.y + (i / nx + 0.5f) * Cell);
         int Index(Vector2 p) => Mathf.Clamp((int)((p.y - b.min.y) / Cell), 0, ny - 1) * nx + Mathf.Clamp((int)((p.x - b.min.x) / Cell), 0, nx - 1);
         bool Blocked(Vector2 p, float radius) {
-            foreach (var c in Physics2D.OverlapCircleAll(p, radius, 1 << 0)) if (!c.isTrigger && c.attachedRigidbody == null) return true;
+            foreach (var c in Physics2D.OverlapCircleAll(p, radius, 1 << 0)) if (IsRock(c)) return true;
             return false;
         }
         var cost = new float[nx * ny]; // 0 = not looked at yet, infinity = rock

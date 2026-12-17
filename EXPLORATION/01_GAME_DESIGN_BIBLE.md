@@ -27,7 +27,7 @@ back, readable stations and a warm cabin in cold water. That is the hardest part
 | 6 | The Gauntlet boss is 3 spawners | No climax |
 | 7 | Light drops and nothing collects it yet | No reason to fight instead of flee |
 | 8 | Hull is full again in every level (the ship is rebuilt from its prefab) | No tension carries between levels |
-| 9 | Levels take 6 to 17 seconds to fly through, and nothing stops a crew that just flies (`07_PLAYTEST_DATA.md`) | None of the above can matter yet |
+| 9 | Levels take 6 to 18 seconds to fly through, and nothing stops a crew that just flies (`07_PLAYTEST_DATA.md`) | None of the above can matter yet |
 
 Points 5, 6, 8 and above all 9 matter most. The controls support *far* more game than the content asks for.
 
@@ -50,7 +50,7 @@ Use these to say no to things.
 
 ### 2.1 Shape of a run
 **Target:** 7 rows of 3-4 minutes, a run of about 25 minutes, right for a party session. **Today it's about one minute:** a bot crew flies all six
-levels in 68 seconds (`07_PLAYTEST_DATA.md`). Longer levels with reasons to stop come before everything else in this document. The shape:
+levels in 73 seconds (`07_PLAYTEST_DATA.md`). Longer levels with reasons to stop come before everything else in this document. The shape:
 
 | Rows | Depth | Biome (see `02_BIOMES_AND_ART.md`) | What's new |
 |---|---|---|---|
@@ -113,7 +113,7 @@ Each enemy drops 2-3 Light (`Enemy_Basic`, inherited by the chaser), so about 2.
 | Pillars, Cavern | up to 8 | ~20 |
 | **Zigzag, Gauntlet** | **endless** | **unlimited** |
 
-These are full clears. Measured with a bot crew that just heads for the goal, a level pays about **1** Light, because nobody has to fight.
+These are full clears. Measured with a bot crew that just heads for the goal, a level pays **0 to 3** Light, because nobody has to fight.
 
 **Two problems to fix first.** (a) Income varies 4x between levels on the same row. (b) Zigzag can be *farmed forever*. Either cap
 `totalToSpawn` there (say 10), or stop dropping Light from a spawner after its first N kills.

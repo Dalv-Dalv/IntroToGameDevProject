@@ -2,6 +2,7 @@
 
 **Watch this first:** `Builds/demo_overnight_lab.mp4` (50 s, 9.2 MB, small enough for Discord).
 **Then play:** `Assets/Scenes/DeepSeaPrototypesScene.unity`, press Play, then **6** for the boss. **F1** lists everything else.
+**Then read:** `07_PLAYTEST_DATA.md`. It's the most important thing I found: **a bot crew flies all six real levels in 73 seconds and never loses.**
 
 Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `feat/map-graphics-and-juice` is untouched.
 
@@ -9,9 +10,10 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 
 ## What I'd do with it
 
-1. **Take the real-game part today.** Pause menu, playable lobby, new main menu, biomes (off), and the fixes. It's finished and tested.
-2. **Show the boss and the angler to the team** before deciding anything else. They answer "what is this game missing?" better than a document.
-3. **Put two jellyfish into one real level.** It's the cheapest way to give the shield player a job.
+1. **Make the levels stop the crew.** Nothing else matters as much. Try the menu **Lumens > Play The Long Descent** for what one crystal gate and two jellyfish do.
+2. **Take the real-game part today.** Pause menu, playable lobby, new main menu, biomes (off), and the fixes. It's finished and tested.
+3. **Show the boss and the angler to the team** before deciding anything else. They answer "what is this game missing?" better than a document.
+4. **Show the map mockup** (`MapMockupScene`) to whoever owns the map. It's only a look, nothing in `MapScene` changed.
 
 ## Decisions I need from you
 - **"Return to map" in the pause menu is free.** A crew about to die can just leave. Is that fine, or should it cost something?
@@ -42,6 +44,9 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 | Sonar Ping | **Keep** | Gorgeous. Must cost something, or it's free information |
 | Overcharge | **Tweak** | Right idea, the timing needs real players |
 | Weld canister | **Keep** | Ordinary health pack, lovely repair |
+| Map mockup (sonar chart) | **Keep** | Looks like this game, and the current map doesn't yet |
+| Playtest bot | **Keep** | Run it after every layout change |
+| The Long Descent (test level) | **Tweak** | Needs a crew, at last. Tuned against a bot, probably too hard for two players |
 
 Nothing is rated Skip, which probably means I'm a little too close to it. If you have to cut, cut the Shellback first.
 
@@ -66,7 +71,7 @@ git cherry-pick c6f7a6d d584644
 ```
 git merge exp/overnight-lab
 ```
-The prototype scene isn't in Build Settings, and no real level uses its prefabs.
+The prototype and mockup scenes aren't in Build Settings, The Long Descent isn't in `RunConfig`, and no real level uses the prototype prefabs.
 
 ---
 
@@ -84,6 +89,9 @@ The prototype scene isn't in Build Settings, and no real level uses its prefabs.
 | `6a74573` | Sonar, overcharge, hull weld |
 | `c6f7a6d` | Performance, gamepad and edge case fixes |
 | `d584644` | Master limiter |
+| `224b276` | Map mockup scene |
+| `7543291` | Playtest bot (its data is corrected by the next one) |
+| HASH13 | The Long Descent, fixed bot, new data |
 
 ## Documents
 | File | In one line |
@@ -93,6 +101,8 @@ The prototype scene isn't in Build Settings, and no real level uses its prefabs.
 | `03_BOSS_AND_ENEMIES.md` | The boss fight, its numbers, how to put it in The Gauntlet |
 | `04_UPGRADES_AND_COOP.md` | The three upgrades and what each still needs |
 | `05_AUDIO_PERF_AUDIT.md` | Frame rates, what was fixed, and the 10 sounds most worth replacing |
+| `06_MAP_MOCKUP.md` | The map as a glowing depth chart, and how to move it into the real map |
+| `07_PLAYTEST_DATA.md` | 140 bot runs: how long and how dangerous the levels really are |
 
 Screenshots: `EXPLORATION/img/`. Videos: `Builds/demo_overnight_lab.mp4`, `Builds/demo_vertical_slice_discord.mp4` (9.0 MB).
 
@@ -107,4 +117,4 @@ Screenshots: `EXPLORATION/img/`. Videos: `Builds/demo_overnight_lab.mp4`, `Build
 ## Shared files I touched
 Small changes your teammates might notice: `PlayerRoster.cs` (skips unplugged gamepads), `JoinScreenController.cs` (its text can be switched off),
 `MainMenuController.cs` and the menu's `.uss`/`.uxml` (new look), `VisionConeMaskFeature.cs` (a biome can tint the darkness), `CaveDressing.cs` (biomes, one bug fix).
-Not touched: `MapScene`, `Scripts/Map/Map*`, every `Layout_*` prefab, every existing enemy prefab, packages.
+Not touched: `MapScene`, `Scripts/Map/Map*`, the six existing `Layout_*` prefabs, every existing enemy prefab, packages.
