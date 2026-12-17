@@ -11,7 +11,8 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 
 ## What I'd do with it
 
-1. **Make the levels stop the crew.** Nothing else matters as much. Try the menu **Lumens > Play The Long Descent** for what gates and a wreck do.
+1. **Make the levels stop the crew.** Nothing else matters as much. Try the menu **Lumens > Play The Long Descent** for what gates and a wreck do, and
+   `08_BUILD_A_LEVEL.md` for building more like it.
 2. **Take the real-game part today.** Pause menu, playable lobby, new main menu, biomes (off), and the fixes. It's finished and tested.
 3. **Show the boss** (menu **Lumens > Play The Leviathan's Lair**, now a real level) **and the angler to the team** before deciding anything else. They answer "what is this game missing?" better than a document.
 4. **Show the map mockup** (`MapMockupScene`) to whoever owns the map. It's only a look, nothing in `MapScene` changed.
@@ -57,6 +58,9 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 | Map mockup (sonar chart) | **Keep** | Looks like this game, and the current map doesn't yet |
 | Sunken wreck | **Keep** | Hold still, winch, defend. The best co-op moment in this branch |
 | Coral rings | **Keep** | Cheap joy for the pilot |
+| Cave builder (*Lumens > Build Cave From Route*) | **Keep** | Place a few points, get a cave. The most useful thing here if you need more levels |
+| The Drowned Garden (test level) | **Keep** | Made with that tool. Bots win 4, 4, 3 and 5 of 5 runs with 1 to 4 divers, on the first try |
+| Goal arrow follows the cave | **Keep** | Only in levels with a `CaveRoute`. Everywhere else it's the old arrow |
 | Drop-in crystal gate (`Encounter_CrystalGate`) | **Tweak** | Fits itself into any cave. Six times the kills per level, but short levels stay too easy, and The Gauntlet becomes impossible with it |
 | Playtest bot | **Keep** | Run it after every layout change |
 | The Long Descent (test level) | **Keep** | Needs a crew, at last. Bots win 10, 4, 8 and 8 of 10 runs with 1 to 4 divers. Tuned against bots, so play it |
@@ -85,7 +89,7 @@ git cherry-pick c6f7a6d d584644
 ```
 git merge exp/overnight-lab
 ```
-The prototype and mockup scenes aren't in Build Settings, The Long Descent and The Leviathan's Lair aren't in `RunConfig`, and no real level uses the prototype prefabs.
+The prototype and mockup scenes aren't in Build Settings, The Long Descent, The Drowned Garden and The Leviathan's Lair aren't in `RunConfig`, and no real level uses the prototype prefabs.
 
 ---
 
@@ -126,6 +130,7 @@ The prototype and mockup scenes aren't in Build Settings, The Long Descent and T
 | `05_AUDIO_PERF_AUDIT.md` | Frame rates, what was fixed, and the 10 sounds most worth replacing |
 | `06_MAP_MOCKUP.md` | The map as a glowing depth chart, and how to move it into the real map |
 | `07_PLAYTEST_DATA.md` | Over 300 bot runs: how long and how dangerous the levels really are |
+| `08_BUILD_A_LEVEL.md` | **How to build a long level quickly**, step by step |
 
 Screenshots: `EXPLORATION/img/`. Videos: `Builds/demo_overnight_lab.mp4`, `Builds/demo_night_two.mp4`, `Builds/demo_vertical_slice_discord.mp4` (9.0 MB).
 

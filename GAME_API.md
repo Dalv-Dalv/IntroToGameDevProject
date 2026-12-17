@@ -490,6 +490,8 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - **`ChaserVisual`** (Scripts/Prototypes/Creatures): a runtime look for `Enemy_Chaser`, prefab untouched. `JuiceCoordinator.enableChaserLook` (**off**) adds it to every
   object with a `ChaseAvoidBehavior`, placed or spawned. The jaw opens with `EnemyBrain.HullDistance` and shuts on `ContactDamage.OnHit` for its `Cooldown`.
 - **`CrewSize`** (prototype): on any layout object, `min` / `max` = the player counts it exists for. `static int Count`, `float Share`, `int Override` (tests).
+- **`CaveRoute`** (prototype) + Lumens > Build Cave From Route: child points (scale X = half width) become two `CaveRock` walls. In the game it sets `ShipHud.GoalGuide`, so the goal
+  arrow follows the route. `ShipHud.GoalGuide` (null = straight at the goal): ship position in, direction out.
 - **`MenuStage`** + **`LobbyCards`** (toggle `enableMenuStage`) — the main menu and join screen as a real scene: `Prefabs/Juice/MenuStage` and `LobbyStage`
   (CaveRocks, lights, ship position) are spawned by `JuiceCoordinator`, the scenes themselves are untouched. `static bool Active`. In the lobby the divers run around in the
   ship (`PlayerAndSpaceshipSync`). The join cards (`UI/Juice/Lobby.uxml`) only display `PlayerRoster`; `JoinScreenController.ShowText` = false while they're up.
