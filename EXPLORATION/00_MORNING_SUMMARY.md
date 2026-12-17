@@ -114,6 +114,7 @@ The prototype and mockup scenes aren't in Build Settings, The Long Descent and T
 | `cf0a92f` | Levels adapt to the crew size |
 | `dc7fb99` | Combat framing (off) |
 | `672afe0` | Drop-in crystal gate, tested in the real levels |
+| `a827b92` | Cave builder, The Drowned Garden, goal arrow that follows the cave |
 
 ## Documents
 | File | In one line |
