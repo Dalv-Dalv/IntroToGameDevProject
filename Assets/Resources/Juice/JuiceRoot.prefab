@@ -87,6 +87,9 @@ MonoBehaviour:
   musicVolume: 0.35
   enableDucking: 1
   enableLowHullMuffle: 1
+  enableMenuStage: 1
+  menuStage: {fileID: 8783561833949128619, guid: 099401b5c073c1041a34724e246c25df, type: 3}
+  lobbyStage: {fileID: 3032516653988228, guid: faed79fc5214fd14ebe81ea016ab03ac, type: 3}
   enablePauseMenu: 1
   enableControlsHint: 1
   pauseLayout: {fileID: 9197481963319205126, guid: 8667f49b1d48f5041ab628d069356030, type: 3}

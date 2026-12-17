@@ -1,0 +1,62 @@
+/* Join screen over the LobbyStage scene. Same palette as ShipHud.uss; the four diver colours come from LobbyCards.cs */
+
+.lobby { position: absolute; left: 0; top: 0; right: 0; bottom: 0; justify-content: space-between; }
+.lobby__title, .lobby__sub, .lobby__waiting, .start__verb, .card__name, .card__verb, .key {
+    -unity-font-definition: url("../MainMenu/Fonts/RussoOne-Regular.ttf");
+    margin: 0; padding: 0;
+}
+.lobby__head { align-items: center; padding-top: 38px; }
+.lobby__title { font-size: 58px; letter-spacing: 14px; color: #ffffff; text-shadow: 0 0 22px rgba(38, 255, 217, 0.85); }
+.lobby__sub { font-size: 18px; letter-spacing: 6px; color: #8fe9dc; text-shadow: 0 0 8px rgba(2, 16, 28, 1); }
+.lobby__foot { align-items: center; padding-bottom: 40px; }
+.lobby__prompt { height: 72px; align-items: center; justify-content: center; }
+.lobby__waiting { position: absolute; font-size: 22px; letter-spacing: 6px; color: #bff8f0; text-shadow: 0 0 10px rgba(2, 16, 28, 1); }
+
+.start { flex-direction: row; align-items: center; }
+.start__keys { flex-direction: row; }
+.start__keys .key { height: 46px; min-width: 50px; font-size: 24px; border-width: 3px; margin-right: 10px; }
+.start__verb { margin-left: 12px; font-size: 44px; letter-spacing: 10px; color: #ffffff; text-shadow: 0 0 18px rgba(38, 255, 217, 1); }
+
+.cards { flex-direction: row; }
+.card {
+    flex-direction: row; align-items: center;
+    width: 410px; height: 138px;
+    margin: 0 12px;
+    padding: 0 20px 0 14px;
+    border-radius: 16px;
+    border-width: 1px;
+    border-top-width: 4px;
+    border-color: rgba(38, 255, 217, 0.22);
+    background-color: rgba(3, 17, 28, 0.86);
+    translate: 0 8px;
+    transition-property: translate, background-color;
+    transition-duration: 0.35s;
+    transition-timing-function: ease-out-back;
+}
+.card--taken { translate: 0 0; background-color: rgba(3, 17, 28, 0.95); }
+
+.portrait { width: 108px; height: 108px; margin-right: 14px; opacity: 0.35; }
+.card--taken .portrait { opacity: 1; }
+.portrait__part { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-size: contain; }
+.portrait__visor { position: absolute; left: 13%; top: 13%; right: 13%; bottom: 13%; background-size: contain; }
+.portrait__eye { position: absolute; top: 40%; width: 16%; height: 20%; background-size: 100% 100%; }
+
+.card__text { flex-grow: 1; }
+.card__name { font-size: 28px; letter-spacing: 4px; color: #7fb3b5; margin-bottom: 10px; }
+.card--taken .card__name { color: #ffffff; }
+.card__row { flex-direction: row; align-items: center; }
+.card__keys { display: none; }
+.card--taken .card__row { display: none; }
+.card--taken .card__keys { display: flex; }
+.card__verb { font-size: 15px; letter-spacing: 2px; color: #9fd6d2; margin: 0 12px 0 8px; }
+.key {
+    height: 32px; min-width: 34px;
+    padding: 2px 8px 0 8px;
+    border-radius: 8px;
+    border-width: 2px;
+    background-color: rgba(2, 10, 20, 0.88);
+    color: #ffffff;
+    font-size: 16px;
+    letter-spacing: 1px;
+    -unity-text-align: middle-center;
+}

@@ -172,13 +172,13 @@ public class ControlsHint : MonoBehaviour {
 
     static bool IsPad(string scheme) => !string.IsNullOrEmpty(scheme) && scheme.Contains("Gamepad");
 
-    static string KeyLabel(InputAction action, string scheme, string pad) {
+    public static string KeyLabel(InputAction action, string scheme, string pad) {
         if (action == null || IsPad(scheme)) return pad;
         return Short(action.GetBindingDisplayString(InputBinding.MaskByGroup(scheme)));
     }
 
     // The four move keys in the order up, left, down, right: "WASD"
-    static string MoveKeys(InputActionAsset actions, string scheme) {
+    public static string MoveKeys(InputActionAsset actions, string scheme) {
         if (IsPad(scheme)) return "L STICK";
         var move = actions["Move"];
         string all = "";

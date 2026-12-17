@@ -480,6 +480,9 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - **`JuiceCamera`** (added to `Camera.main`, order 1000, after the follower) — `Shake(trauma)`, `Kick(dir, strength)`, `Surge(dir)` (boost),
   `ZoomPunch(amount)`, `Vignette(intensity, color)`. `ShipHud` draws the vignette (above the vision mask), so it does nothing without a HUD.
 - **`JuiceTime`** — `Hitstop(seconds)`, `SlowMo(scale, seconds)`, `SetPaused(bool)`, `bool Paused`, `ResetTime()`. The only writer of `Time.timeScale`.
+- **`MenuStage`** + **`LobbyCards`** (toggle `enableMenuStage`) — the main menu and join screen as a real scene: `Prefabs/Juice/MenuStage` and `LobbyStage`
+  (CaveRocks, lights, ship position) are spawned by `JuiceCoordinator`, the scenes themselves are untouched. `static bool Active`. In the lobby the divers run around in the
+  ship (`PlayerAndSpaceshipSync`). The join cards (`UI/Juice/Lobby.uxml`) only display `PlayerRoster`; `JoinScreenController.ShowText` = false while they're up.
 - **`PauseMenu`** (UI Toolkit, `UI/Juice/PauseMenu.uxml`; toggle `enablePauseMenu`) — Esc, or Start on a joined gamepad, in scenes with a `LevelManager` while Playing.
   Resume, Restart, Return to map (keeps the run, frees the node), volumes, Quit (second press confirms). Player input and joining are off while it's open. `static bool IsOpen`.
 - **`JuiceSettings`** (static) — the players' Master / Effects / Music sliders, saved in PlayerPrefs. `Get`, `Set`, `Gain(Channel)`. Multiplies the mix on `JuiceRoot`.
@@ -521,7 +524,7 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - `SquashAndStretch` — `rb`, `deformationMultiplier` 0.05, `maxDeformation` 0.5, `dynamics` (5, 0.25, 0);
   `SetPhysicsRigidbody(rb)`.
 - `UI/MainMenu/MainMenuController` (RC UIDocument) — `playerControls`; Play → PlayerJoinScreen; rebinds the
-  `KeyboardP1–4` groups of the `Gameplay` action map; saves via `KeyboardBindingPreferences`. `SpaceBackdrop` draws the background.
+  `KeyboardP1–4` groups of the `Gameplay` action map; saves via `KeyboardBindingPreferences`. `SpaceBackdrop` only draws the background when `MenuStage` is off.
 
 ---
 

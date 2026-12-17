@@ -70,8 +70,13 @@ public sealed class MainMenuController : MonoBehaviour {
             profiles[i] = tab;
         }
 
-        backdrop.generateVisualContent += SpaceBackdrop.Draw;
-        animation = backdrop.schedule.Execute(backdrop.MarkDirtyRepaint).Every(33);
+        // The deep sea is a real scene behind the UI (MenuStage). Without it, the drawn backdrop
+        bool stage = JuiceCoordinator.MenuStageOn;
+        root.Q("screen").EnableInClassList("screen--stage", stage);
+        if (!stage) {
+            backdrop.generateVisualContent += SpaceBackdrop.Draw;
+            animation = backdrop.schedule.Execute(backdrop.MarkDirtyRepaint).Every(33);
+        }
         root.RegisterCallback<NavigationCancelEvent>(OnNavigationCancel, TrickleDown.TrickleDown);
         root.RegisterCallback<NavigationSubmitEvent>(OnNavigationSubmit, TrickleDown.TrickleDown);
 

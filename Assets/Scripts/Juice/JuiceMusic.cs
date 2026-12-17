@@ -48,7 +48,7 @@ public class JuiceMusic : MonoBehaviour {
 
         // Under the win / lose sting it drops to a whisper; outside levels it fades out
         var manager = LevelManager.Instance;
-        float target = volume <= 0f || manager == null ? 0f : manager.State == LevelManager.LevelState.Playing ? 1f : 0.15f;
+        float target = volume <= 0f ? 0f : manager == null ? (MenuStage.Active ? 0.8f : 0f) : manager.State == LevelManager.LevelState.Playing ? 1f : 0.15f;
         level = Mathf.MoveTowards(level, target, dt / (target > level ? 3f : 1.2f));
 
         if (ThreatPings.InCombat) lastThreat = Time.unscaledTime;
