@@ -50,6 +50,9 @@ public static class JuiceSynth {
             Sfx.ShieldPulse => ShieldPulse(),
             Sfx.ShieldReflect => ShieldReflect(),
             Sfx.Ambience => Ambience(),
+            Sfx.BeaconCharge => BeaconCharge(),
+            Sfx.BeaconLit => BeaconLit(),
+            Sfx.ExitOpen => ExitOpen(),
             _ => new float[2]
         };
         return r;
@@ -382,6 +385,49 @@ public static class JuiceSynth {
         t.Bubbles(7.8f, 1.8f, 5, 140f, 300f, 0.045f, decayScale: 1.2f, skew: 1f);
         t.LowPass(450f);
         return FinishLoop(t, wet: 0.7f, rt60: 3f, damp: 500f, lowPass: 450f, crossfade: xf, equalPower: true, drive: 0.7f);
+    }
+
+    // Loop (2 s): an old transformer waking up underwater. A warm hum that throbs 3 times a second under a glassy shimmer; JuiceCoordinator
+    // raises the pitch with the charge. Whole cycles per loop, so there is no seam
+    static float[] BeaconCharge() {
+        var t = new Track(LoopLength + LoopCrossfade, 38);
+        float d = t.Seconds;
+        Curve throb = f => 0.55f + 0.45f * MathF.Sin(TwoPi * 3f * f);
+        t.Sine(0f, d, C(98f), throb, 0.6f, edges: false);
+        t.Sine(0f, d, C(147f), throb, 0.4f, edges: false);
+        t.Sine(0f, d, C(294f), f => 0.5f + 0.5f * MathF.Sin(TwoPi * 1.5f * f), 0.2f, edges: false);
+        t.Sine(0f, d, C(588f), f => 0.5f - 0.5f * MathF.Sin(TwoPi * 1.5f * f), 0.08f, edges: false);
+        t.Sine(0f, d, C(882.5f), throb, 0.035f, edges: false);
+        t.Noise(0f, d, NoiseColor.Pink, Filter.BandPass, C(700f), 1.5f, throb, 0.12f, edges: false);
+        return FinishLoop(t, wet: 0.5f, rt60: 1.3f, damp: 2500f, lowPass: 3200f);
+    }
+
+    // The lamp catches: a deep breath of water, then four glass bells climbing (D A D F#) over a warm bloom
+    static float[] BeaconLit() {
+        var t = new Track(1.6f, 39);
+        t.Sine(0f, 0.8f, Glide(150f, 73.42f, 0.08f), Env(0.003f, 0.3f), 0.8f);
+        t.Noise(0f, 0.5f, NoiseColor.Pink, Filter.BandPass, Glide(500f, 2600f, 0.1f), 1.4f, Env(0.02f, 0.12f), 0.35f);
+        float[] bells = { 587.33f, 880f, 1174.66f, 1479.98f };
+        for (int i = 0; i < bells.Length; i++) t.Fm(0.02f + i * 0.085f, 1.2f, C(bells[i]), 2f, Glide(1.8f, 0.15f, 0.08f), Env(0.002f, 0.55f), 0.3f - 0.03f * i);
+        Curve bloom = Ar(0.15f, 0.4f, 0.9f);
+        t.Saw(0f, 1.5f, C(146.83f), Glide(900f, 350f, 0.6f), 1.1f, bloom, 0.16f, voices: 3, detuneCents: 7f);
+        t.Saw(0f, 1.5f, C(220f), Glide(900f, 350f, 0.6f), 1.1f, bloom, 0.12f, voices: 3, detuneCents: 7f);
+        t.Bubbles(0.03f, 0.6f, 16, 400f, 1500f, 0.2f);
+        return Finish(t, wet: 0.95f, rt60: 2.4f, damp: 3800f, preDelayMs: 18f, lowPass: 6500f);
+    }
+
+    // The way out: heavy bolts let go, then a wide fifth swells open with two high bells
+    static float[] ExitOpen() {
+        var t = new Track(2f, 40);
+        t.Modes(0f, 0.9f, 82f, HullRatios, HullTaus, HullGains, null, 0.35f);
+        t.Sine(0f, 0.6f, Glide(95f, 48f, 0.05f), Env(0.002f, 0.22f), 1f);
+        t.Noise(0f, 0.2f, NoiseColor.Brown, Filter.LowPass, C(900f), 0.8f, Env(0.001f, 0.05f), 0.6f);
+        Curve swell = Ar(0.35f, 0.7f, 0.9f);
+        foreach (float n in new[] { 146.83f, 220f, 293.66f, 440f }) t.Saw(0.1f, 1.9f, C(n), f => 350f + 1900f * Smooth(MathF.Min(1f, f / 0.6f)), 1.1f, swell, 0.15f, voices: 3, detuneCents: 8f);
+        t.Fm(0.3f, 1.5f, C(1174.66f), 2f, Glide(2f, 0.2f, 0.08f), Env(0.003f, 0.7f), 0.2f);
+        t.Fm(0.46f, 1.4f, C(1760f), 2f, Glide(1.6f, 0.2f, 0.08f), Env(0.003f, 0.7f), 0.14f);
+        t.Bubbles(0.05f, 1f, 22, 250f, 1100f, 0.22f, decayScale: 1.3f);
+        return Finish(t, wet: 1f, rt60: 3.2f, damp: 3200f, preDelayMs: 22f, lowPass: 5200f);
     }
 
     // ------------------------------------------------------------------------------------------------

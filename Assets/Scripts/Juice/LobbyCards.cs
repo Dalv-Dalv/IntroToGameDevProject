@@ -139,9 +139,8 @@ public class LobbyCards : MonoBehaviour {
             Color color = CrewJuice.Palette[i % CrewJuice.Palette.Length];
             SetAccent(c, color);
             var player = FindPlayer(PlayerRoster.Entries[i]);
-            string scheme = PlayerRoster.Entries[i].controlScheme;
-            c.move.text = player != null ? ControlsHint.MoveKeys(player.actions, scheme) : "";
-            c.use.text = player != null ? ControlsHint.KeyLabel(player.actions["Interact"], scheme, "RT") : "";
+            c.move.text = player != null ? ControlsHint.MoveKeys(player) : "";
+            c.use.text = player != null ? ControlsHint.KeyLabel(player, "Interact") : "";
             var cap = Text(c.use.text, "key");
             Outline(cap, color);
             startKeys.Add(cap);

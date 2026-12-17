@@ -15,7 +15,7 @@
 .hidden { display: none; }
 .page { justify-content: center; align-items: flex-start; padding-left: 8%; padding-right: 8%; }
 
-.title, .subtitle, .menu-item, .page-title, .tab, .keycap, .hint-key, .bind-label, .group-label, .text-button, .hint-text {
+.title, .subtitle, .menu-item, .page-title, .tab, .keycap, .hint-key, .bind-label, .group-label, .col-name, .text-button, .hint-text {
     -unity-font-definition: url("Fonts/RussoOne-Regular.ttf");
 }
 
@@ -62,13 +62,13 @@
 /* Controls */
 .panel {
     width: 100%; max-width: 640px;
-    padding: 24px 30px 18px 30px;
+    padding: 20px 26px 14px 26px;
     border-radius: 15px;
     border-width: 1px;
     border-color: rgba(38, 255, 217, 0.4);
     background-color: rgba(3, 17, 28, 0.94);
 }
-.page-title { font-size: 44px; letter-spacing: 8px; color: #ffffff; margin: 0 0 12px; padding: 0; text-shadow: 0 0 18px rgba(38, 255, 217, 0.8); }
+.page-title { font-size: 44px; letter-spacing: 8px; color: #ffffff; margin: 0 0 8px; padding: 0; text-shadow: 0 0 18px rgba(38, 255, 217, 0.8); }
 .tabs { flex-direction: row; margin-bottom: 8px; }
 .tab {
     height: 38px;
@@ -87,7 +87,16 @@
 .tab.selected { background-color: #26ffd9; border-color: #26ffd9; color: #04202a; }
 .tab.selected:focus { border-color: #ffffff; }
 
-.group-label { font-size: 12px; letter-spacing: 4px; color: #4fbfb0; margin: 10px 0 3px 14px; }
+/* One glass card per group of actions */
+.card {
+    margin: 0 0 8px;
+    padding: 7px 5px 5px;
+    border-width: 1px;
+    border-color: rgba(38, 255, 217, 0.18);
+    border-radius: 11px;
+    background-color: rgba(38, 255, 217, 0.014); /* linear colour space: looks much stronger than the number */
+}
+.group-label { font-size: 12px; letter-spacing: 4px; color: #4fbfb0; margin: 0 0 2px 13px; padding: 0; }
 .bind-row {
     border-width: 0;
     border-left-width: 4px;
@@ -95,13 +104,13 @@
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
-    height: 43px;
+    height: 41px;
     margin: 0;
-    padding: 0 8px 0 10px;
+    padding: 0 3px 0 10px;
     border-radius: 7px;
     background-color: rgba(0, 0, 0, 0);
 }
-.bind-row:hover, .bind-row:focus { background-color: rgba(38, 255, 217, 0.12); border-left-color: #26ffd9; }
+.bind-row:hover { background-color: rgba(38, 255, 217, 0.08); border-left-color: #26ffd9; }
 .bind-label { font-size: 17px; letter-spacing: 1px; color: #d8fffa; margin: 0; padding: 0; }
 .keycap {
     min-width: 58px;
@@ -116,10 +125,53 @@
     font-size: 14px;
     -unity-text-align: middle-center;
 }
-.bind-row.listening, .bind-row.listening:focus { background-color: rgba(255, 191, 64, 0.16); border-left-color: #ffbf40; }
-.bind-row.listening .keycap { border-color: #ffbf40; color: #ffdf9c; }
 
-.status { min-height: 24px; margin: 10px 0 0 14px; font-size: 14px; color: #8fc4c4; white-space: normal; }
+/* Bindings table: action | keyboard | gamepad */
+.table-head { flex-direction: row; align-items: center; margin: 2px 0 6px; padding: 0 9px 0 20px; }
+.col-label, .bind-label { flex-grow: 1; }
+.col-cell, .col-head { width: 130px; margin: 0 0 0 10px; padding: 0; flex-shrink: 0; }
+.col-head { align-items: center; }
+.col-name { font-size: 14px; letter-spacing: 1px; color: #d8fffa; margin: 0; padding: 0; }
+.col-note { font-size: 12px; color: #7fb3b5; margin: 1px 0 0; padding: 0; white-space: nowrap; }
+.cell {
+    height: 38px;
+    border-width: 2px;
+    border-color: rgba(0, 0, 0, 0);
+    border-radius: 8px;
+    background-color: rgba(0, 0, 0, 0);
+    align-items: center;
+    justify-content: center;
+}
+.cell:hover, .cell:focus { border-color: #26ffd9; background-color: rgba(38, 255, 217, 0.12); }
+.cell.listening, .cell.listening:focus { border-color: #ffbf40; background-color: rgba(255, 191, 64, 0.16); }
+.cell.listening .keycap, .cell.listening .pad-badge { border-color: #ffbf40; }
+.cell.listening .keycap, .cell.listening .pad-badge-text { color: #ffdf9c; }
+.fixed-cell, .glyph-pill { flex-direction: row; align-items: center; justify-content: center; }
+.glyph { width: 28px; height: 28px; }
+.glyph-sep { font-size: 14px; color: #7fb3b5; margin: 0 7px; padding: 0; }
+
+/* Gamepad buttons, shaped like the real ones */
+.pad-badge {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    border-width: 2px;
+    border-color: rgba(38, 255, 217, 0.4);
+    background-color: rgba(2, 10, 20, 0.9);
+}
+.pad-face { width: 31px; height: 31px; border-radius: 16px; }
+.pad-shoulder { height: 26px; min-width: 50px; padding: 0 10px; border-radius: 13px 13px 5px 5px; }
+.pad-trigger { height: 31px; min-width: 44px; padding: 2px 10px 0; border-radius: 16px 16px 6px 6px; }
+.pad-other { height: 26px; min-width: 46px; padding: 0 10px; border-radius: 13px; }
+.pad-badge-text { -unity-font-definition: url("Fonts/RussoOne-Regular.ttf"); font-size: 14px; color: #e9fffb; margin: 0; padding: 0; -unity-text-align: middle-center; }
+.pad-badge-symbol { width: 14px; height: 14px; }
+.hint-badge { margin-right: 4px; }
+.hint-badge.pad-face { width: 24px; height: 24px; border-radius: 12px; }
+.hint-badge.pad-shoulder, .hint-badge.pad-trigger, .hint-badge.pad-other { height: 22px; min-width: 34px; padding: 0 6px; }
+.hint-badge .pad-badge-text { font-size: 12px; }
+.hint-badge .pad-badge-symbol { width: 10px; height: 10px; }
+
+.status { min-height: 36px; margin: 4px 14px 0 14px; font-size: 14px; color: #8fc4c4; white-space: normal; }
 .settings-footer { flex-direction: row; justify-content: space-between; margin-top: 6px; padding: 0 6px; }
 .text-button {
     margin: 0;
@@ -136,7 +188,7 @@
 .text-button:hover, .text-button:focus { color: #ffffff; border-bottom-color: #26ffd9; }
 
 /* Input hints */
-.hints { position: absolute; left: 8%; bottom: 5%; flex-direction: row; align-items: center; }
+.hints { position: absolute; left: 8%; bottom: 3%; flex-direction: row; align-items: center; }
 .hint-key {
     height: 26px;
     min-width: 26px;
@@ -150,4 +202,4 @@
     font-size: 12px;
     -unity-text-align: middle-center;
 }
-.hint-text { font-size: 13px; letter-spacing: 1px; color: #8fc4c4; margin: 0 22px 0 8px; }
+.hint-text { font-size: 13px; letter-spacing: 1px; color: #d8fffa; margin: 0 22px 0 8px; text-shadow: 0 0 6px rgba(2, 16, 28, 1); }

@@ -516,11 +516,11 @@ public class CaveDressing : MonoBehaviour {
         }
     }
 
-    // Every loose cave light (not the ship's, not the goal's) gets a glowing colony on the closest rock
+    // Every loose cave light (not the ship's, the goal's or a beacon's) gets a glowing colony on the closest rock
     void PolypColonies(GoalZone[] goals) {
         foreach (var light in FindObjectsByType<Light2D>()) {
             if (light.lightType != Light2D.LightType.Point || light.blendStyleIndex != 0 || light.GetComponentInParent<Rigidbody2D>() != null
-                || light.GetComponentInParent<GoalZone>() != null) continue;
+                || light.GetComponentInParent<GoalZone>() != null || light.GetComponentInParent<Beacon>() != null) continue;
             Vector2 at = light.transform.position;
             float mine = Vector2.Distance(at, shape.ClosestPoint(at));
             bool closest = mine < 15f;

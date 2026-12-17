@@ -14,7 +14,8 @@
     display: none;
 }
 
-.hull__title, .hull__value, .banner__title, .banner__sub, .prompt__key, .prompt__verb, .hint__key, .hint__verb {
+.hull__title, .hull__value, .banner__title, .banner__sub, .prompt__key, .prompt__verb, .hint__key, .hint__verb,
+.objective__title, .objective__count, .locked__text {
     -unity-font-definition: url("../MainMenu/Fonts/RussoOne-Regular.ttf");
 }
 
@@ -141,6 +142,66 @@
     width: 32px; height: 32px;
     border-top-width: 6px; border-right-width: 6px;
     border-color: rgba(255, 209, 102, 0.9);
+}
+
+/* Gold with a dot behind it: the way to the next beacon, not to the exit */
+.goal--beacon .goal__chevron { border-color: #ffc740; }
+.goal--beacon .goal__chevron--glow { border-color: rgba(255, 184, 51, 0.3); }
+.goal--beacon .goal__chevron--tail {
+    left: -34px; top: -8px;
+    width: 16px; height: 16px;
+    border-width: 0; border-radius: 8px;
+    background-color: #fff0c2;
+}
+
+/* ---- Objectives (top right; hidden when the level has none, because it is empty) ---- */
+.objectives { position: absolute; top: 34px; right: 44px; align-items: flex-end; }
+.objective {
+    margin-bottom: 10px; padding: 4px;
+    border-radius: 14px;
+    border-width: 2px;
+    border-color: rgba(255, 199, 64, 0.16);
+    background-color: rgba(255, 199, 64, 0.06);
+    transform-origin: right top;
+}
+.objective__frame {
+    flex-direction: row; align-items: center;
+    height: 46px;
+    padding: 0 14px 0 18px;
+    border-radius: 9px;
+    border-width: 2px;
+    border-color: rgba(255, 199, 64, 0.85);
+    background-color: rgba(2, 10, 20, 0.82);
+}
+.objective__title { margin: 2px 14px 0 0; padding: 0; font-size: 20px; letter-spacing: 5px; color: #d8fffa; }
+.objective__count { margin: 2px 12px 0 0; padding: 0; font-size: 26px; color: #ffffff; }
+.objective__pip {
+    width: 20px; height: 20px;
+    margin: 0 4px;
+    border-radius: 10px;
+    border-width: 2px;
+    align-items: center; justify-content: center;
+}
+.objective__pip-fill { width: 12px; height: 12px; border-radius: 6px; transform-origin: center; }
+
+/* ---- Locked exit message. Its bottom edge stays clear of the hull bar, also while that shakes ---- */
+.locked { position: absolute; left: 0; right: 0; bottom: 148px; align-items: center; display: none; }
+.locked__frame {
+    flex-direction: row; align-items: center;
+    height: 42px;
+    padding: 0 20px;
+    border-radius: 10px;
+    border-width: 2px;
+    border-color: rgba(255, 199, 64, 0.75);
+    background-color: rgba(2, 10, 20, 0.85);
+}
+.locked__dot { width: 8px; height: 8px; border-radius: 4px; background-color: #ffc740; }
+.locked__text {
+    margin: 2px 12px 0 16px; padding: 0;
+    font-size: 22px;
+    letter-spacing: 4px;
+    color: #ffe6a6;
+    text-shadow: 0 0 10px rgba(255, 184, 51, 0.8);
 }
 
 /* ---- First-level controls, left and right of the hull bar (ControlsHint.cs) ---- */

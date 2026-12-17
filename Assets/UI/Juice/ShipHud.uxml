@@ -10,6 +10,17 @@
         </ui:VisualElement>
         <ui:VisualElement name="prompts" class="fill" picking-mode="Ignore" />
 
+        <!-- Top right: one line per LevelObjective, built by ShipHud.cs -->
+        <ui:VisualElement name="objectives" class="objectives" picking-mode="Ignore" />
+        <!-- Above the hull bar: why the exit is closed -->
+        <ui:VisualElement name="locked" class="locked" picking-mode="Ignore">
+            <ui:VisualElement class="locked__frame" picking-mode="Ignore">
+                <ui:VisualElement class="locked__dot" picking-mode="Ignore" />
+                <ui:Label name="locked-text" text="" class="locked__text" picking-mode="Ignore" />
+                <ui:VisualElement class="locked__dot" picking-mode="Ignore" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
         <ui:VisualElement name="hull" class="hull" picking-mode="Ignore">
             <ui:VisualElement class="hull__header" picking-mode="Ignore">
                 <ui:VisualElement class="hull__pip" picking-mode="Ignore" />

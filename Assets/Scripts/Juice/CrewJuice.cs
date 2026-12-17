@@ -53,8 +53,11 @@ public class CrewJuice : MonoBehaviour {
     public PlayerInput Input => input;
     public PlayerInteract Interact => interact;
     public SpaceshipController Focus { get; private set; }
-    // Interact key/button for this player's control scheme ("E", "/", "RT", ...)
-    public string InteractLabel { get; private set; } = "E";
+    // This player's own keys or buttons, as printed on their device ("E", "RT", "CROSS"). Cached: the HUD reads them every frame
+    public string MoveLabel { get; private set; } = "";
+    public string InteractLabel { get; private set; } = "";
+    public string BackLabel { get; private set; } = "";
+    bool labelsDirty = true;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => all.Clear();
@@ -74,9 +77,27 @@ public class CrewJuice : MonoBehaviour {
 
     void OnEnable() {
         if (!all.Contains(this)) all.Add(this);
+        InputSystem.onActionChange += HandleActionChange;
+        labelsDirty = true;
     }
 
-    void OnDisable() => all.Remove(this);
+    void OnDisable() {
+        all.Remove(this);
+        InputSystem.onActionChange -= HandleActionChange;
+    }
+
+    // Sent after a rebind and when a pad is plugged in or out
+    void HandleActionChange(object action, InputActionChange change) {
+        if (change == InputActionChange.BoundControlsChanged) labelsDirty = true;
+    }
+
+    void RefreshLabels() {
+        labelsDirty = false;
+        if (input == null || input.actions == null || input.devices.Count == 0) return; // no device = unplugged pad: keep its names
+        MoveLabel = ControlsHint.MoveKeys(input);
+        InteractLabel = ControlsHint.KeyLabel(input, "Interact");
+        BackLabel = ControlsHint.KeyLabel(input, "Back");
+    }
 
     // Start runs after OnPlayerJoined finished, so PlayerAndSpaceshipSync has already parented the player to the ship
     void Start() {
@@ -108,21 +129,6 @@ public class CrewJuice : MonoBehaviour {
                 halo.transform.localPosition = new Vector3(0f, 0f, -0.05f);
             }
         }
-        InteractLabel = ResolveInteractLabel();
-    }
-
-    string ResolveInteractLabel() {
-        if (input == null || input.actions == null) return "E";
-        var action = input.actions.FindAction("Interact");
-        if (action == null) return "E";
-        string scheme = input.currentControlScheme;
-        if (!string.IsNullOrEmpty(scheme) && scheme.Contains("Gamepad")) return "RT";
-        string label = string.IsNullOrEmpty(scheme)
-            ? action.GetBindingDisplayString()
-            : action.GetBindingDisplayString(InputBinding.MaskByGroup(scheme));
-        if (string.IsNullOrEmpty(label)) return "E";
-        int sep = label.IndexOf('|'); // several bindings: keep the first
-        return (sep > 0 ? label.Substring(0, sep) : label).Trim().ToUpperInvariant();
     }
 
     // Foot height below the player root (local units), from the live sprite size
@@ -138,6 +144,7 @@ public class CrewJuice : MonoBehaviour {
 
     void LateUpdate() {
         float dt = Time.deltaTime;
+        if (labelsDirty) RefreshLabels();
         UpdateFocus();
         if (bob == null) return;
 

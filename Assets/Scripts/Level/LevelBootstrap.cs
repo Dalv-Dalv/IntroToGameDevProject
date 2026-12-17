@@ -6,7 +6,7 @@ using UnityEngine;
 public class LevelBootstrap : MonoBehaviour {
     [SerializeField] private float nameShowTime = 2f;
 
-    private string levelName;
+    private string title;
 
     void Awake() {
         // The scene was opened directly, not from the map
@@ -22,12 +22,13 @@ public class LevelBootstrap : MonoBehaviour {
         var ship = GetComponent<LevelManager>().Ship;
         ship.transform.SetPositionAndRotation(layout.shipStart.position, layout.shipStart.rotation);
 
-        levelName = level.displayName;
+        title = level.displayName;
+        if (!string.IsNullOrWhiteSpace(level.objectiveHint)) title += $"\n<size=24>{level.objectiveHint}</size>";
     }
 
     void OnGUI() {
-        if (levelName == null || Time.timeSinceLevelLoad > nameShowTime) return;
+        if (title == null || Time.timeSinceLevelLoad > nameShowTime) return;
 
-        DebugText.Draw(levelName, 36, Color.white, TextAnchor.UpperCenter);
+        DebugText.Draw(title, 36, Color.white, TextAnchor.UpperCenter);
     }
 }

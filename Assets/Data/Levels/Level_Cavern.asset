@@ -14,3 +14,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::LevelConfig
   displayName: Cavern
   layoutPrefab: {fileID: 4484446096145945694, guid: 9c4354cc32561114c91c73c0f8f3c14a, type: 3}
+  objectiveHint: Light 2 of 3 beacons

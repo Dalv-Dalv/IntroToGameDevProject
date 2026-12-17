@@ -10,7 +10,10 @@ using UnityEngine.UIElements;
 // - Win/lose banners that slam in with a spring.
 // - Damage vignette: colored screen edges under everything else in the HUD (JuiceCamera.Vignette pulses it). Drawn here
 //   because the vision mask blacks out anything the camera renders outside the cone.
-// - Goal arrow: a mint chevron that circles the ship and points at the exit (GoalZone) while it is off screen.
+// - Goal arrow: a chevron that circles the ship while its target is off screen. Gold with a dot: the next unlit beacon (or whatever the
+//   open objective points at). Mint: the exit, once it is open.
+// - Objectives (top right): one line per LevelObjective, with a pip per step. Hidden when the level has none.
+// - Locked exit: a short message above the hull bar while the ship touches it.
 // The top-left corner is left empty on purpose (Teammate 4's Light counter).
 [RequireComponent(typeof(UIDocument))]
 public class ShipHud : MonoBehaviour {
@@ -25,16 +28,29 @@ public class ShipHud : MonoBehaviour {
     static readonly Color Turquoise = new(0.15f, 1f, 0.85f);
     static readonly Color Amber = new(1f, 0.75f, 0.25f);
     static readonly Color Danger = new(1f, 0.2f, 0.33f);
+    static readonly Color BeaconGold = new(1f, 0.78f, 0.25f); // .goal--beacon in the uss
 
     public static ShipHud Instance { get; private set; }
+
+    class Tracker {
+        public LevelObjective objective;
+        public VisualElement root, frame;
+        public Label title, count;
+        public readonly List<VisualElement> pips = new(), fills = new();
+        public int done = -1;
+        public float scale = 1f, vel, flash;
+    }
 
     class Prompt { public VisualElement root, caret; public Label key, verb; public float scale, vel; public bool seen; }
 
     Damageable hull;
     Rigidbody2D ship;
     GoalZone goal;
-    float goalAlpha;
-    VisualElement goalArrow;
+    Transform arrowTarget;
+    float goalAlpha, lockedAlpha;
+    VisualElement goalArrow, objectiveList, lockedNotice;
+    Label lockedText;
+    readonly List<Tracker> trackers = new();
     VisualElement vignette;
     Texture2D vignetteTexture;
     float vignetteAmount, vignettePeak;
@@ -42,7 +58,7 @@ public class ShipHud : MonoBehaviour {
     Label hullTitle, hullValue, bannerTitle, bannerSub;
     readonly Dictionary<CrewJuice, Prompt> promptMap = new();
     readonly List<CrewJuice> stalePrompts = new();
-    readonly Dictionary<SpaceshipController, int> promptStack = new();
+    readonly Dictionary<SpaceshipController, float> promptStack = new();
 
     float lastFrac = 1f, shown = 1f, chunkFrac = 1f, holdTimer, flashAmt, time;
     Vector2 shakePos, shakeVel;
@@ -89,6 +105,10 @@ public class ShipHud : MonoBehaviour {
         hullTitle = root.Q<Label>("hull-title");
         hullValue = root.Q<Label>("hull-value");
         goalArrow = root.Q("goal-arrow");
+        objectiveList = root.Q("objectives");
+        lockedNotice = root.Q("locked");
+        lockedText = root.Q<Label>("locked-text");
+        trackers.Clear();
         vignette = root.Q("vignette");
         if (vignetteTexture == null) vignetteTexture = BuildVignetteTexture();
         if (vignette != null) vignette.style.backgroundImage = vignetteTexture;
@@ -209,6 +229,8 @@ public class ShipHud : MonoBehaviour {
         time += dt;
         UpdateVignette(dt);
         UpdateHull(dt);
+        UpdateObjectives(dt);
+        UpdateLockedNotice(dt);
         UpdateGoalArrow(dt);
         UpdatePrompts(dt);
         UpdateBanner(dt);
@@ -264,22 +286,141 @@ public class ShipHud : MonoBehaviour {
         hullBox.style.translate = new Translate(shakePos.x, shakePos.y);
     }
 
+    // --- Objectives -----------------------------------------------------------------------------------------
+
+    void UpdateObjectives(float dt) {
+        if (objectiveList == null) return;
+        var level = LevelManager.Instance;
+        int count = level != null ? level.Objectives.Count : 0;
+        bool same = trackers.Count == count;
+        for (int i = 0; same && i < count; i++) same = trackers[i].objective == level.Objectives[i];
+        if (!same) {
+            objectiveList.Clear();
+            trackers.Clear();
+            for (int i = 0; i < count; i++) trackers.Add(CreateTracker(level.Objectives[i]));
+        }
+        foreach (var t in trackers) if (t.objective != null) UpdateTracker(t, dt);
+    }
+
+    static VisualElement Box(VisualElement parent, string className) {
+        var e = new VisualElement { pickingMode = PickingMode.Ignore };
+        e.AddToClassList(className);
+        parent.Add(e);
+        return e;
+    }
+
+    static Label Text(VisualElement parent, string className) {
+        var l = new Label { pickingMode = PickingMode.Ignore };
+        l.AddToClassList(className);
+        parent.Add(l);
+        return l;
+    }
+
+    Tracker CreateTracker(LevelObjective objective) {
+        var t = new Tracker { objective = objective, root = Box(objectiveList, "objective") };
+        t.frame = Box(t.root, "objective__frame");
+        t.title = Text(t.frame, "objective__title");
+        t.count = Text(t.frame, "objective__count");
+        for (int i = 0; i < objective.Required && i < 8; i++) {
+            var pip = Box(t.frame, "objective__pip");
+            t.pips.Add(pip);
+            t.fills.Add(Box(pip, "objective__pip-fill"));
+        }
+        return t;
+    }
+
+    void UpdateTracker(Tracker t, float dt) {
+        int done = t.objective.Done, required = t.objective.Required;
+        bool complete = t.objective.IsComplete;
+        if (done != t.done) {
+            if (t.done >= 0) { t.vel = 4f; t.flash = 1f; }
+            t.done = done;
+            t.title.text = t.objective.Title;
+            t.count.text = $"{done} / {required}";
+        }
+        t.flash = Mathf.MoveTowards(t.flash, 0f, dt * 1.6f);
+        StepSpring1(ref t.scale, ref t.vel, 1f, 3.2f, 0.35f, dt);
+        t.root.style.scale = new Scale(new Vector3(t.scale, t.scale, 1f));
+
+        float next = complete ? 0f : t.objective.NextProgress01;
+        float pulse = 0.5f + 0.5f * Mathf.Sin(time * Mathf.PI * 2f * 1.2f);
+        Color c = Color.Lerp(complete ? Turquoise : BeaconGold, Color.white, t.flash * 0.6f);
+        SetBorder(t.frame, new Color(c.r, c.g, c.b, 0.85f));
+        SetBorder(t.root, new Color(c.r, c.g, c.b, 0.16f + 0.2f * next + 0.5f * t.flash));
+        t.root.style.backgroundColor = new Color(c.r, c.g, c.b, 0.06f + 0.2f * t.flash);
+        t.count.style.textShadow = new TextShadow { blurRadius = 12f, color = new Color(c.r, c.g, c.b, 0.9f) };
+
+        for (int i = 0; i < t.pips.Count; i++) {
+            bool on = i < done;
+            // The step in progress fills up like the ring around the beacon
+            float fill = on ? 1f : i == done ? Mathf.Sqrt(next) : 0f;
+            Color p = on ? Turquoise : BeaconGold;
+            SetBorder(t.pips[i], new Color(p.r, p.g, p.b, on ? 1f : i == done ? 0.6f + 0.4f * pulse * next : 0.45f));
+            t.pips[i].style.backgroundColor = new Color(p.r, p.g, p.b, on ? 0.35f : 0.08f);
+            t.fills[i].style.backgroundColor = on ? Color.Lerp(p, Color.white, 0.25f) : p;
+            t.fills[i].style.scale = new Scale(new Vector3(fill, fill, 1f));
+        }
+    }
+
+    static void SetBorder(VisualElement e, Color c) =>
+        e.style.borderTopColor = e.style.borderBottomColor = e.style.borderLeftColor = e.style.borderRightColor = c;
+
+    // Stays up for a moment after the ship has left the closed exit
+    void UpdateLockedNotice(float dt) {
+        if (lockedNotice == null) return;
+        bool show = goal != null && goal.IsLocked && LevelGate.IsPlaying && Time.unscaledTime < goal.LastLockedTouch + 1.8f;
+        if (show && lockedAlpha <= 0f) {
+            foreach (var o in LevelManager.Instance.Objectives) if (!o.IsComplete) { lockedText.text = o.LockedHint; break; }
+        }
+        lockedAlpha = Mathf.MoveTowards(lockedAlpha, show ? 1f : 0f, dt * (show ? 6f : 2.5f));
+        float a = Mathf.SmoothStep(0f, 1f, lockedAlpha);
+        lockedNotice.style.opacity = a;
+        lockedNotice.style.translate = new Translate(0f, (1f - a) * -10f); // from above, never over the hull bar
+        lockedNotice.style.display = lockedAlpha > 0f ? DisplayStyle.Flex : DisplayStyle.None;
+    }
+
+    // The exit if it is open, else whatever the first unfinished objective points at
+    Transform ArrowTarget() {
+        if (goal != null && !goal.IsLocked) return goal.transform;
+        var level = LevelManager.Instance;
+        if (level == null) return null;
+        for (int i = 0; i < level.Objectives.Count; i++) {
+            var o = level.Objectives[i];
+            if (o.IsComplete) continue;
+            var target = o.NextTarget(ship.position);
+            if (target != null) return target;
+        }
+        return null;
+    }
+
+    const float LockedNoticeTop = 190f, ArrowReach = 50f; // from the bottom of the screen / from the arrow's pivot to just past its tip
+
     void UpdateGoalArrow(float dt) {
         if (goalArrow == null) return;
         var cam = Camera.main;
         bool show = false;
-        if (goal != null && ship != null && cam != null && root.panel != null && JuiceCoordinator.GoalArrowOn && LevelGate.IsPlaying) {
-            Vector3 view = cam.WorldToViewportPoint(goal.transform.position);
-            show = view.x < 0f || view.x > 1f || view.y < 0f || view.y > 1f;
+        if (ship != null && cam != null && root.panel != null && JuiceCoordinator.GoalArrowOn && LevelGate.IsPlaying) {
+            var wanted = ArrowTarget();
+            if (wanted != arrowTarget && goalAlpha <= 0f) { // the old one fades out first
+                arrowTarget = wanted;
+                goalArrow.EnableInClassList("goal--beacon", goal == null || wanted != goal.transform);
+            }
+            if (arrowTarget != null) {
+                Vector3 view = cam.WorldToViewportPoint(arrowTarget.position);
+                show = wanted == arrowTarget && (view.x < 0f || view.x > 1f || view.y < 0f || view.y > 1f);
 
-            // Keep aiming while it fades out
-            Vector2 center = ship.transform.position;
-            Vector2 dir = ((Vector2)goal.transform.position - center).normalized;
-            float bob = Mathf.Sin(time * 5f) * 0.5f;
-            Vector2 pos = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, center + dir * (goalArrowRadius + bob), cam);
-            goalArrow.style.left = pos.x;
-            goalArrow.style.top = pos.y;
-            goalArrow.style.rotate = new Rotate(Angle.Degrees(-Vector2.SignedAngle(Vector2.right, dir))); // UI y points down
+                // Keep aiming while it fades out
+                Vector2 center = ship.transform.position;
+                Vector2 dir = ((Vector2)arrowTarget.position - center).normalized;
+                float bob = Mathf.Sin(time * 5f) * 0.5f;
+                Vector2 pos = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, center + dir * (goalArrowRadius + bob), cam);
+                // Pointing straight down, it makes room for the locked message
+                float lowest = root.resolvedStyle.height - LockedNoticeTop - ArrowReach;
+                if (lockedAlpha > 0f && pos.y > lowest) pos.y = Mathf.Lerp(pos.y, lowest, Mathf.SmoothStep(0f, 1f, lockedAlpha));
+                goalArrow.style.left = pos.x;
+                goalArrow.style.top = pos.y;
+                goalArrow.style.rotate = new Rotate(Angle.Degrees(-Vector2.SignedAngle(Vector2.right, dir))); // UI y points down
+            }
         }
         goalAlpha = Mathf.MoveTowards(goalAlpha, show ? 1f : 0f, dt * 4f);
         goalArrow.style.opacity = goalAlpha;
@@ -320,13 +461,14 @@ public class ShipHud : MonoBehaviour {
             p.root.style.opacity = Mathf.Clamp01(p.scale * 1.5f);
 
             // Several players on the same console: fan the prompts out sideways
-            promptStack.TryGetValue(console, out int stack);
-            promptStack[console] = stack + 1;
+            float half = float.IsNaN(p.key.resolvedStyle.width) ? 23f : p.key.resolvedStyle.width * 0.5f; // NaN before the first layout
+            float x = promptStack.TryGetValue(console, out float taken) ? taken + half : 0f;
+            promptStack[console] = x + half + 12f;
 
             Vector3 world = console.TryGetComponent(out ConsoleJuice cj) ? cj.PromptPoint : console.transform.position + Vector3.up * 1.2f;
             Vector2 pos = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, world, cam);
             float bobY = Mathf.Sin(time * 4f + i) * 3f;
-            p.root.style.left = pos.x + stack * 58f;
+            p.root.style.left = pos.x + x;
             p.root.style.top = pos.y + bobY;
 
             Color col = c.Color;

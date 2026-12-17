@@ -21,7 +21,7 @@ The full loop is playable: main menu → lobby → map → cave levels → boss.
 | Physics | Physics2D, gravity (0, −24), fixed timestep 0.02. Custom layers 6–17 |
 | Input | Input System 1.20.0, `PlayerControls.inputactions` (gamepads + 4 keyboard layouts) |
 | UI | UI Toolkit for the menu, lobby cards, combat HUD, pause menu and scene fade. IMGUI text for the level name and run result |
-| Audio | Generated in code (`JuiceSynth`): 27 sounds and two music loops. Real files can be dropped into `Resources/Juice/Sfx/` and `Music/`. No mixer; a limiter prevents clipping |
+| Audio | Generated in code (`JuiceSynth`): 30 sounds and two music loops. Real files can be dropped into `Resources/Juice/Sfx/` and `Music/`. No mixer; a limiter prevents clipping |
 | Particles / VFX | Particle Systems and pooled sprites built in code. No VFX Graph, no `Animator` |
 | Third-party packages | None: no tweening, no Cinemachine |
 | Play Mode | Domain reload disabled, so statics must be reset by hand |
@@ -78,12 +78,13 @@ Assets/
 | **Feedback** | | |
 | Combat HUD | 🟢 | Hull HP, interact prompts, win/lose banners |
 | Juice | 🟢 | Music, explosions, muzzle flash, trails, thrusters, shake, hitstop, slow-mo, rumble, threat pings, crew colours, ambience, scene fade. One toggle per feature on `JuiceRoot` |
-| Goal guidance | 🟢 | A mint arrow points to the exit while it's off screen; a light beacon marks it |
+| Beacon objectives | 🟢 | All 6 caves: the exit stays locked until enough beacons are lit |
+| Goal guidance | 🟢 | A gold arrow points to the nearest unlit beacon, then a mint one to the open exit |
 | Controls hint | 🟢 | Everyone's keys in the first level of a run |
 
 **Still missing:** Light storage on the ship · content for Items and Discard nodes · a boss enemy · hull HP that carries over between levels.
 
-**Open branches not included here:** `feat/level-objectives` (beacons to relight, locked exit) · `feat/gamepad-rebind` (gamepad rebinding).
+**Already brought over by hand, don't merge:** `feat/gamepad-rebind` (gamepad rebinding) · `feat/level-objectives` (beacons, locked exit).
 Both conflict with this work: see the merge notes in `GAME_API.md` §5.
 
 ---

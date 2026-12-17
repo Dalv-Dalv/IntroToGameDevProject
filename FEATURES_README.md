@@ -1,6 +1,6 @@
-# What's new on `feat/map-graphics-and-juice`
+# Features
 
-Every feature on this branch, each with a screenshot taken from it on 2026-12-17.
+Each feature with screenshots, taken on 2026-12-17.
 How it's wired: [GAME_API.md](GAME_API.md). Merging another branch: [merge notes](GAME_API.md#merge-notes-for-open-branches).
 
 1. [Main menu and lobby](#1-deep-sea-main-menu-and-playable-submarine-lobby)
@@ -12,13 +12,15 @@ How it's wired: [GAME_API.md](GAME_API.md). Merging another branch: [merge notes
 7. [Flight, boost, turrets and combat](#7-flight-hydro-boost-turrets-and-combat)
 8. [Finding the exit](#8-finding-the-exit)
 9. [Pause menu, accessibility, hints and audio](#9-pause-menu-accessibility-controls-hint-and-audio)
-10. [Try it yourself](#10-try-it-yourself)
+10. [Gamepad rebinding and live prompts](#10-gamepad-rebinding-and-live-button-prompts)
+11. [Beacon objectives and the locked exit](#11-beacon-objectives-and-the-locked-exit)
+12. [Try it yourself](#12-try-it-yourself)
 
 ---
 
 ## 1. Deep-sea main menu and playable submarine lobby
 
-**Main menu:** the real submarine, cave and water behind the title. Key rebinding works as before.
+**Main menu:** the real submarine, cave and water behind the title. Keys and gamepad buttons can be changed under [Controls](#10-gamepad-rebinding-and-live-button-prompts).
 
 ![Main menu with the submarine floating in a glowing cave](docs/showcase/01-main-menu.jpg)
 
@@ -124,9 +126,9 @@ The look changes as a run goes deeper. It's visual only, the difficulty stays th
 
 ![Mint arrow pointing up and left, toward the exit](docs/showcase/08-goal-arrow.jpg)
 
-**A glowing beacon** marks the exit itself. Once you can see it, the arrow disappears.
+**A glowing light** marks the exit itself. Once you can see it, the arrow disappears. In the six caves the exit starts locked: see [Beacon objectives](#11-beacon-objectives-and-the-locked-exit).
 
-![The glowing exit beacon, with no arrow on screen](docs/showcase/08-goal-beacon.jpg)
+![The glowing exit, with no arrow on screen](docs/showcase/08-goal-beacon.jpg)
 
 ---
 
@@ -148,7 +150,51 @@ The look changes as a run goes deeper. It's visual only, the difficulty stays th
 
 ---
 
-## 10. Try it yourself
+## 10. Gamepad rebinding and live button prompts
+
+Brought over from Bogdan's `feat/gamepad-rebind` (#13) and adapted to this game's look.
+
+**Controls page:** every player has a keyboard and a gamepad column.
+- Select a cell and press a button to rebind it. If that button is already in use, the two actions swap.
+- Icons match the pad in your hands: Xbox (left) or PlayStation (right).
+- The D-pad moves your diver too, and `A` / `Cross` confirms on the map.
+- Layouts are saved per player. Keyboards and gamepads are numbered separately, so a pad never takes a keyboard player's place.
+
+![Two captures of the Controls page side by side, with Xbox icons for Player 1 and PlayStation icons for Player 2](docs/showcase/10-controls-rebinding.jpg)
+
+**Prompts show your real buttons** in the lobby (left) and inside levels (right). Here both pads moved Interact to `A` / `Cross`, and the keyboard player uses `F`.
+
+![The lobby with three divers and their own keys, next to a level where the prompts say Cross and A](docs/showcase/10-lobby-and-prompts.jpg)
+
+---
+
+## 11. Beacon objectives and the locked exit
+
+Brought over from Bogdan's `feat/level-objectives` (#14), with new art and new positions in all six caves.
+
+**Light the beacons to open the exit.** Keep the hull next to one for 3.5 seconds. The charge drains if you leave early, so the crew has to stop and hold its ground.
+
+| Cave | Beacons to light |
+|---|---|
+| Open Space, Zigzag, Pillars, Cavern | 2 of 3 |
+| Narrow Gap | both |
+| The Gauntlet (boss) | 4 of 5 |
+
+The goal is shown under the level name at the start, and the count stays in the top-right corner. A gold arrow points to the nearest unlit beacon (left) until it's on screen. The ring shows the charge (right).
+
+![Two moments at the same beacon: the gold arrow pointing to it, then its ring filling up beside the ship](docs/showcase/11-beacon-charging.jpg)
+
+**The exit stays dim and locked** until enough beacons are lit. The message sits above the hull bar, and the top-left corner stays free for the Light counter.
+
+![The ship touching the dim exit, with the message Light the beacons first above the hull bar](docs/showcase/11-exit-locked.jpg)
+
+**Lit beacons keep their part of the cave bright.** Once the exit opens, it flares up and the arrow turns mint.
+
+![A lit beacon on the right, and the mint arrow pointing up to the glowing open exit](docs/showcase/11-exit-open.jpg)
+
+---
+
+## 12. Try it yourself
 
 1. **Full game:** open `Assets/Scenes/MainMenu.unity` and press Play.
 2. **Everything in 25 seconds:** open `Assets/Scenes/JuiceTestScene.unity`, press Play, then `F11`. `F1` lists all the test keys.
