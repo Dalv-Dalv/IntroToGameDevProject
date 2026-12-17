@@ -29,6 +29,7 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 |---|---|---|
 | Playable lobby + main menu | **Keep** | Biggest visible jump. Divers drop into the real ship and run around while others join |
 | Pause menu + volume sliders | **Keep** | Was simply missing |
+| Shake, flashes, rumble sliders | **Keep** | Some people can't play without them. At 0 the camera never jolts and brightness jumps are 65 % smaller (not a medical guarantee) |
 | Controls hint | **Keep** | Everybody sees their own keys, and each one leaves once used |
 | Volcanic Rift biome | **Keep** | The strongest of the three |
 | Kelp Trench biome | **Keep** | Same as today's look |
@@ -61,7 +62,7 @@ Both recipes below were **tested** against `feat/map-graphics-and-juice` at `5e3
 **Recommended: everything for the real game, no prototypes**
 ```
 git checkout feat/map-graphics-and-juice
-git cherry-pick 45256cd 16a99e7 a0e0a47 c6f7a6d d584644
+git cherry-pick 45256cd 16a99e7 a0e0a47 c6f7a6d d584644 c51f7c8
 ```
 
 **Only the bug fixes** (faster effects, no crash after unplugging a gamepad, no distorted audio)
@@ -95,6 +96,7 @@ The prototype and mockup scenes aren't in Build Settings, The Long Descent isn't
 | `7543291` | Playtest bot (its data is corrected by the next one) |
 | `e04d9bd` | The Long Descent, fixed bot, new data |
 | `5d8bcee` | New look for `Enemy_Chaser` (off) |
+| `c51f7c8` | Shake, flashes and rumble sliders |
 
 ## Documents
 | File | In one line |
