@@ -59,7 +59,7 @@ public class MenuStage : MonoBehaviour {
         cameraHome = new Vector3(0f, waterHeight * 150f, -10f);
         cam.transform.SetPositionAndRotation(cameraHome, Quaternion.identity);
         transform.position = new Vector3(0f, cameraHome.y, 0f);
-        AddBloom();
+        profile = AddBloom(cam, gameObject);
         AddShip();
         AddTitleGlow();
         if (lobbyLayout != null) gameObject.AddComponent<LobbyCards>().Build(panel, lobbyLayout);
@@ -70,19 +70,20 @@ public class MenuStage : MonoBehaviour {
         if (profile != null) Destroy(profile);
     }
 
-    // These scenes have no Volume. Same Bloom as SampleScene
-    void AddBloom() {
-        cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
-        profile = ScriptableObject.CreateInstance<VolumeProfile>();
+    // For scenes without a Volume. Same Bloom as SampleScene. The caller destroys the profile
+    public static VolumeProfile AddBloom(Camera camera, GameObject owner) {
+        camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
         profile.name = "MenuStageProfile (runtime)";
         profile.hideFlags = HideFlags.DontSave;
         var bloom = profile.Add<Bloom>(true);
         bloom.threshold.value = 1.24f;
         bloom.intensity.value = 0.5f;
         bloom.scatter.value = 0.7f;
-        var volume = gameObject.AddComponent<Volume>();
+        var volume = owner.AddComponent<Volume>();
         volume.isGlobal = true;
         volume.sharedProfile = profile;
+        return profile;
     }
 
     void AddTitleGlow() {

@@ -43,3 +43,24 @@
 .boss--open .boss__bar { border-color: #ffffff; }
 .boss--locked .boss__bar { opacity: 0.4; }
 .boss__hint { margin-top: 5px; font-size: 16px; letter-spacing: 3px; color: #ffc9e6; text-shadow: 0 0 8px rgba(2, 8, 16, 1); }
+
+/* ---- Map mockup (SonarChart.cs) ---- */
+.chart-zone, .chart-card Label, .chart-help { -unity-font-definition: url("../MainMenu/Fonts/RussoOne-Regular.ttf"); margin: 0; padding: 0; }
+.chart-zone { position: absolute; left: 48px; top: 36px; font-size: 26px; letter-spacing: 7px; text-shadow: 0 0 12px rgba(2, 10, 20, 1); }
+.chart-help { position: absolute; left: 48px; bottom: 34px; font-size: 16px; letter-spacing: 3px; color: #6fa9a9; }
+.chart-card {
+    position: absolute; right: 60px; top: 50%; width: 430px; margin-top: -170px; padding: 24px 30px 26px 30px;
+    border-radius: 18px; border-width: 1px; border-top-width: 5px;
+    border-color: rgba(38, 255, 217, 0.3);
+    background-color: rgba(3, 14, 25, 0.93);
+    transition-property: translate, opacity; transition-duration: 0.28s; transition-timing-function: ease-out-cubic;
+}
+.chart-card--away { translate: 60px 0; opacity: 0; }
+.chart-kind { font-size: 18px; letter-spacing: 7px; }
+.chart-title { font-size: 40px; letter-spacing: 3px; color: #ffffff; white-space: normal; }
+.chart-depth { font-size: 15px; letter-spacing: 2px; color: #8fc4c4; white-space: normal; }
+.chart-pips { flex-direction: row; margin: 16px 0 14px 0; }
+.chart-pip { width: 38px; height: 8px; margin-right: 7px; border-radius: 4px; background-color: rgba(255, 90, 50, 0.16); }
+.chart-pip--on { background-color: #ff6a3c; }
+.chart-mod { font-size: 22px; letter-spacing: 5px; color: #ffcf70; }
+.chart-hint { font-size: 17px; letter-spacing: 1px; color: #cfeee9; white-space: normal; }
