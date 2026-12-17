@@ -114,7 +114,8 @@ public class ShipHud : MonoBehaviour {
 
     // Stronger pulses override weaker ones
     public void PulseVignette(float intensity, Color color) {
-        if (vignette == null || intensity < vignettePeak * vignetteAmount) return;
+        intensity *= JuiceSettings.Flashes;
+        if (vignette == null || intensity <= 0f || intensity < vignettePeak * vignetteAmount) return;
         vignettePeak = Mathf.Clamp01(intensity);
         vignetteAmount = 1f;
         vignette.style.unityBackgroundImageTintColor = new Color(color.r, color.g, color.b, 1f);

@@ -336,7 +336,7 @@ public class TurretJuice : MonoBehaviour {
             bool on = flashT < 1f;
             flash.enabled = flashCore.enabled = on;
             if (on) {
-                float e = Mathf.Exp(-3.5f * flashT) * (1f - flashT * flashT);
+                float e = Mathf.Exp(-3.5f * flashT) * (1f - flashT * flashT) * Mathf.Lerp(0.2f, 1f, JuiceSettings.Flashes);
                 // Alpha fades too: these are alpha blended, so a dark colour alone would leave a black smudge
                 var fade = new Color(1f, 1f, 1f, Mathf.Clamp01(e * 2f));
                 flash.color = JuiceVfx.Hdr(BoltColor, 4.5f * e) * fade;

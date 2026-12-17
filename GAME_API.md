@@ -490,6 +490,8 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - **`PauseMenu`** (UI Toolkit, `UI/Juice/PauseMenu.uxml`; toggle `enablePauseMenu`) — Esc, or Start on a joined gamepad, in scenes with a `LevelManager` while Playing.
   Resume, Restart, Return to map (keeps the run, frees the node), volumes, Quit (second press confirms). Player input and joining are off while it's open. `static bool IsOpen`.
 - **`JuiceSettings`** (static) — the players' Master / Effects / Music sliders, saved in PlayerPrefs. `Get`, `Set`, `Gain(Channel)`. Multiplies the mix on `JuiceRoot`.
+- **`JuiceSettings.Shake` / `Flashes` / `Rumble`** (0-1, pause menu sliders, saved) — comfort. `JuiceCamera`, `JuiceVfx.Flash`, the red screen edges and `JuiceRumble` already
+  follow them, so effects that go through those need nothing extra. Drawing your own flash? Multiply it by `JuiceSettings.Flashes`.
 - **`ControlsHint`** (toggle `enableControlsHint`) — keys beside the hull bar in the first level of a run. Entries go away once done, or after 12 s; an unused station
   action comes back once when somebody first sits there.
 - **`JuiceVfx`** — pooled, built in code, no `Light2D`. `Death` (enemies: 3 beats, sized by the sprite's bounds; rings only when heavy:

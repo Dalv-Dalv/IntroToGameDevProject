@@ -138,8 +138,9 @@ public class JuiceVfx : MonoBehaviour {
         dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : Random.insideUnitCircle.normalized;
         float r = Mathf.Max(0.3f, Mathf.Max(extents.x, extents.y));
         float slash = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg + Random.Range(-14f, 14f), aspect = Aspect(extents);
-        Color hot = Hdr(Color.Lerp(color, Color.white, 0.65f), 4f);
-        instance.SpawnSprite(instance.haloSprite, pos, 2f * r, 3.4f * r, Hdr(Color.white, 2.6f), 0.1f, 0f, true, aspect);
+        float comfort = Mathf.Lerp(0.2f, 1f, JuiceSettings.Flashes);
+        Color hot = Hdr(Color.Lerp(color, Color.white, 0.65f), 4f) * comfort;
+        instance.SpawnSprite(instance.haloSprite, pos, 2f * r, 3.4f * r, Hdr(Color.white, 2.6f) * comfort, 0.1f, 0f, true, aspect);
         instance.SpawnSprite(instance.haloSprite, pos, 9f * r, 17f * r, hot, 0.15f, 0f, true, 0.075f, slash);
         instance.SpawnSprite(instance.haloSprite, pos, 5f * r, 10f * r, hot, 0.12f, 0f, true, 0.1f, slash + Random.Range(55f, 125f));
 
@@ -317,13 +318,15 @@ public class JuiceVfx : MonoBehaviour {
     // Wide soft glowing ripple (sprite), slower than Ring
     public static void GlowRing(Vector2 pos, float r0, float r1, Color hdr, float duration = 0.6f) {
         if (!On) return;
+        hdr *= Mathf.Lerp(0.35f, 1f, JuiceSettings.Flashes); // never gone: it marks where things happen
         // The ring in the texture sits at 0.78 of its radius, so scale the diameter accordingly
         instance.SpawnSprite(instance.softRingSprite, pos, 2f * r0 / 0.78f, 2f * r1 / 0.78f, hdr, duration, 1.6f, false);
     }
 
     // Glowing blob: grows with an expo ease-out while its brightness decays exponentially
     public static void Flash(Vector2 pos, float size, Color hdr, float duration = 0.15f) {
-        if (On) instance.SpawnSprite(instance.haloSprite, pos, size * 0.55f, size, hdr, duration, 0f, true);
+        float comfort = JuiceSettings.Flashes;
+        if (On && comfort > 0f) instance.SpawnSprite(instance.haloSprite, pos, size * 0.55f, size, hdr * comfort, duration, 0f, true);
     }
 
     // A glowing "!" that pops above `target`, bobs gently, and follows it
