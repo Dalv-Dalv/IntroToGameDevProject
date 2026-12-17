@@ -527,8 +527,8 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 ### Utilities / Editor / UI
 - `DebugText.Draw(string text, int size, Color color, TextAnchor anchor)` — call from `OnGUI` only.
 - `DetachOnAwake` — `keepWorldTransform` = true; unparents on Awake.
-- `DynamicsParams` — struct `f` [0.001–12], `z` [0.001–3], `r` [−5–5]; ctor default (2, 0.5, 2). Inspector shows a
-  response graph (`Editor/DynamicsParamsDrawer`).
+- `DynamicsParams` — struct `f` [0.001–12], `z` [0.001–3], `r` [−5–5]; ctor default (2, 0.5, 2). `f` = speed in Hz, `z` = damping
+  (below 1 overshoots), `r` = how strongly it reacts at first. Inspector shows a response graph (`Editor/DynamicsParamsDrawer`).
 - `V2SecondOrderDynamics` / `V3SecondOrderDynamics` — `(f, z, r, x0)`; `Update(dt, x, xd)`; `ChangeParameters(f, z, r)`.
 - `SecondOrderFollower` — `target`, `dynamics` (3, 0.6, 0); smooth-follows in LateUpdate (gameplay camera → ship). Skips frames with `deltaTime` 0 (hitstop).
 - `SquashAndStretch` — `rb`, `deformationMultiplier` 0.05, `maxDeformation` 0.5, `dynamics` (5, 0.25, 0);
@@ -605,7 +605,7 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 | 11 | Gameplay scene needs a run (`LevelBootstrap` reads `PendingNode`, else no layout loads); works in-editor only via `DevBootstrap`. `Fail()`/`Complete()` in any scene end in a scene load after 2 s (EnemyTestScene → MapScene). | Expected; for sandboxes stop Play Mode before 2 s. |
 | 12 | Items/Discard map nodes have no content (marked visited instantly). Run end immediately starts a new run on the map. | Pending design. |
 | 13 | **Editor input focus:** keyboard input only reaches the game while the Game view is focused (also for scripted key presses). | Click the Game view before testing. |
-| 14 | README out of date: hidden interior is at `Y = −500·n` (README says −5000+); the field is `interiorRoot` (README: `interiorCollidersRoot`); `ShipCrashDetector` only fails on `crashLayers` (README: any non-trigger collision). | Update README when convenient. |
+| 14 | ~~README out of date~~ (hidden interior position, `interiorRoot`, wall hits) | **Fixed:** the README covers playing the game, this file covers the wiring. |
 | 15 | Misc: `MovementModule.maxSpeed` is a force scale, not a speed · `PlayerJoinManager.OnPlayerJoined` is a public field (can be overwritten with `=`) · the ship's `ShipCrashDetector` component is named "WeaponConsole" in the prefab (cosmetic) · `PlayerAndSpaceshipSync` strips SpaceshipControllers from the interior copy, but consoles live outside `Interior` (no-op; if a console is ever moved under `Interior`, its collider is destroyed on the live ship and it becomes unusable). | Cleanup candidates. |
 | 16 | **The vision mask needs an active `VisionConeSource`.** No source = no darkness (menus, map, and both test scenes, which keep the ship's `VisibilityCone` off). Empty pixels always count as unseen, so a masked scene also needs a backdrop that fills the view (`Background` in `SampleScene`). | A new ship or vision light needs the component; to turn the dark off in a scene, disable `VisibilityCone` and add a Global Light 2D. |
 | 17 | **Shaders found only by `Shader.Find` are stripped from builds.** `VisionConeMaskFeature.maskShader` references the mask shader directly, and the build log shows it is packed. | Reference shaders through a serialized field or material. |
@@ -620,13 +620,14 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 | 26 | `SampleScene`'s volume profile has Bloom on (1.24 / 0.5 / 0.7), Tonemapping and SplitToning off. MSAA is 2x, set on the **URP asset** (URP ignores the Quality settings value). | Change MSAA on the asset, not in Quality settings. |
 | 27 | Unity 6000.6: `Object.GetInstanceID()` is a compile error and `FindObjectsSortMode` overloads warn. | Key dictionaries by the object; call `FindObjectsByType<T>()`. |
 | 28 | **`ShadowCaster2D` also runs in Edit Mode.** A layout open in Prefab Mode, or loaded by a script with `PrefabUtility.LoadPrefabContents` and never unloaded, casts the shadows of its invisible rocks into the Game view (editor only, never in builds). | Close Prefab Mode before playtesting; always pair `LoadPrefabContents` with `UnloadPrefabContents` in a `finally`. |
+| 29 | **Drop-through doesn't work on the default keyboard layouts.** It needs down + Jump, but Jump is also the up key, so the two cancel and the player jumps. | Ladders work. With a separate Jump key (main menu > Controls) both can be held. |
 
 ### Merge notes for open branches
 Checked on 2026-12-17 with trial merges. In shared scripts our additions sit at the end of each class: **keep both sides**.
 For scenes and prefabs, take one side and redo the smaller change in the editor.
 
 **`feat/level-objectives` (beacons).** Don't accept its layouts as they are: its beacons are placed for the old small levels.
-- Text conflicts: the 5 older `Layout_*` prefabs, `GoalZone`, `LevelDebugKeys`, `GAME_API.md`. Keep our cave layouts and place the beacons again by hand.
+- Text conflicts: the 5 older `Layout_*` prefabs, `GoalZone`, `LevelDebugKeys`, `GAME_API.md`, `README.md`. Keep our cave layouts and place the beacons again by hand.
   `Layout_Cavern` has no beacons yet.
 - `GoalZone`: take its version (the goal stays locked until the objectives are done), but keep the `LevelManager.Instance` null check.
 - **Top-left corner:** `ObjectiveHUD` draws there, and that corner is reserved for the Light counter. One of them has to move.

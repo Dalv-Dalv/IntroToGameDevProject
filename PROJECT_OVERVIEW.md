@@ -6,7 +6,7 @@
 The full loop is playable: main menu → lobby → map → cave levels → boss.
 
 **Related docs:** `FEATURES_README.md` (every feature with a screenshot) · `GAME_API.md` (components, layers, hooks, gotchas, merge notes) ·
-`README.md` (controls, partly out of date).
+`README.md` (how to play, controls).
 
 ---
 
