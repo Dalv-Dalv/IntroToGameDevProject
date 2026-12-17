@@ -65,6 +65,7 @@ public class LevelManager : MonoBehaviour {
     // --- Juice / sandbox hooks ---
     [Tooltip("Test scenes: don't report the result to RunManager (no scene change)")]
     [SerializeField] private bool sandboxMode = false;
+    public bool IsSandbox => sandboxMode;
 
     public static event System.Action<LevelState> AnyStateChanged; // Won or Lost
     public static bool ShowResultText = true;                       // the juice HUD draws its own banners

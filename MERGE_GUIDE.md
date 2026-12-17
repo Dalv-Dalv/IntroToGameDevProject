@@ -18,7 +18,10 @@ This branch combines `feat/juice-and-shield`, `map-and-graphics` and `feat/bette
   `SpaceshipController`, `PlayerMovement`, `PlayerInteract`, `EnemyBrain`, `EnemySpawner`, `HullAttacher`, `LevelManager`,
   `ShipCrashDetector`, `SecondOrderFollower`, `Pickup` (`AnySpawned`, `AnyCollected`) (new members at the end of each class + one-line `?.Invoke`s), `Prefabs/Bullet.prefab`.
 - **Enemies:** `Enemy_Basic`, `Enemy_Chaser`, `DeathPop`, `EnemyHealthBar` and `ChaseAvoidBehavior` come unchanged from `feat/better-enemies`.
-- **Never touched:** `MapScene`, menus, `Player.prefab`, `ShipTurret.prefab`, pickup prefabs, the rest of `Scripts/Pickups`, Light system, Build Settings.
+- **Menus and lobby:** `UI/MainMenu/MainMenu.uxml` + `.uss`, `MainMenuController`, `JoinScreenController` and `PlayerRoster` (an unplugged gamepad no longer throws).
+  The scenes `MainMenu` and `PlayerJoinScreen` are unchanged: their deep-sea stage is spawned at runtime (`Prefabs/Juice/MenuStage`, `LobbyStage`).
+- **New (polish):** `Data/Biomes/**`, `Scripts/Level/CaveBiome`, pause menu, controls hint, combat framing, master limiter. No scene holds any of them.
+- **Never touched:** `MapScene`, the `MainMenu` and `PlayerJoinScreen` scenes, `Player.prefab`, `ShipTurret.prefab`, pickup prefabs, the rest of `Scripts/Pickups`, Light system, Build Settings.
 
 **Open branches that will conflict**
 - `feat/level-objectives`: edits the same 5 `Layout_*` prefabs, `GoalZone`, `LevelBootstrap` and `LevelDebugKeys`, with positions for the
@@ -87,7 +90,9 @@ This branch combines `feat/juice-and-shield`, `map-and-graphics` and `feat/bette
    `enableTurretAimSight`, `enableInteriorReactions`, `enableThreatPings`, `enableGoalArrow`, `enableUnderwaterAmbience` + `ambienceVolume`, `enableSceneFade`,
    `enableLevelBackdrop`, `enableCaveDressing`, `enableSearchlight`, `enableStationHolograms`, `enableDiverCrew`, `enableTurretModels`,
    `enableHullDetail`, `enableHullDamage`, `enableHydroWake`, `enablePickupGlow`, `enableSpeedCamera`, `enableVariedDeaths`,
-   `enableMicroReactions`, `enableMusic` + `musicVolume`, `enableDucking`, `enableLowHullMuffle`.
+   `enableMicroReactions`, `enableMusic` + `musicVolume`, `enableDucking`, `enableLowHullMuffle`, `enableMenuStage`, `enablePauseMenu`,
+   `enableControlsHint`, `enableDepthBiomes` (looks only: Kelp Trench → Crystal Reef → Volcanic Rift by map row) and `enableCombatFraming`
+   (the camera widens up to 16 % and drifts toward hunting enemies).
    The ship, crew, turret and pickup visuals are all attached at runtime: the plain squares and circles you see in the prefabs are only hidden in Play Mode.
    In Play Mode, flip them on the `JuiceRoot` under *DontDestroyOnLoad*; to keep a choice, set it on the prefab.
    `enableSceneFade` also fades **in** the menu and map (`sceneLoaded` only; `RunManager` and the menu code are untouched).
@@ -98,7 +103,7 @@ This branch combines `feat/juice-and-shield`, `map-and-graphics` and `feat/bette
    - **Red-orange means enemy shot** (`JuiceVfx.Danger`, also the tint of `EnemyProjectile_Basic`). Don't use it for players or pickups.
    - **Music:** drop `Calm` / `Combat` (`.ogg`, `.wav`) into `Resources/Juice/Music/` to replace the generated loops. It plays only in scenes with a `LevelManager`.
    - `WeaponFire`: the turn-speed line now goes through `TurnSpeed(...)` (soft start). If a merge conflicts there, keep ours.
-12. **Smoke test** (SampleScene, then MainMenu → Map → Level): shoot, get hit, boost, shield scrape, pulse a shot back, bounce off a wall (hull and shield), win, lose. Expect no console
+12. **Smoke test** (SampleScene, then MainMenu → Map → Level): shoot, get hit, boost, shield scrape, pulse a shot back, bounce off a wall (hull and shield), pause (Esc), Abandon Run, win, lose. Expect no console
    errors, only one AudioListener, and `Time.timeScale == 1` after each result screen.
 
 Sandbox extras: `JuiceTestScene` **F11** plays a ~25 s choreographed showcase of every feature (Shift+F11 also records
