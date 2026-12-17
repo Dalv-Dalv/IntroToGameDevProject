@@ -484,6 +484,8 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - **`CaveBiome`** (ScriptableObject, `Data/Biomes/`, script in `Scripts/Level/`) — the look of a depth zone: water, unseen colour, particles, rock tint and rim, what grows
   (`Kelp`, `Crystal`, `Ember`), cave and ship light colours. `JuiceCoordinator`: `enableDepthBiomes` (**off**; the map row picks one), `previewBiome` (shows one in every level,
   live in Play Mode). Defaults = today's look. `CaveBiome.Switch(biome or null)` changes a running level; `CaveBiome.Look` is never null.
+- **`ChaserVisual`** (Scripts/Prototypes/Creatures): a runtime look for `Enemy_Chaser`, prefab untouched. `JuiceCoordinator.enableChaserLook` (**off**) adds it to every
+  object with a `ChaseAvoidBehavior`, placed or spawned. The jaw opens with `EnemyBrain.HullDistance` and shuts on `ContactDamage.OnHit` for its `Cooldown`.
 - **`MenuStage`** + **`LobbyCards`** (toggle `enableMenuStage`) — the main menu and join screen as a real scene: `Prefabs/Juice/MenuStage` and `LobbyStage`
   (CaveRocks, lights, ship position) are spawned by `JuiceCoordinator`, the scenes themselves are untouched. `static bool Active`. In the lobby the divers run around in the
   ship (`PlayerAndSpaceshipSync`). The join cards (`UI/Juice/Lobby.uxml`) only display `PlayerRoster`; `JoinScreenController.ShowText` = false while they're up.

@@ -18,6 +18,7 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 ## Decisions I need from you
 - **"Return to map" in the pause menu is free.** A crew about to die can just leave. Is that fine, or should it cost something?
 - **Biomes by depth:** they're off. Switch on *Enable Depth Biomes* on `JuiceRoot` if you like them.
+- **The Chaser's new look** is off, because it's a teammate's enemy. Tick *Enable Chaser Look* on `JuiceRoot` and show them.
 - **Does hull damage carry over between levels?** Most balancing waits for that answer (design bible, 2.6).
 
 ---
@@ -44,6 +45,7 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 | Sonar Ping | **Keep** | Gorgeous. Must cost something, or it's free information |
 | Overcharge | **Tweak** | Right idea, the timing needs real players |
 | Weld canister | **Keep** | Ordinary health pack, lovely repair |
+| New look for `Enemy_Chaser` | **Keep** | The only real enemy stops being an orange circle, and its jaw warns before it bites. Off until its owner agrees |
 | Map mockup (sonar chart) | **Keep** | Looks like this game, and the current map doesn't yet |
 | Playtest bot | **Keep** | Run it after every layout change |
 | The Long Descent (test level) | **Tweak** | Needs a crew, at last. Tuned against a bot, probably too hard for two players |

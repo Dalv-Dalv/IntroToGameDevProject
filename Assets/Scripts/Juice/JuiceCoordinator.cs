@@ -133,6 +133,19 @@ public class JuiceCoordinator : MonoBehaviour {
         CaveBiome.Switch(biome);
     }
 
+    [Header("Enemy looks (no prefab is changed)")]
+    [Tooltip("Enemy_Chaser becomes a fish of hot coal whose jaw shows when it's about to bite (ChaserVisual). Off = the orange circle. "
+             + "Switching it on works live, off from the next level")]
+    [SerializeField] bool enableChaserLook = false;
+
+    bool chasersDressed;
+
+    void DressChasers() {
+        chasersDressed = enableChaserLook;
+        if (!enableChaserLook) return;
+        foreach (var chaser in FindObjectsByType<ChaseAvoidBehavior>()) ChaserVisual.Wear(chaser.gameObject);
+    }
+
     [Header("Main menu and join screen")]
     [Tooltip("The real ship, cave and water behind both screens, and the diver cards (MenuStage). Off = the old screens")]
     [SerializeField] bool enableMenuStage = true;
@@ -250,6 +263,7 @@ public class JuiceCoordinator : MonoBehaviour {
     void Update() {
         PushToggles();
         if (previewBiome != shownPreview && LevelManager.Instance != null) ApplyBiome();
+        if (enableChaserLook != chasersDressed && LevelManager.Instance != null) DressChasers();
         // Keep-alive loop: it fades out by itself when the gameplay scene (or the toggle) goes away
         if (Enabled && enableUnderwaterAmbience && (LevelManager.Instance != null || MenuStage.Active)) JuiceAudio.LoopAmbient(Sfx.Ambience, this, ambienceVolume);
     }
@@ -393,6 +407,7 @@ public class JuiceCoordinator : MonoBehaviour {
         foreach (var d in FindObjectsByType<Damageable>()) {
             if (d.gameObject.layer == EnemyLayer) CacheEnemyColor(d.gameObject);
         }
+        DressChasers();
         foreach (var player in FindObjectsByType<PlayerInteract>()) AddCrew(player.gameObject);
         foreach (var pickup in FindObjectsByType<Pickup>()) HandlePickupSpawned(pickup); // placed in the scene
         if (level != null) SpawnHud(level, sandbox);
@@ -706,6 +721,7 @@ public class JuiceCoordinator : MonoBehaviour {
     void HandleSpawned(EnemySpawner spawner, GameObject enemy) {
         if (!Enabled || enemy == null) return;
         CacheEnemyColor(enemy);
+        if (enableChaserLook) ChaserVisual.Wear(enemy);
         Vector2 pos = enemy.transform.position;
         Color glow = GlowColor(enemy);
         JuiceVfx.Ring(pos, 0.3f, 4f, JuiceVfx.Hdr(glow, 3.5f), 0.4f, 0.2f);

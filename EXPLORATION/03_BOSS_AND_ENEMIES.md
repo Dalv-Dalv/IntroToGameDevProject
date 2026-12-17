@@ -97,3 +97,21 @@ and the turrets get different jobs at the same time.
 ### Swapping in real art
 Behavior and looks are separate components. Delete the `…Visual` component, add sprites or a Blender model, done. Keep one `SpriteRenderer` whose
 size and colour match the creature: the hit and death effects scale with it.
+
+---
+
+## A new look for `Enemy_Chaser`
+The only enemy in the real levels is an orange circle. This makes it a fish of hot coal, **without changing the prefab or how it behaves**.
+Before and after: `img/chaser_today.jpg`, `img/chaser_new.jpg`. Close-ups: `img/chaser_states.jpg`.
+
+**Try it:** tick *Enable Chaser Look* on `JuiceRoot` (works live in Play Mode). It's off, because the Chaser belongs to a teammate.
+
+| You see | It means |
+|---|---|
+| Dim, eye half shut | It hasn't noticed you |
+| Bright, fins up | It's hunting you |
+| Jaw opening, throat glowing hot | It's about to bite |
+| Jaw shut and dark | It just bit. Harmless for 0.75 s, the real cooldown of its `ContactDamage` |
+
+12 at once: 133-143 FPS. Hits, deaths and the threat arrows work as before.
+**Keep.** It's the biggest change to how the real levels look for one tick of a box. The collision circle is still 0.6 units, so shots at the tail miss.
