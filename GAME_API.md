@@ -625,6 +625,14 @@ Not in the build. `Spaceship_Juice`, arena walls, all sample enemies and a ring 
 **F1** opens a clickable list of every key. Most useful: F2 hit ship · F3 kill enemies · F4 win · F5 lose · F6 reload ·
 F7 auto-fire · F8 god mode · F10 HP to 25 % · F11 full feature showcase.
 
+### Prototype sandbox: `DeepSeaPrototypesScene`
+Not in the build. One big cave with the ideas from `EXPLORATION/`; code in `Scripts/Prototypes/`, prefabs in `Prefabs/Prototypes/`. Nothing in the real game uses them.
+**F1** lists every command (also buttons) · F2 next zone · digits spawn creatures · F7 auto-fire · F8 god mode · 0 next biome · F6 reload.
+- **Hazards** (drop the prefab into a layout to use it): `Hazard_ThermalVent` (blows along its up axis), `Hazard_Mine`, `Hazard_Current` (flows through its child points),
+  `Hazard_BrittleCrystal` (solid on Default, its `HitZone` child on Enemy takes the shots; resize both box colliders).
+- **Drawing:** `SoftShape` = animated silhouette mesh, `ProtoGlow` = glow sprites and lines. Call `ProtoGlow.Identity(root, color, radius)` on anything on layer 13 without
+  a normal sprite: `JuiceCoordinator` takes hit and death effect colour **and size** from the first `SpriteRenderer` it finds.
+
 ---
 
 ## 6. Static hooks

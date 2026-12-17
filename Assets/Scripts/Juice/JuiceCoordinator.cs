@@ -409,7 +409,7 @@ public class JuiceCoordinator : MonoBehaviour {
         hud.Init(level.Ship != null ? level.Ship.GetComponent<Damageable>() : null);
         if (sandbox) return;
         hud.TrackGoal(level.Ship, FindAnyObjectByType<GoalZone>());
-        bool firstLevel = RunManager.State == null || RunManager.State.visitedNodeIds.Count == 0;
+        bool firstLevel = RunManager.State != null && RunManager.State.visitedNodeIds.Count == 0; // test scenes have no run
         if (firstLevel && enableControlsHint) go.AddComponent<ControlsHint>();
     }
 
