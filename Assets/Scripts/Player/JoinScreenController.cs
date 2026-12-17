@@ -14,7 +14,13 @@ public class JoinScreenController : MonoBehaviour {
         }
     }
 
+    public static bool ShowText = true; // LobbyCards draws its own
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => ShowText = true;
+
     void OnGUI() {
+        if (!ShowText) return;
         string text = "Press Start / Space / Enter / RShift / NumpadEnter to join\n\n";
         for (int i = 0; i < PlayerRoster.Count; i++) {
             text += $"Player {i + 1}: {PlayerRoster.Entries[i].controlScheme}\n";

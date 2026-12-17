@@ -4,18 +4,18 @@
         <ui:VisualElement name="backdrop" class="fill" picking-mode="Ignore" />
 
         <ui:VisualElement name="home" class="fill page">
-            <ui:Label text="LUMENS" class="title" />
+            <ui:Label name="title" text="LUMENS" class="title" />
             <ui:Label text="IN A DANGEROUS SPACE" class="subtitle" />
             <ui:VisualElement class="menu">
-                <ui:Button name="play" text="Play" class="menu-item" />
-                <ui:Button name="controls" text="Controls" class="menu-item" />
-                <ui:Button name="quit" text="Quit" class="menu-item" />
+                <ui:Button name="play" text="PLAY" class="menu-item" />
+                <ui:Button name="controls" text="CONTROLS" class="menu-item" />
+                <ui:Button name="quit" text="QUIT" class="menu-item" />
             </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="settings" class="fill page hidden">
             <ui:VisualElement class="panel">
-                <ui:Label text="Controls" class="page-title" />
+                <ui:Label text="CONTROLS" class="page-title" />
                 <ui:VisualElement name="profiles" class="tabs" />
                 <ui:VisualElement name="bindings" />
                 <ui:Label name="status" class="status" />

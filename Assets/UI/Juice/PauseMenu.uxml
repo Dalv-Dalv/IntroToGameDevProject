@@ -1,0 +1,65 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="PauseMenu.uss" />
+    <ui:VisualElement name="pause" class="pause pause--closed">
+        <ui:VisualElement name="card" class="pause-card">
+            <ui:Label text="PAUSED" class="pause-title" />
+            <ui:Label name="who" text="" class="pause-who" />
+            <ui:VisualElement class="pause-rule" />
+            <ui:Button name="resume" text="RESUME" class="pause-item" />
+            <ui:Button name="restart" text="RESTART LEVEL" class="pause-item" />
+            <ui:VisualElement class="pause-rule" />
+            <ui:VisualElement name="master" class="volume">
+                <ui:Label text="MASTER" class="volume__name" />
+                <ui:VisualElement class="volume__track">
+                    <ui:VisualElement class="volume__fill" picking-mode="Ignore" />
+                    <ui:VisualElement class="volume__knob" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label text="100" class="volume__value" />
+            </ui:VisualElement>
+            <ui:VisualElement name="effects" class="volume">
+                <ui:Label text="EFFECTS" class="volume__name" />
+                <ui:VisualElement class="volume__track">
+                    <ui:VisualElement class="volume__fill" picking-mode="Ignore" />
+                    <ui:VisualElement class="volume__knob" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label text="100" class="volume__value" />
+            </ui:VisualElement>
+            <ui:VisualElement name="music" class="volume">
+                <ui:Label text="MUSIC" class="volume__name" />
+                <ui:VisualElement class="volume__track">
+                    <ui:VisualElement class="volume__fill" picking-mode="Ignore" />
+                    <ui:VisualElement class="volume__knob" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label text="100" class="volume__value" />
+            </ui:VisualElement>
+            <ui:VisualElement class="pause-rule" />
+            <ui:VisualElement name="shake" class="volume">
+                <ui:Label text="SHAKE" class="volume__name" />
+                <ui:VisualElement class="volume__track">
+                    <ui:VisualElement class="volume__fill" picking-mode="Ignore" />
+                    <ui:VisualElement class="volume__knob" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label text="100" class="volume__value" />
+            </ui:VisualElement>
+            <ui:VisualElement name="flashes" class="volume">
+                <ui:Label text="FLASHES" class="volume__name" />
+                <ui:VisualElement class="volume__track">
+                    <ui:VisualElement class="volume__fill" picking-mode="Ignore" />
+                    <ui:VisualElement class="volume__knob" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label text="100" class="volume__value" />
+            </ui:VisualElement>
+            <ui:VisualElement name="rumble" class="volume">
+                <ui:Label text="RUMBLE" class="volume__name" />
+                <ui:VisualElement class="volume__track">
+                    <ui:VisualElement class="volume__fill" picking-mode="Ignore" />
+                    <ui:VisualElement class="volume__knob" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label text="100" class="volume__value" />
+            </ui:VisualElement>
+            <ui:VisualElement class="pause-rule" />
+            <ui:Button name="abandon" text="ABANDON RUN" class="pause-item" />
+            <ui:Button name="quit" text="QUIT TO MAIN MENU" class="pause-item" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

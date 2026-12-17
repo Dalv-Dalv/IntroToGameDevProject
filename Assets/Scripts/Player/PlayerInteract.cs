@@ -101,4 +101,26 @@ public class PlayerInteract : MonoBehaviour {
             if (playerMovement != null) playerMovement.SetUsingModule(false);
         }
     }
+
+    // --- Juice hooks ---
+    public PlayerInput Input => playerInput;
+    public SpaceshipController CurrentModule => currentModule;
+
+    // Nearest free console in range while not operating one (same rules as Interact); null otherwise
+    public SpaceshipController Focus {
+        get {
+            if (currentModule != null) return null;
+            SpaceshipController best = null;
+            float bestDistance = Mathf.Infinity;
+            foreach (Collider2D hit in Physics2D.OverlapCircleAll(transform.position, interactRadius, interactableLayer)) {
+                if (!hit.TryGetComponent(out SpaceshipController module) || !module.enabled || module.IsOccupied) continue;
+                float distance = Vector2.Distance(transform.position, hit.transform.position);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = module;
+                }
+            }
+            return best;
+        }
+    }
 }

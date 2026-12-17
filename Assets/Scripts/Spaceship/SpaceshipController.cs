@@ -54,6 +54,7 @@ public class SpaceshipController : MonoBehaviour {
         }
 
         OnOperatorEntered(player);
+        AnyOccupied?.Invoke(this, player);
         return true;
     }
 
@@ -63,6 +64,7 @@ public class SpaceshipController : MonoBehaviour {
         PlayerInteract previousOperator = CurrentOperator;
         CurrentOperator = null;
         OnOperatorExited(previousOperator);
+        AnyReleased?.Invoke(this, previousOperator);
     }
 
     public virtual void SetMoveInput(Vector2 directionalInput) {
@@ -75,5 +77,17 @@ public class SpaceshipController : MonoBehaviour {
     protected virtual void OnOperatorExited(PlayerInteract player) {
         spaceshipController?.SetMoveInput(Vector2.zero);
         spaceshipController?.SetInteractInput(false);
+    }
+
+    // --- Juice hooks ---
+    public static event System.Action<SpaceshipController, PlayerInteract> AnyOccupied;
+    public static event System.Action<SpaceshipController, PlayerInteract> AnyReleased;
+
+    public SpaceshipModule Module => spaceshipController;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJuiceHooks() {
+        AnyOccupied = null;
+        AnyReleased = null;
     }
 }

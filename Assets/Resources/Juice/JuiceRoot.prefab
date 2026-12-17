@@ -1,0 +1,196 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &8379254675414327739
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5599613808676565292}
+  - component: {fileID: 8449249235126035331}
+  - component: {fileID: 3288749445321418811}
+  - component: {fileID: 5801969675257937029}
+  - component: {fileID: 4694523987923959838}
+  - component: {fileID: 3807421162617855252}
+  - component: {fileID: 5331438002823115702}
+  m_Layer: 0
+  m_Name: JuiceRoot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5599613808676565292
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8379254675414327739}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8449249235126035331
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8379254675414327739}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6612f81c4edf6a04da351d9787a2a8a4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::JuiceCoordinator
+  enableBoost: 1
+  enableShieldPulse: 1
+  enableConsoleTether: 1
+  enablePlayerColoredModules: 1
+  enableTurretAimSight: 1
+  enableInteriorReactions: 1
+  enableThreatPings: 1
+  enableGoalArrow: 1
+  enableUnderwaterAmbience: 1
+  ambienceVolume: 0.12
+  enableSceneFade: 1
+  enableLevelBackdrop: 1
+  enableCaveDressing: 1
+  enableSearchlight: 1
+  enableStationHolograms: 1
+  enableDiverCrew: 1
+  enableTurretModels: 1
+  enableHullDetail: 1
+  enableHullDamage: 1
+  enableHydroWake: 1
+  enablePickupGlow: 1
+  hullSprites:
+    plating: {fileID: 21300000, guid: eb4a8f486edd652499f252bdb7a6365d, type: 3}
+    rim: {fileID: 21300000, guid: 96fedcf9a4ae65e47941cb67f8b936ed, type: 3}
+    lights: {fileID: 21300000, guid: 3b7195ba4100f5a4b8d8f684225c73ca, type: 3}
+    cabin: {fileID: 21300000, guid: b8bd861e458c70d428588abc6f0c2a64, type: 3}
+    glass: {fileID: 21300000, guid: 837b0914dcdec0049b12adfa0b72ffc4, type: 3}
+    cracks:
+    - {fileID: 21300000, guid: 9916c654456f979458614558d63879c8, type: 3}
+    - {fileID: 21300000, guid: 11f1f0d4d37fdb14a9569f69d4466353, type: 3}
+    - {fileID: 21300000, guid: 8a823aa4996daea4691bc710fc814b00, type: 3}
+  enableSpeedCamera: 1
+  enableVariedDeaths: 1
+  enableMicroReactions: 1
+  enableMusic: 1
+  musicVolume: 0.35
+  enableDucking: 1
+  enableLowHullMuffle: 1
+  enableCombatFraming: 1
+  enableDepthBiomes: 1
+  previewBiome: {fileID: 0}
+  depthBiomes:
+  - {fileID: 11400000, guid: 45ace37be4e45b14a8f76a36540f531d, type: 2}
+  - {fileID: 11400000, guid: a6de021dc079b94408bd2802a682cabd, type: 2}
+  - {fileID: 11400000, guid: c7cc3452b1bb90d4da7c3eb9e323306d, type: 2}
+  enableMenuStage: 1
+  menuStage: {fileID: 8783561833949128619, guid: 099401b5c073c1041a34724e246c25df, type: 3}
+  lobbyStage: {fileID: 3032516653988228, guid: faed79fc5214fd14ebe81ea016ab03ac, type: 3}
+  enablePauseMenu: 1
+  enableControlsHint: 1
+  pauseLayout: {fileID: 9197481963319205126, guid: 8667f49b1d48f5041ab628d069356030, type: 3}
+  enemyWindup: 0.35
+  boltGlow: 3
+  shipTrailTime: 0.08
+  enemyTrailTime: 0.18
+  shipTrailWidth: 0.55
+  enemyTrailWidth: 0.6
+  enableAmbientParticles: 1
+  hudLayout: {fileID: 9197481963319205126, guid: 60f879188357cf14a9feb1e7d45ddfde, type: 3}
+  hudPanel: {fileID: 11400000, guid: d340d8bd1cd4c3842afe2f07aaa86847, type: 2}
+  winSlowMo: 0.3
+  loseSlowMo: 0.2
+--- !u!114 &3288749445321418811
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8379254675414327739}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7aad8c8dcda12534c9bfdaf9c556547f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::JuiceTime
+  hitstopMinGap: 0.1
+--- !u!114 &5801969675257937029
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8379254675414327739}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e63a369346bf6ee40a6ed7a2501c53ec, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::JuiceAudio
+  masterVolume: 0.8
+  voiceCount: 28
+  maxVoicesPerSfx: 4
+  sfxCooldown: 0.03
+  stereoWidth: 0.6
+  overrides: []
+--- !u!114 &4694523987923959838
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8379254675414327739}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9edcd63fdfa0c24e943ba910fa8f681, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::JuiceVfx
+  glowMaterial: {fileID: 2100000, guid: b601e6f64bf39d546ac109e9b899dadd, type: 2}
+  alphaMaterial: {fileID: 2100000, guid: 9c6142f92847885459ea3b8ff230e19b, type: 2}
+  spriteMaterial: {fileID: 2100000, guid: 9dfc825aed78fcd4ba02077103263b40, type: 2}
+  circleSprite: {fileID: -2413806693520163455, guid: a86470a33a6bf42c4b3595704624658b, type: 3}
+  squareSprite: {fileID: 7482667652216324306, guid: 311925a002f4447b3a28927169b83ea6, type: 3}
+  sortingOrder: 50
+  shipSortingOrder: 5
+  sparkGlow: 2.6
+  moteGlow: 2
+  bubbleGlow: 1.8
+--- !u!114 &3807421162617855252
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8379254675414327739}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3aefcd0b6cf15594fa0a0088398b203c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::JuiceRumble
+--- !u!114 &5331438002823115702
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8379254675414327739}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d36df30473f60ae4da058df526950cb3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::JuiceMusic
+  calmLevel: 1
+  combatLevel: 0.9
+  calmInCombat: 0.55
+  combatFadeIn: 1.5
+  combatFadeOut: 5
+  combatHold: 3.5

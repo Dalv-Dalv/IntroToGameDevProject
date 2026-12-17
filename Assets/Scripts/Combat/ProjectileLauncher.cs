@@ -33,6 +33,7 @@ public class ProjectileLauncher : MonoBehaviour {
     public bool TryFire(Vector2 direction) {
         if (projectilePrefab == null || !IsReady || !LevelGate.IsPlaying) return false;
         if (direction.sqrMagnitude < 0.0001f) return false;
+        if (StartOrUpdateWindup(direction)) return false; // telegraph first; the shot leaves when it ends
 
         Vector2 dir = direction.normalized;
         if (spreadDegrees > 0f) dir = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(-spreadDegrees, spreadDegrees)) * dir;
@@ -44,5 +45,47 @@ public class ProjectileLauncher : MonoBehaviour {
         nextFireTime = Time.time + cooldown;
         OnFired?.Invoke(shot);
         return true;
+    }
+
+    // --- Wind-up telegraph (juice hook). < 0 = use DefaultWindup (0 unless the juice system sets it) ---
+    [SerializeField] private float windup = -1f;
+
+    public static float DefaultWindup = 0f;
+    public static event Action<ProjectileLauncher, float> AnyWindup; // launcher, duration
+
+    public float Windup => windup >= 0f ? windup : DefaultWindup;
+    public bool IsWindingUp => windupEndTime > 0f;
+
+    private float windupEndTime;
+    private Vector2 windupDirection;
+    private bool firingAfterWindup;
+
+    // True while the shot is held back (wind-up just started or still running)
+    private bool StartOrUpdateWindup(Vector2 direction) {
+        if (firingAfterWindup || Windup <= 0f) return false;
+        windupDirection = direction;
+        if (windupEndTime > 0f) return true;
+        windupEndTime = Time.time + Windup;
+        AnyWindup?.Invoke(this, Windup);
+        return true;
+    }
+
+    void Update() {
+        if (windupEndTime <= 0f || Time.time < windupEndTime) return;
+        windupEndTime = 0f;
+        if (!LevelGate.IsPlaying) return;
+        firingAfterWindup = true;
+        TryFire(windupDirection);
+        firingAfterWindup = false;
+    }
+
+    void OnDisable() {
+        windupEndTime = 0f;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJuiceHooks() {
+        DefaultWindup = 0f;
+        AnyWindup = null;
     }
 }

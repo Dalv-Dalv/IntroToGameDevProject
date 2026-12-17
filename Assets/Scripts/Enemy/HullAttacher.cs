@@ -76,7 +76,9 @@ public class HullAttacher : MonoBehaviour {
         rb.position = spot;
         transform.position = spot;
 
+        if (!attachedRegistry.Contains(this)) attachedRegistry.Add(this);
         OnAttached?.Invoke();
+        AnyAttached?.Invoke(this);
         return true;
     }
 
@@ -85,6 +87,7 @@ public class HullAttacher : MonoBehaviour {
         var ship = AttachedShip;
         IsAttached = false;
         AttachedShip = null;
+        attachedRegistry.Remove(this);
 
         for (int i = 0; i < colliders.Length; i++) colliders[i].isTrigger = wasTrigger[i];
         rb.bodyType = prevBodyType;
@@ -97,6 +100,7 @@ public class HullAttacher : MonoBehaviour {
         }
 
         OnDetached?.Invoke();
+        AnyDetached?.Invoke(this, detachingByShield);
     }
 
     void FixedUpdate() {
@@ -205,5 +209,35 @@ public class HullAttacher : MonoBehaviour {
         if (!IsAttached || AttachedShip == null) return;
         Gizmos.color = Color.cyan;
         Gizmos.DrawLine(AttachedShip.position, LocalToShip(AttachedShip, LocalAnchor));
+    }
+
+    // --- Shield + juice hooks ---
+    public static event Action<HullAttacher> AnyAttached;
+    public static event Action<HullAttacher, bool> AnyDetached; // attacher, knocked off by a shield
+
+    // Every currently attached HullAttacher (all ships). Removed on Detach and on disable/destroy
+    public static IReadOnlyList<HullAttacher> Attached => attachedRegistry;
+    private static readonly List<HullAttacher> attachedRegistry = new List<HullAttacher>();
+    private bool detachingByShield;
+
+    // Knocked off by a shield: detach, fling with this velocity, and keep steering paused so it doesn't re-latch at once
+    public void ForceDetach(Vector2 velocity, float steeringPause) {
+        if (!IsAttached) return;
+        detachingByShield = true;
+        Detach();
+        detachingByShield = false;
+        if (rb.bodyType == RigidbodyType2D.Dynamic) rb.linearVelocity = velocity;
+        if (mover != null && steeringPause > 0f) mover.PauseSteering(steeringPause);
+    }
+
+    void OnDisable() {
+        attachedRegistry.Remove(this);
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJuiceHooks() {
+        attachedRegistry.Clear();
+        AnyAttached = null;
+        AnyDetached = null;
     }
 }

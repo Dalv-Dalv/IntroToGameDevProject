@@ -104,9 +104,22 @@ public class Pickup : MonoBehaviour {
         float accepted = receiver.Receive(resourceType, amount);
         if (accepted <= 0f) return;
 
+        AnyCollected?.Invoke(this, accepted);
         amount -= accepted; // partial accept leaves the rest in the pickup
         if (amount > 0.0001f) return;
         amount = 0f;
         Destroy(gameObject);
+    }
+
+    // --- Juice hooks ---
+    public static event System.Action<Pickup> AnySpawned;
+    public static event System.Action<Pickup, float> AnyCollected; // amount the ship accepted, before Destroy
+
+    void OnEnable() => AnySpawned?.Invoke(this);
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJuiceHooks() {
+        AnySpawned = null;
+        AnyCollected = null;
     }
 }

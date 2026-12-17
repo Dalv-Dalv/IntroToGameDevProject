@@ -9,7 +9,13 @@ public class LevelBootstrap : MonoBehaviour {
     private string levelName;
 
     void Awake() {
-        var level = RunManager.State.PendingNode.level;
+        // The scene was opened directly, not from the map
+        var level = RunManager.State?.PendingNode?.level;
+        if (level == null) {
+            Debug.LogWarning("No level picked on the map, so no layout is loaded.", this);
+            return;
+        }
+
         var layout = Instantiate(level.layoutPrefab).GetComponent<LevelLayout>();
 
         // Move the ship before the physics run
@@ -20,7 +26,7 @@ public class LevelBootstrap : MonoBehaviour {
     }
 
     void OnGUI() {
-        if (Time.timeSinceLevelLoad > nameShowTime) return;
+        if (levelName == null || Time.timeSinceLevelLoad > nameShowTime) return;
 
         DebugText.Draw(levelName, 36, Color.white, TextAnchor.UpperCenter);
     }

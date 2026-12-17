@@ -73,6 +73,7 @@ public class PlayerMovement : MonoBehaviour {
 
         EvaluateGround(out bool onSolidGround, out bool onOneWayPlatform);
         isGrounded = (onSolidGround || onOneWayPlatform) && rb.linearVelocityY <= 0.1f;
+        TrackLandingForJuice();
 
         Collider2D ladderCollider = GetLadderCollider();
         bool touchingLadder = ladderCollider;
@@ -189,6 +190,7 @@ public class PlayerMovement : MonoBehaviour {
     void ExecuteJump() {
         rb.linearVelocity = new Vector2(rb.linearVelocityX, jumpForce);
         hasJumped = true;
+        AnyJumped?.Invoke(this);
         jumpBufferCounter = 0f;
         hangCounter = -1f;
     }
@@ -396,5 +398,29 @@ public class PlayerMovement : MonoBehaviour {
         Vector3 localOffset = groundCheck.localPosition;
         groundCheck.SetParent(proxyRb.transform, false);
         groundCheck.localPosition = localOffset;
+    }
+
+    // --- Juice hooks (raised by the component on the visual player; never use the proxy body's position for effects) ---
+    public static event System.Action<PlayerMovement> AnyJumped;
+    public static event System.Action<PlayerMovement, float> AnyLanded; // fall speed at touchdown
+
+    public bool IsGrounded => isGrounded;
+    public bool IsClimbing => isClimbing;
+    public float MoveInputX => moveInput.x;
+
+    bool wasGroundedForJuice = true;
+    float fallSpeedForJuice;
+
+    void TrackLandingForJuice() {
+        if (!isGrounded) fallSpeedForJuice = Mathf.Max(fallSpeedForJuice, -rb.linearVelocityY);
+        else if (!wasGroundedForJuice && !isClimbing) AnyLanded?.Invoke(this, fallSpeedForJuice);
+        if (isGrounded) fallSpeedForJuice = 0f;
+        wasGroundedForJuice = isGrounded;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJuiceHooks() {
+        AnyJumped = null;
+        AnyLanded = null;
     }
 }

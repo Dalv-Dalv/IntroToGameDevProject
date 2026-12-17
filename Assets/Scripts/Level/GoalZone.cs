@@ -8,6 +8,6 @@ public class GoalZone : MonoBehaviour {
 
     void OnTriggerEnter2D(Collider2D other) {
         var level = LevelManager.Instance;
-        if (other.attachedRigidbody == level.Ship) level.Complete();
+        if (level != null && other.attachedRigidbody == level.Ship) level.Complete();
     }
 }

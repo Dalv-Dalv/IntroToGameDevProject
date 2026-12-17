@@ -47,6 +47,7 @@ public class Projectile : MonoBehaviour {
             transform.rotation = Quaternion.Euler(0f, 0f, angle);
             rb.rotation = angle;
         }
+        AnyLaunched?.Invoke(this);
     }
 
     void FixedUpdate() {
@@ -54,6 +55,7 @@ public class Projectile : MonoBehaviour {
 
         age += Time.fixedDeltaTime;
         if (age >= lifetime) {
+            AnyExpired?.Invoke(this);
             Destroy(gameObject);
             return;
         }
@@ -86,6 +88,45 @@ public class Projectile : MonoBehaviour {
     private void Impact(Collider2D other) {
         spent = true;
         OnImpact?.Invoke(this, other);
+        AnyImpact?.Invoke(this, other);
         Destroy(gameObject);
+    }
+
+    // --- Shield + juice hooks ---
+    public static event Action<Projectile> AnyLaunched;
+    public static event Action<Projectile, Collider2D> AnyImpact;  // hit, wall, or blocked
+    public static event Action<Projectile, Collider2D> AnyBlocked; // stopped by a shield (also raises the impact events)
+    public static event Action<Projectile> AnyExpired;             // lifetime ran out
+
+    public bool IsSpent => spent;
+
+    // A shield (or anything else) stops this shot without it dealing damage
+    public void Block(Collider2D by) {
+        if (spent) return;
+        AnyBlocked?.Invoke(this, by);
+        Impact(by);
+    }
+
+    // Bounce this shot back: it flies along newDir as newOwner's shot, on newLayer, hurting newHitLayers instead
+    public void Reflect(Vector2 newDir, GameObject newOwner, int newLayer, LayerMask newHitLayers, float speedMultiplier = 1.25f) {
+        if (spent || newDir.sqrMagnitude < 0.0001f) return;
+        float oldSpeed = velocity.sqrMagnitude > 0.0001f ? velocity.magnitude : speed;
+        velocity = newDir.normalized * (oldSpeed * speedMultiplier);
+        Owner = newOwner;
+        hitLayers = newHitLayers;
+        gameObject.layer = newLayer;
+        age = 0f;
+        if (!rotateToDirection) return;
+        float angle = Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg;
+        transform.rotation = Quaternion.Euler(0f, 0f, angle);
+        rb.rotation = angle;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJuiceHooks() {
+        AnyLaunched = null;
+        AnyImpact = null;
+        AnyBlocked = null;
+        AnyExpired = null;
     }
 }
