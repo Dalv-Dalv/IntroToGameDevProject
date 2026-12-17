@@ -7,8 +7,8 @@ using UnityEngine.SceneManagement;
 // - Soft procedural textures: glow halo, bubble (bright rim, clear center, highlight), soft ring, wispy murk,
 //   capsule, soft line profile.
 // - Persistent ParticleSystems fired with Emit (no Instantiate per burst): water-dragged sparks, drifting
-//   plankton motes, rising wobbling bubbles, debris chunks, murk puffs; plus a ship-space emitter for dust
-//   inside the moving hull.
+//   plankton motes, rising wobbling bubbles, debris chunks, murk puffs, soft jet wake; plus a ship-space emitter for
+//   dust inside the moving hull.
 // - Pooled rings (thin LineRenderer + soft glow sprite), flashes, and "!" alerts.
 // - Composites layer everything automatically: Impact, Explosion (the hull), Death (enemies, in 3 beats).
 // Particle/line vertex colors are LDR, so their glow comes from the material intensity; sprite tints can be HDR.
@@ -46,10 +46,10 @@ public class JuiceVfx : MonoBehaviour {
 
     readonly List<Object> owned = new();
     readonly Dictionary<int, Material> lineMats = new();
-    Sprite haloSprite, bubbleSprite, softRingSprite, capsuleSprite;
+    Sprite haloSprite, bubbleSprite, softRingSprite, capsuleSprite, jetSprite;
     Texture2D haloTex, bubbleTex, murkTex, lineTex;
     Material lineMat, shipDustMat;
-    ParticleSystem sparks, motes, bubbles, debris, murk;
+    ParticleSystem sparks, motes, bubbles, debris, murk, wake;
     ParticleSystem shipDust, shipSparks;
     Transform shipDustOwner, shipSparksOwner;
     Material shipSparkMat;
@@ -71,11 +71,12 @@ public class JuiceVfx : MonoBehaviour {
     public static Sprite BubbleSprite => instance != null ? instance.bubbleSprite : null;
     public static Sprite SoftRingSprite => instance != null ? instance.softRingSprite : null;
     public static Sprite CapsuleSprite => instance != null ? instance.capsuleSprite : null;
+    public static Sprite JetSprite => instance != null ? instance.jetSprite : null; // plume, 1 unit long, pivot at the nozzle, points up
     public static Texture2D HaloTexture => instance != null ? instance.haloTex : null;
     public static Texture2D BubbleTexture => instance != null ? instance.bubbleTex : null;
     public static int EffectSortingOrder => instance != null ? instance.sortingOrder : 50;
 
-    public enum Layer { Sparks, Motes, Bubbles, Debris, Murk }
+    public enum Layer { Sparks, Motes, Bubbles, Debris, Murk, Wake }
 
     // Additive glow material with the soft line profile (for LineRenderers / TrailRenderers). Vertex colors are LDR,
     // so `intensity` (the HDR multiplier) lives in the material; one shared instance per intensity.
@@ -265,7 +266,7 @@ public class JuiceVfx : MonoBehaviour {
         if (!On) return;
         var ps = layer switch {
             Layer.Sparks => instance.sparks, Layer.Motes => instance.motes, Layer.Bubbles => instance.bubbles,
-            Layer.Debris => instance.debris, _ => instance.murk,
+            Layer.Debris => instance.debris, Layer.Wake => instance.wake, _ => instance.murk,
         };
         instance.EmitCone(ps, pos, dir, spreadDeg, count, speed, color, size, life, layer == Layer.Debris || layer == Layer.Murk);
     }
@@ -361,6 +362,9 @@ public class JuiceVfx : MonoBehaviour {
             size: Curve((0f, 1f), (1f, 0.3f)), alpha: Fade((0f, 1f), (0.7f, 1f), (1f, 0f)));
         murk = BuildSystem("Murk", Mat(alphaMaterial, murkTex, 1f), stretched: false, drag: 2f, noise: 0.8f, order: sortingOrder - 2,
             size: Curve((0f, 0.5f), (1f, 1.8f)), alpha: Fade((0f, 0f), (0.15f, 1f), (1f, 0f)));
+        // Soft streaks of disturbed water behind the jets. Under the hull, and stretched along their own motion
+        wake = BuildSystem("Wake", Mat(glowMaterial, haloTex, 1f), stretched: true, drag: 2.2f, noise: 0.9f, order: -3,
+            size: Curve((0f, 0.45f), (0.4f, 1.1f), (1f, 1.9f)), alpha: Fade((0f, 0f), (0.12f, 1f), (0.45f, 0.5f), (1f, 0f)));
         shipDustMat = Mat(alphaMaterial, haloTex, 1f);
         shipSparkMat = Mat(glowMaterial, haloTex, sparkGlow);
 
@@ -376,7 +380,7 @@ public class JuiceVfx : MonoBehaviour {
     void OnSceneLoaded(Scene scene, LoadSceneMode mode) => Clear();
 
     void Clear() {
-        foreach (var ps in new[] { sparks, motes, bubbles, debris, murk }) ps.Clear();
+        foreach (var ps in new[] { sparks, motes, bubbles, debris, murk, wake }) ps.Clear();
         foreach (var r in rings) r.line.gameObject.SetActive(false);
         foreach (var s in sprites) s.sprite.gameObject.SetActive(false);
         foreach (var a in alerts) a.root.gameObject.SetActive(false);
@@ -423,6 +427,12 @@ public class JuiceVfx : MonoBehaviour {
             float d = Mathf.Sqrt(Sq(Mathf.Max(dx, 0f)) + Sq(Mathf.Max(dy, 0f))) + Mathf.Min(Mathf.Max(dx, dy), 0f) - 0.2f;
             return Mathf.Clamp01(0.5f - d * 12f);
         });
+        // A water jet: narrow and bright at the nozzle (v = -1), widening and melting away toward the tip
+        var jetTex = Tex("JuiceJet", 128, (u, v) => {
+            float t = (v + 1f) * 0.5f, width = Mathf.Lerp(0.2f, 0.62f, Mathf.Pow(t, 0.7f));
+            float along = Mathf.SmoothStep(0f, 1f, t * 14f) * Mathf.Pow(1f - t, 1.4f);
+            return Mathf.Exp(-Sq(u / width) * 2.6f) * along * Mathf.Clamp01((1f - Mathf.Abs(u)) * 5f);
+        });
         lineTex = new Texture2D(4, 64, TextureFormat.RGBA32, false) { name = "JuiceLineProfile", wrapMode = TextureWrapMode.Clamp };
         var px = new Color32[4 * 64];
         for (int y = 0; y < 64; y++) {
@@ -438,6 +448,7 @@ public class JuiceVfx : MonoBehaviour {
         bubbleSprite = MakeSprite(bubbleTex);
         softRingSprite = MakeSprite(ringTex);
         capsuleSprite = MakeSprite(capsuleTex);
+        jetSprite = MakeSprite(jetTex, 0f);
     }
 
     static float Sq(float x) => x * x;
@@ -458,8 +469,8 @@ public class JuiceVfx : MonoBehaviour {
         return tex;
     }
 
-    Sprite MakeSprite(Texture2D tex) {
-        var s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width);
+    Sprite MakeSprite(Texture2D tex, float pivotY = 0.5f) {
+        var s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, pivotY), tex.width, 0, SpriteMeshType.FullRect);
         s.name = tex.name;
         owned.Add(s);
         return s;

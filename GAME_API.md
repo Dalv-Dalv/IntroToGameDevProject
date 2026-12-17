@@ -353,7 +353,7 @@ plus `CabinLight` (style 0, warm, no shadows, radius 9.2 = inside the hull), `Se
 here, not on a scene instance. Hull, cabin and console tints are neutral, so the warm light shows.
 
 **`ShipSearchlight`** (RC Light2D, on `Searchlight`) — beam on the hull that swings toward the steering direction. **Looks only** (style 0):
-it doesn't change what the crew can see. Inspector: `power` 1 · `mountRadius` 9.4 · `turnTime` 0.35 · `fadeSpeed` 3.
+it doesn't change what the crew can see, and it casts no shadows (`VisibilityCone` and `Light` do). Inspector: `power` 1 · `mountRadius` 9.4 · `turnTime` 0.35 · `fadeSpeed` 3.
 API: **`float Power` (0–1)**, for the Light storage to drive · `static bool BeamEnabled` (set by `JuiceCoordinator`).
 
 **`Prefabs/Juice/Spaceship_Juice`** — the ship to use in levels: a **variant** of `Spaceship.prefab` that adds `Damageable`
@@ -598,9 +598,10 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 | 22 | **The press that grabs a console is still held** when its module first sees `currentInteractInput`. | Ignore that press, as `MovementModule` and `ShieldModule` do. |
 | 23 | **Time scale:** hitstop and slow-mo change `Time.timeScale`, so `deltaTime` can be 0. | Never divide by `deltaTime` unguarded; UI and camera effects use unscaled time. Don't write `timeScale` outside `JuiceTime`. |
 | 24 | **LateUpdate order:** follower (0) → `JuiceCamera` (1000) → `ParallaxLayer2D` (1050) → `JuiceAbyss` (1100). | Scripts that need the final camera position run after 1000. |
-| 25 | **Sorting:** cave `Background` −95, water backdrop −90 to −86, ambient particles −78 to −76 (−98 to −96 in `JuiceTestScene`), plants −11, `CaveRock` −10, rock edges −9, jet wake −1, hull and its overlays 0–1, ladders, consoles and turrets 2, crew 3 (one `SortingGroup` each), cabin glass 4, effects about 50. Layers with the same order are stacked by a small z step. | Keep new backgrounds at −95 or below. |
+| 25 | **Sorting:** cave `Background` −95, water backdrop −90 to −86, ambient particles −78 to −76 (−98 to −96 in `JuiceTestScene`), plants −11, `CaveRock` −10, rock edges −9, jet wake −3, jet plumes −2, nozzles −1, hull and its overlays 0–1, ladders, consoles and turrets 2, crew 3 (one `SortingGroup` each), cabin glass 4, effects about 50. Layers with the same order are stacked by a small z step. | Keep new backgrounds at −95 or below. |
 | 26 | `SampleScene`'s volume profile has Bloom on (1.24 / 0.5 / 0.7), Tonemapping and SplitToning off. MSAA is 2x, set on the **URP asset** (URP ignores the Quality settings value). | Change MSAA on the asset, not in Quality settings. |
 | 27 | Unity 6000.6: `Object.GetInstanceID()` is a compile error and `FindObjectsSortMode` overloads warn. | Key dictionaries by the object; call `FindObjectsByType<T>()`. |
+| 28 | **`ShadowCaster2D` also runs in Edit Mode.** A layout open in Prefab Mode, or loaded by a script with `PrefabUtility.LoadPrefabContents` and never unloaded, casts the shadows of its invisible rocks into the Game view (editor only, never in builds). | Close Prefab Mode before playtesting; always pair `LoadPrefabContents` with `UnloadPrefabContents` in a `finally`. |
 
 ### Test sandbox: `EnemyTestScene`
 Not in the build. Its ship instance has **scene-only** overrides (Spaceship.prefab is untouched): Damageable (100 HP,

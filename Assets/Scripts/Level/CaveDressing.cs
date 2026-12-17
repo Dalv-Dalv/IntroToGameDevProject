@@ -259,17 +259,20 @@ public class CaveDressing : MonoBehaviour {
         var verts = new List<Vector3>();
         var data = new List<Vector4>();
         var ups = new List<Vector2>();
+        var before = new List<Vector4>();
+        var after = new List<Vector4>();
         var tris = new List<int>();
         Vector2 origin = transform.position;
         for (int i = 0; i < outline.Count; i++) {
             var s = outline[i];
+            Vector4 back = Neighbours(i, -1, origin), ahead = Neighbours(i, 1, origin);
             verts.Add(s.p - s.n * s.inner - origin);
             verts.Add(s.p - origin);
             verts.Add(s.p + s.n * s.outer - origin);
             data.Add(new Vector4(-s.inner, s.exposed, s.n.x, s.n.y));
             data.Add(new Vector4(0f, s.exposed, s.n.x, s.n.y));
             data.Add(new Vector4(s.outer, s.exposed, s.n.x, s.n.y));
-            for (int k = 0; k < 3; k++) ups.Add(new Vector2(s.up, 0f));
+            for (int k = 0; k < 3; k++) { ups.Add(new Vector2(s.up, 0f)); before.Add(back); after.Add(ahead); }
             if (s.gap || i == 0) continue;
             int v = i * 3;
             for (int row = 0; row < 2; row++) {
@@ -281,8 +284,30 @@ public class CaveDressing : MonoBehaviour {
         mesh.SetVertices(verts);
         mesh.SetUVs(0, data);
         mesh.SetUVs(1, ups);
+        mesh.SetUVs(2, before);
+        mesh.SetUVs(3, after);
         mesh.SetTriangles(tris, 0);
         Show(mesh, edgeMaterial, EdgeOrder, 0f);
+    }
+
+    // Two points just outside the outline, about 0.6 and 1.6 units along it. CaveEdge checks if the crew can see them, so the
+    // break-out shrinks to nothing at a corner where a shadow starts (a shadow starts at the collider and would cut into it)
+    Vector4 Neighbours(int i, int step, Vector2 origin) {
+        Vector2 near = Walk(0.6f), far = Walk(1.6f);
+        return new Vector4(near.x, near.y, far.x, far.y);
+
+        Vector2 Walk(float distance) {
+            int at = i, last = outline.Count - 1;
+            bool closed = outline[0].p == outline[last].p;
+            for (float walked = 0f; walked < distance;) {
+                if (closed && at == (step > 0 ? last : 0)) at = last - at; // the same point, at the other end of the list
+                int next = at + step;
+                if (next < 0 || next > last || outline[Mathf.Max(at, next)].gap) break;
+                walked += Vector2.Distance(outline[at].p, outline[next].p);
+                at = next;
+            }
+            return outline[at].p + outline[at].n * 0.1f - origin; // close, or a grazing shadow passes under it
+        }
     }
 
     Mesh NewMesh(string meshName, int vertexCount) {

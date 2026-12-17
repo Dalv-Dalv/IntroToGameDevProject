@@ -38,6 +38,8 @@ Shader "Custom/2D/CaveEdge"
                 float4 positionOS : POSITION;
                 float4 edge : TEXCOORD0; // signed distance to the outline (+ = outside), exposed 0-1, outward normal
                 float up : TEXCOORD1;    // how much this stretch of the outline looks up, smoothed over the corners
+                float4 before : TEXCOORD2; // points just outside the outline, a little (xy) and further (zw) along it
+                float4 after : TEXCOORD3;
             };
 
             struct Varyings
@@ -47,6 +49,7 @@ Shader "Custom/2D/CaveEdge"
                 float2 lightingUV : TEXCOORD1;
                 float3 edge : TEXCOORD2; // distance, exposed, up
                 float2 beyondUV : TEXCOORD3; // a point just past the outline
+                float2 taper : TEXCOORD4;    // 0 at a corner where a shadow starts: x = break-out, y = chipping
             };
 
             TEXTURE2D(_MainTex);
@@ -84,6 +87,14 @@ Shader "Custom/2D/CaveEdge"
                             lerp(Hash(i + float2(0, 1)), Hash(i + float2(1, 1)), f.x), f.y);
             }
 
+            half Hidden(half vision) { return _VisionMaskOn * smoothstep(0.2, 0.02, vision); }
+
+            half HiddenAt(float2 positionOS)
+            {
+                float2 uv = ComputeNormalizedDeviceCoordinates(TransformObjectToWorld(float3(positionOS, 0.0)), UNITY_MATRIX_VP);
+                return Hidden(SAMPLE_TEXTURE2D_LOD(_ShapeLightTexture1, sampler_ShapeLightTexture1, uv, 0).r);
+            }
+
             Varyings vert(Attributes input)
             {
                 Varyings output;
@@ -97,6 +108,9 @@ Shader "Custom/2D/CaveEdge"
                 output.lightingUV = ComputeNormalizedDeviceCoordinates(lit, UNITY_MATRIX_VP);
                 float3 beyond = float3(world.xy + n * (0.3 - input.edge.x), world.z);
                 output.beyondUV = ComputeNormalizedDeviceCoordinates(beyond, UNITY_MATRIX_VP);
+                half2 near = half2(HiddenAt(input.before.xy), HiddenAt(input.after.xy)), far = half2(HiddenAt(input.before.zw), HiddenAt(input.after.zw));
+                output.taper.x = 1.0 - max(max(near.x, near.y), 0.5 * max(far.x, far.y));
+                output.taper.y = min(min(near.x, near.y), 0.5 + 0.5 * min(far.x, far.y));
                 return output;
             }
 
@@ -110,9 +124,9 @@ Shader "Custom/2D/CaveEdge"
                 float lumps = saturate((big * 0.55 + mid * 0.33 + fine * 0.12 - 0.2) * 1.6);
                 float reach = _Outline * lumps;
                 half vision = SAMPLE_TEXTURE2D(_ShapeLightTexture1, sampler_ShapeLightTexture1, input.beyondUV).r;
-                half hidden = _VisionMaskOn * smoothstep(0.2, 0.02, vision);
+                half hidden = Hidden(vision);
                 // Chipping ignores `exposed`: where a rock shades the wall it grows from, its outline shows even inside that wall
-                float surface = lerp(reach * exposed, -reach * 1.25, hidden);
+                float surface = lerp(reach * exposed * input.taper.x, -reach * 1.25 * input.taper.y, hidden);
                 float depth = surface - d; // how far below the visible surface
                 float aa = max(fwidth(d), 0.01);
                 float inside = smoothstep(-aa, aa, depth);

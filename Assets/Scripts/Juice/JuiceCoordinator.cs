@@ -72,7 +72,7 @@ public class JuiceCoordinator : MonoBehaviour {
     [SerializeField] bool enableHullDetail = true;
     [Tooltip("Cracks, leaks and sparks below 75 / 50 / 25 % HP")]
     [SerializeField] bool enableHullDamage = true;
-    [Tooltip("Continuous water ribbons behind the active jets instead of loose bubbles")]
+    [Tooltip("Glowing plumes on the active nozzles and a soft water wake instead of loose bubbles")]
     [SerializeField] bool enableHydroWake = true;
     [Tooltip("Pulsing glow, trail and collect burst on Light orbs")]
     [SerializeField] bool enablePickupGlow = true;

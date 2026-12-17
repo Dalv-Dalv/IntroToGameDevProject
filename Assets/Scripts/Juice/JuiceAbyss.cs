@@ -472,11 +472,13 @@ public class JuiceAbyss : MonoBehaviour {
 
     void UpdateTiled(SpriteRenderer layer, Vector2 view, Vector2 scroll, Color color) {
         Vector2 unit = layer.sprite.bounds.size;
-        var need = new Vector2(Mathf.Ceil(view.x * 1.15f / unit.x) + 1f, Mathf.Ceil(view.y * 1.15f / unit.y) + 1f);
-        layer.size = need * unit;
+        layer.size = new Vector2(Repeats(view.x, unit.x), Repeats(view.y, unit.y)) * unit;
         layer.transform.localPosition = new Vector3(Wrap(-scroll.x, unit.x), Wrap(-scroll.y, unit.y), 0f);
         layer.color = color;
 
+        // Always odd. The pattern starts at the layer's corner, so going from 2 to 3 repeats (the speed zoom did) would jump it by half a
+        // repeat. Covers the view + 15 % at any scroll position
+        static float Repeats(float view, float size) => 2f * Mathf.Ceil(view * 1.15f / (2f * size)) + 1f;
         static float Wrap(float v, float size) => Mathf.Repeat(v + size * 0.5f, size) - size * 0.5f;
     }
 
