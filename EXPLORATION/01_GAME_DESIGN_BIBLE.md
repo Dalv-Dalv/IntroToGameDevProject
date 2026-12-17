@@ -27,8 +27,9 @@ back, readable stations and a warm cabin in cold water. That is the hardest part
 | 6 | The Gauntlet boss is 3 spawners | No climax |
 | 7 | Light drops and nothing collects it yet | No reason to fight instead of flee |
 | 8 | Hull is full again in every level (the ship is rebuilt from its prefab) | No tension carries between levels |
+| 9 | Levels take 6 to 17 seconds to fly through, and nothing stops a crew that just flies (`07_PLAYTEST_DATA.md`) | None of the above can matter yet |
 
-Points 5, 6 and 8 matter most. The controls support *far* more game than the content asks for.
+Points 5, 6, 8 and above all 9 matter most. The controls support *far* more game than the content asks for.
 
 ---
 
@@ -48,7 +49,8 @@ Use these to say no to things.
 ## 2. The run and the map
 
 ### 2.1 Shape of a run
-7 rows of 3-5 minutes is a 25-35 minute run: right for a party session. Keep it. Give it a shape:
+**Target:** 7 rows of 3-4 minutes, a run of about 25 minutes, right for a party session. **Today it's about one minute:** a bot crew flies all six
+levels in 68 seconds (`07_PLAYTEST_DATA.md`). Longer levels with reasons to stop come before everything else in this document. The shape:
 
 | Rows | Depth | Biome (see `02_BIOMES_AND_ART.md`) | What's new |
 |---|---|---|---|
@@ -110,6 +112,8 @@ Each enemy drops 2-3 Light (`Enemy_Basic`, inherited by the chaser), so about 2.
 | Open Space | 4 | ~10 |
 | Pillars, Cavern | up to 8 | ~20 |
 | **Zigzag, Gauntlet** | **endless** | **unlimited** |
+
+These are full clears. Measured with a bot crew that just heads for the goal, a level pays about **1** Light, because nobody has to fight.
 
 **Two problems to fix first.** (a) Income varies 4x between levels on the same row. (b) Zigzag can be *farmed forever*. Either cap
 `totalToSpawn` there (say 10), or stop dropping Light from a spawner after its first N kills.
@@ -301,8 +305,9 @@ Fun 1-5 is a guess. Hours are for one teammate who knows the project.
 | Bell Diver mirror match | 5 | 16 | Enemies |
 | Text events with voting | 3 | 10 | Map |
 
-**If only three things happen before the deadline:** (1) the jellyfish in real levels, because it finally gives the shield a job; (2) hull HP
-that carries over, because it makes everything else matter; (3) an Items node you argue about, because that's the story players retell.
+**If only three things happen before the deadline:** (1) levels that make the crew stop: the beacon objectives from `feat/level-objectives`, or longer caves
+with something to break through; (2) the jellyfish in those levels, because it gives the shield a job; (3) hull HP that carries over, because then
+mistakes matter.
 
 ---
 
