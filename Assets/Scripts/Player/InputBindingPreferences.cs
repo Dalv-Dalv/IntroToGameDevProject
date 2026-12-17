@@ -26,6 +26,22 @@ public static class InputBindingPreferences {
         PlayerPrefs.Save();
     }
 
+    // Which other keyboard key set (0-3) already uses this key, or -1. One keyboard can be shared by four players,
+    // so a key can only belong to one of them. Gamepads don't need this: every player holds their own
+    public static int KeyOwner(InputActionAsset actions, int slot, string path) {
+        var saved = UnityEngine.Object.Instantiate(actions);
+        int owner = -1;
+        for (int other = 0; other < PlayerJoinManager.JoinKeyNames.Length && owner < 0; other++) {
+            if (other == slot) continue;
+            Apply(saved, other);
+            var keys = InputBinding.MaskByGroup($"KeyboardP{other + 1}");
+            foreach (var binding in saved.bindings)
+                if (keys.Matches(binding) && binding.effectivePath == path) owner = other;
+        }
+        UnityEngine.Object.Destroy(saved);
+        return owner;
+    }
+
     // First load of a slot: take this player's keyboard keys from the old shared save
     private static void MigrateLegacy(InputActionAsset actions, int slot) {
         string json = PlayerPrefs.GetString(LegacyKeyboardKey);

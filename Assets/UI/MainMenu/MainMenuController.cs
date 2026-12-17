@@ -441,6 +441,7 @@ public sealed class MainMenuController : MonoBehaviour {
         }
 
         string previousPath = cell.Action.bindings[cell.Index].effectivePath;
+        string previousOverride = cell.Action.bindings[cell.Index].overridePath;
         cell.Button.AddToClassList("listening");
         SetListening(cell);
         status.text = gamepad
@@ -462,10 +463,18 @@ public sealed class MainMenuController : MonoBehaviour {
 
         rebind.OnCancel(operation => EndCapture(operation, cell, "Nothing changed."))
             .OnComplete(operation => {
+                string newPath = cell.Action.bindings[cell.Index].effectivePath;
+                // Another player on the same keyboard has this key: keep the old one
+                int owner = gamepad ? -1 : InputBindingPreferences.KeyOwner(editableControls, player, newPath);
+                if (owner >= 0) {
+                    string taken = $"{DisplayName(cell)} is used by Keyboard {owner + 1}. Nothing changed.";
+                    SetOverride(cell, previousOverride);
+                    EndCapture(operation, cell, taken);
+                    return;
+                }
                 string message = $"{cell.Label} is now {DisplayName(cell)} on {DeviceName(cell)}.";
                 // A gamepad has few buttons: swap with the action that already used it instead of doubling up.
                 if (gamepad) {
-                    string newPath = cell.Action.bindings[cell.Index].effectivePath;
                     foreach (var other in cells) {
                         if (other == cell || !other.IsGamepad || other.Action.bindings[other.Index].effectivePath != newPath) continue;
                         other.Action.ApplyBindingOverride(other.Index, previousPath);
@@ -490,11 +499,29 @@ public sealed class MainMenuController : MonoBehaviour {
         RefreshHints();
     }
 
+    private static void SetOverride(Cell cell, string path) {
+        if (path == null) cell.Action.RemoveBindingOverride(cell.Index);
+        else cell.Action.ApplyBindingOverride(cell.Index, path);
+    }
+
     private void ResetPlayer() {
         if (rebind != null) return;
+        var previous = cells.ConvertAll(c => c.Action.bindings[c.Index].overridePath);
         editableControls.RemoveAllBindingOverrides();
+
+        // Someone else may have taken a default key in the meantime: those cells keep their current key
+        var kept = new List<string>();
+        for (int i = 0; i < cells.Count; i++) {
+            var cell = cells[i];
+            if (cell.IsGamepad || previous[i] == null) continue;
+            if (InputBindingPreferences.KeyOwner(editableControls, player, cell.Action.bindings[cell.Index].effectivePath) < 0) continue;
+            SetOverride(cell, previous[i]);
+            kept.Add(cell.Label);
+        }
+
         InputBindingPreferences.Save(editableControls, player);
         RefreshKeys();
-        status.text = $"Player {player + 1} is back to the default keys and buttons.";
+        status.text = $"Player {player + 1} is back to the default keys and buttons" +
+                      (kept.Count == 0 ? "." : $", except {string.Join(", ", kept)}: another keyboard uses the default key.");
     }
 }
