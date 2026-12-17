@@ -12,7 +12,7 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 
 1. **Make the levels stop the crew.** Nothing else matters as much. Try the menu **Lumens > Play The Long Descent** for what gates and a wreck do: there, four divers win 9 of 10 runs and two divers none.
 2. **Take the real-game part today.** Pause menu, playable lobby, new main menu, biomes (off), and the fixes. It's finished and tested.
-3. **Show the boss and the angler to the team** before deciding anything else. They answer "what is this game missing?" better than a document.
+3. **Show the boss** (menu **Lumens > Play The Leviathan's Lair**, now a real level) **and the angler to the team** before deciding anything else. They answer "what is this game missing?" better than a document.
 4. **Show the map mockup** (`MapMockupScene`) to whoever owns the map. It's only a look, nothing in `MapScene` changed.
 
 ## Decisions I need from you
@@ -35,6 +35,7 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 | Kelp Trench biome | **Keep** | Same as today's look |
 | Crystal Reef biome | **Tweak** | Beautiful next to walls, plain in open water |
 | Abyssal Leviathan | **Keep** | Three phases, readable, loses to teamwork. Charges ignore walls |
+| The Leviathan's Lair (boss level) | **Keep** | The run finally has an ending. Nobody survives it without the shield |
 | Angler Stalker | **Keep** | The one people will talk about |
 | Lantern Jellyfish | **Keep** | The shield finally has something to reflect |
 | Barnacle Leech | **Keep** | In groups of 3-4 |
@@ -78,7 +79,7 @@ git cherry-pick c6f7a6d d584644
 ```
 git merge exp/overnight-lab
 ```
-The prototype and mockup scenes aren't in Build Settings, The Long Descent isn't in `RunConfig`, and no real level uses the prototype prefabs.
+The prototype and mockup scenes aren't in Build Settings, The Long Descent and The Leviathan's Lair aren't in `RunConfig`, and no real level uses the prototype prefabs.
 
 ---
 

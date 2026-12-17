@@ -55,6 +55,20 @@ Real players will land somewhere in between, I'd guess 2-3 minutes. If playtests
 - After a ram, the rest of the body slid across the hull and cost another 21 HP. Touching is now free for 2.5 s after a ram.
 
 ### To put it in the real game
+**Already built as a real level: The Leviathan's Lair.** Menu **Lumens > Play The Leviathan's Lair**, or set `Level_LeviathanLair` as the boss level in `RunConfig`. It's
+a shaft that opens into an arena of about 130 x 110 units. Three tremors, then it's there. Every new phase shakes a repair kit loose. Killing it wins the level.
+Pictures: `img/lair_hunt.jpg`, `img/lair_fury.jpg`.
+
+| Simulated crew | Result (1 to 2 runs each, so only a hint) |
+|---|---|
+| Pilot, shield, 2 gunners | Won, boss dead after 68 and 87 s, hull 93 and 86 |
+| Pilot, shield, 1 gunner | Still fighting after 92 s: hull 79, half of the nodes left. Probably 3-4 minutes |
+| Pilot, 1 gunner, nobody on the shield | Lost after 38 and 53 s |
+
+The shield decides this fight, at last. For three or fewer players, lower the nodes' health (`Damageable` on the node prefab parts) so it doesn't drag.
+
+To put it into another layout instead:
+
 1. Duplicate `Layout_Gauntlet`, remove the 3 spawners, and add the prefab about 50 units from `ShipStart`. It needs open water: **at least 80 x 60 units**.
 2. The boss calls `LevelManager.Complete()` itself. Remove the Goal, or keep it closed until then.
 3. Set the new layout on the boss `LevelConfig`.

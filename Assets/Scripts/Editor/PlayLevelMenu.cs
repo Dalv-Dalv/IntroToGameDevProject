@@ -27,6 +27,9 @@ public static class PlayLevelMenu {
     [MenuItem("Lumens/Play The Long Descent (prototype level)")]
     static void PlayDescent() => Play(AssetDatabase.LoadAssetAtPath<LevelConfig>("Assets/Data/Levels/Level_LongDescent.asset"));
 
+    [MenuItem("Lumens/Play The Leviathan's Lair (prototype boss level)")]
+    static void PlayLair() => Play(AssetDatabase.LoadAssetAtPath<LevelConfig>("Assets/Data/Levels/Level_LeviathanLair.asset"));
+
     static void Play(LevelConfig level) {
         if (level == null) return;
         if (Application.isPlaying) { Jump(level); return; }
