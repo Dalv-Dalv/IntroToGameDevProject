@@ -242,11 +242,13 @@ MonoBehaviour:
   arcDegrees: 100
   segments: 24
   startAngle: 90
-  controlMode: 0
-  maxAngularSpeed: 220
+  controlMode: 1
+  maxAngularSpeed: 420
+  rotateSpeed: 220
+  inputDeadzone: 0.15
   dynamics:
-    f: 2.5
-    z: 0.6
+    f: 5
+    z: 1
     r: 0
   bumpSpeed: 8
   bumpSteeringPause: 0.4

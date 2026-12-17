@@ -324,7 +324,7 @@ top speed ≈ 12 u/s, 0 → 9 u/s in 0.5 s, full reverse in 0.8 s.
 layer 17) — a rotating arc just outside the hull. It **unparents itself in `Awake`** and follows the ship on its own body.
 - **Shape:** `gap` 1.35 · `thickness` 0.7 · `arcDegrees` 100 · `startAngle` 90 (up). Radius comes from the hull circle: inner
   ≈ 11.0, outer ≈ 11.7 u from the ship's centre.
-- **Rotate:** move left/right at its console; `controlMode` Rotate (or Point), `maxAngularSpeed` 220°/s, spring `dynamics` (2.5, 0.6, 0).
+- **Aim:** `controlMode` **Point** (default): the stick / move keys at its console point it, the short way round at `maxAngularSpeed` 420°/s; below `inputDeadzone` 0.15 it holds its angle. Or Rotate: left/right spins it at `rotateSpeed` 220°/s. Spring `dynamics` (5, 1, 0).
 - **Block:** any `Projectile` not fired by the ship is stopped (`Projectile.Block`).
 - **Bump:** free (Dynamic) enemies are thrown outward at `bumpSpeed` 8, plus part of the swing speed; their steering pauses.
 - **Scrape:** latched `HullAttacher`s the arc sweeps over are flung off (`ForceDetach`, `scrapeSpeed` 9).

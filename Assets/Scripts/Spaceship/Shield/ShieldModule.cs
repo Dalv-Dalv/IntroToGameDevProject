@@ -6,7 +6,8 @@ using UnityEngine;
 // A curved band just outside the hull: eats enemy projectiles, bounces free enemies, and scrapes latched enemies off
 // the hull when it sweeps over them. Lives on its own Kinematic body (unparented in Awake) so it never changes the
 // ship's collider, mass, or ClosestPoint. Follows the ship's predicted pose each FixedUpdate (same trick as HullAttacher).
-// It also cushions walls: when the band touches a solid wall, the ship bounces off it with no damage.
+// Point (default): the stick / move keys aim it like a turret, the short way round; let go and it stays there.
+// Rotate: left / right spins it. It also cushions walls: when the band touches a solid wall, the ship bounces off it with no damage.
 // Interact at the console = Hydro-Pulse: for a moment the band reflects enemy shots back out, and it blasts away
 // every enemy just ahead of it.
 // Layer: ShipShield (17), which collides only with Enemy (13), EnemyProjectile (14), and walls (Default 0, Ground 6).
@@ -25,9 +26,11 @@ public class ShieldModule : SpaceshipModule {
     [SerializeField] float startAngle = 90f;   // ship-local degrees (0 = right, 90 = up)
 
     [Header("Control")]
-    [SerializeField] ControlMode controlMode = ControlMode.Rotate;
-    [SerializeField] float maxAngularSpeed = 220f; // deg/s
-    [SerializeField] DynamicsParams dynamics = new DynamicsParams(2.5f, 0.6f, 0f);
+    [SerializeField] ControlMode controlMode = ControlMode.Point;
+    [SerializeField] float maxAngularSpeed = 420f; // Point: deg/s toward the held direction
+    [SerializeField] float rotateSpeed = 220f;     // Rotate: deg/s at full left / right
+    [SerializeField] float inputDeadzone = 0.15f;  // Point: weaker input than this holds the shield where it is
+    [SerializeField] DynamicsParams dynamics = new DynamicsParams(5f, 1f, 0f); // damping 1 = stops without overshooting
 
     [Header("Bounce free enemies")]
     [SerializeField] float bumpSpeed = 8f;
@@ -76,7 +79,8 @@ public class ShieldModule : SpaceshipModule {
     public Rigidbody2D Ship => ship;
     public float Angle => angle;                 // ship-local degrees, unwrapped
     public float AngularSpeed => angularSpeed;   // deg/s, signed
-    public float MaxAngularSpeed => maxAngularSpeed;
+    public float MaxAngularSpeed => controlMode == ControlMode.Rotate ? rotateSpeed : maxAngularSpeed;
+    public ControlMode Mode => controlMode;
     public float ArcDegrees => arcDegrees;
     public float InnerRadius { get; private set; }
     public float OuterRadius => InnerRadius + thickness;
@@ -89,6 +93,7 @@ public class ShieldModule : SpaceshipModule {
     LineRenderer line;
     V2SecondOrderDynamics spring;
     float targetAngle;
+    bool aiming;
     float angle;
     float prevAngle;
     float angularSpeed;
@@ -158,6 +163,8 @@ public class ShieldModule : SpaceshipModule {
         arcDegrees = Mathf.Clamp(arcDegrees, 5f, 355f);
         segments = Mathf.Clamp(segments, 4, 128);
         maxAngularSpeed = Mathf.Max(0f, maxAngularSpeed);
+        rotateSpeed = Mathf.Max(0f, rotateSpeed);
+        inputDeadzone = Mathf.Clamp(inputDeadzone, 0.01f, 0.95f);
         if (Application.isPlaying && spring != null) {
             spring.ChangeParameters(Mathf.Max(0.01f, dynamics.f), dynamics.z, dynamics.r);
             BuildShape();
@@ -259,12 +266,23 @@ public class ShieldModule : SpaceshipModule {
     }
 
     void UpdateTargetAngle(float dt) {
-        float step = maxAngularSpeed * dt;
+        float step = MaxAngularSpeed * dt;
         if (controlMode == ControlMode.Rotate) {
             targetAngle -= currentMoveInput.x * step; // right = clockwise
-        } else if (currentMoveInput.sqrMagnitude > 0.04f) {
+            return;
+        }
+
+        bool wasAiming = aiming;
+        aiming = currentMoveInput.sqrMagnitude >= inputDeadzone * inputDeadzone;
+        if (aiming) {
+            // The short way round from where the band really is, on the unwrapped angle: no jump at +-180
             float desired = Mathf.Atan2(currentMoveInput.y, currentMoveInput.x) * Mathf.Rad2Deg - ShipRotation;
-            targetAngle += Mathf.Clamp(Mathf.DeltaAngle(targetAngle, desired), -step, step);
+            float goal = angle + Mathf.DeltaAngle(angle, desired);
+            targetAngle = Mathf.MoveTowards(targetAngle, goal, step);
+        } else if (wasAiming) {
+            // Let go: stop right here, like a turret, instead of coasting on to the old target
+            targetAngle = angle;
+            spring = new V2SecondOrderDynamics(dynamics.f, dynamics.z, dynamics.r, new Vector2(angle, 0f));
         }
     }
 

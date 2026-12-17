@@ -49,6 +49,8 @@ public class JuiceSandbox : MonoBehaviour {
     ShieldModule shield;
     bool drivingShield;
     float guiShieldInput;
+    float spinAngle; // world degrees, while [ / ] spins the shield
+    const float SpinSpeed = 220f;
     int sfxIndex = -1;
     float loopPreviewUntil;
     bool showSfxGrid;
@@ -264,8 +266,10 @@ public class JuiceSandbox : MonoBehaviour {
         if (shield == null) return;
         if (kb != null) x += (kb.rightBracketKey.isPressed ? 1f : 0f) - (kb.leftBracketKey.isPressed ? 1f : 0f);
         x = Mathf.Clamp(x, -1f, 1f);
-        if (x != 0f) {
-            shield.SetMoveInput(new Vector2(x, 0f));
+        if (x != 0f && shield.Ship != null) {
+            if (!drivingShield) spinAngle = shield.Ship.rotation + shield.Angle;
+            spinAngle -= x * SpinSpeed * Time.deltaTime; // ] = clockwise
+            AimShield(spinAngle);
             drivingShield = true;
         } else if (drivingShield) {
             shield.SetMoveInput(Vector2.zero);
@@ -720,11 +724,19 @@ public class JuiceSandbox : MonoBehaviour {
         return Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
     }
 
-    // Steer the (unmanned) shield toward shieldAimWorld with the same Rotate input a crew member would use
     void DriveShowcaseShield() {
         if (shield == null || shieldAimWorld == null || shield.Ship == null) return;
-        float desiredLocal = shieldAimWorld.Value - shield.Ship.rotation;
-        float delta = Mathf.DeltaAngle(shield.Angle, desiredLocal);
+        AimShield(shieldAimWorld.Value);
+    }
+
+    // Steer the (unmanned) shield toward a world angle with the same input a crew member would use
+    void AimShield(float worldDegrees) {
+        if (shield.Mode == ShieldModule.ControlMode.Point) {
+            float a = worldDegrees * Mathf.Deg2Rad;
+            shield.SetMoveInput(new Vector2(Mathf.Cos(a), Mathf.Sin(a)));
+            return;
+        }
+        float delta = Mathf.DeltaAngle(shield.Angle, worldDegrees - shield.Ship.rotation);
         shield.SetMoveInput(new Vector2(-Mathf.Clamp(delta / 18f, -1f, 1f), 0f)); // right = clockwise
     }
 
