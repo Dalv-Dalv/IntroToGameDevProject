@@ -1,6 +1,7 @@
 # Good morning. Here's the night.
 
-**Watch this first:** `Builds/demo_overnight_lab.mp4` (50 s, 9.2 MB, small enough for Discord).
+**Watch these first:** `Builds/demo_overnight_lab.mp4` (50 s: menu, lobby, biomes, creatures, boss) and `Builds/demo_night_two.mp4` (51 s: map mockup, Chaser, lance,
+wreck, boss level). Both are 9.2 MB, small enough for Discord.
 **Then play:** `Assets/Scenes/DeepSeaPrototypesScene.unity`, press Play, then **6** for the boss. **F1** lists everything else.
 **Then read:** `07_PLAYTEST_DATA.md`. It's the most important thing I found: **a bot crew flies all six real levels in 73 seconds and never loses.**
 
@@ -123,7 +124,7 @@ The prototype and mockup scenes aren't in Build Settings, The Long Descent and T
 | `06_MAP_MOCKUP.md` | The map as a glowing depth chart, and how to move it into the real map |
 | `07_PLAYTEST_DATA.md` | 220 bot runs: how long and how dangerous the levels really are |
 
-Screenshots: `EXPLORATION/img/`. Videos: `Builds/demo_overnight_lab.mp4`, `Builds/demo_vertical_slice_discord.mp4` (9.0 MB).
+Screenshots: `EXPLORATION/img/`. Videos: `Builds/demo_overnight_lab.mp4`, `Builds/demo_night_two.mp4`, `Builds/demo_vertical_slice_discord.mp4` (9.0 MB).
 
 ---
 
