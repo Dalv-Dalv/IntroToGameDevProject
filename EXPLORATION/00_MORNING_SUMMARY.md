@@ -102,6 +102,7 @@ The prototype and mockup scenes aren't in Build Settings, The Long Descent isn't
 | `5d8bcee` | New look for `Enemy_Chaser` (off) |
 | `c51f7c8` | Shake, flashes and rumble sliders |
 | `59ea198` | Turret weapons: flak, plasma lance |
+| `cd6ff7b` | Sunken wreck, coral rings, 40 new bot runs |
 
 ## Documents
 | File | In one line |
