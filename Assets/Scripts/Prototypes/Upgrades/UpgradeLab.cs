@@ -9,6 +9,7 @@ public class UpgradeLab : MonoBehaviour {
 
     public SonarPing Sonar { get; private set; }
     public Overcharge Synergy { get; private set; }
+    int weapon;
 
     void Start() {
         var ship = LevelManager.Instance != null ? LevelManager.Instance.Ship : null;
@@ -22,6 +23,11 @@ public class UpgradeLab : MonoBehaviour {
         });
         box.Add(Key.Digit8, "Overcharge synergy", () => Synergy.enabled = !Synergy.enabled, () => Synergy.enabled);
         box.Add(Key.None, "Boost now (fire first: overcharge)", () => ship.GetComponentInChildren<MovementModule>().TryBoost());
+        box.Add(Key.F9, "Turret weapon: bolts / flak / lance", () => {
+            weapon = (weapon + 1) % 3;
+            foreach (var gun in ship.GetComponentsInChildren<WeaponFire>()) TurretVariant.Fit(gun, weapon);
+            box.Toast(weapon switch { 1 => "Flak", 2 => "Plasma lance", _ => "Bolts" }, weapon switch { 1 => "Bursts near enemies. Good against groups", 2 => "Hold to charge, pierces everything in line", _ => "The normal gun" }, 2f);
+        });
         box.Add(Key.Digit9, "Damage hull, drop a weld canister", DamageAndDrop);
     }
 

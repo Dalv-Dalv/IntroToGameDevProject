@@ -311,6 +311,7 @@ top speed ≈ 12 u/s, 0 → 9 u/s in 0.5 s, full reverse in 0.8 s.
 - API: `Vector2 Thrust` · `bool TryBoost()` · `float BoostCooldown01` (1 = just used, 0 = ready) · `static bool BoostEnabled`.
 
 **`WeaponFire : SpaceshipModule`** (on each `ShipTurret`) — aims and fires `bullet`.
+`HoldFire` silences it while another weapon uses the turret, `TriggerHeld` = its operator holds Interact. `TurretVariant.Fit(weapon, 0 / 1 / 2)` (prototype) = bolts / flak / lance.
 - Inspector (default → `ShipTurret.prefab`): `cooldown` 2 → 0.1 · `force` 0 → 20.1 · `rotationSpeed` 10 → 102.8 (deg/s; **170 on `Spaceship.prefab`**,
   reached after `turnRampTime` 0.14 s) ·
   `centerPoint` (spawn + aim transform) · `minRotation` −50 → −74.5 · `maxRotation` 50 → 74.3 (each turret instance

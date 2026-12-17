@@ -45,6 +45,8 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 | Brittle Crystal | **Keep** | Needs something worth finding behind it |
 | Sonar Ping | **Keep** | Gorgeous. Must cost something, or it's free information |
 | Overcharge | **Tweak** | Right idea, the timing needs real players |
+| Plasma lance (turret) | **Keep** | One beam through everything, and it shoves the whole ship |
+| Flak (turret) | **Tweak** | Nice burst, but only slightly better than bolts against groups. Needs real players |
 | Weld canister | **Keep** | Ordinary health pack, lovely repair |
 | New look for `Enemy_Chaser` | **Keep** | The only real enemy stops being an orange circle, and its jaw warns before it bites. Off until its owner agrees |
 | Map mockup (sonar chart) | **Keep** | Looks like this game, and the current map doesn't yet |
@@ -104,7 +106,7 @@ The prototype and mockup scenes aren't in Build Settings, The Long Descent isn't
 | `01_GAME_DESIGN_BIBLE.md` | Run structure, Light economy, ideas, fun-per-hour table. Includes a real problem: Zigzag's endless spawner lets players farm Light forever |
 | `02_BIOMES_AND_ART.md` | How the biomes work and how to add one |
 | `03_BOSS_AND_ENEMIES.md` | The boss fight, its numbers, how to put it in The Gauntlet |
-| `04_UPGRADES_AND_COOP.md` | The three upgrades and what each still needs |
+| `04_UPGRADES_AND_COOP.md` | The three upgrades, two turret weapons with measured kill times, and what each still needs |
 | `05_AUDIO_PERF_AUDIT.md` | Frame rates, what was fixed, and the 10 sounds most worth replacing |
 | `06_MAP_MOCKUP.md` | The map as a glowing depth chart, and how to move it into the real map |
 | `07_PLAYTEST_DATA.md` | 140 bot runs: how long and how dangerous the levels really are |
@@ -120,6 +122,6 @@ Screenshots: `EXPLORATION/img/`. Videos: `Builds/demo_overnight_lab.mp4`, `Build
 - **Sound** was measured, never heard. Give the new sonar, chime and weld sounds a listen.
 
 ## Shared files I touched
-Small changes your teammates might notice: `PlayerRoster.cs` (skips unplugged gamepads), `JoinScreenController.cs` (its text can be switched off),
+Small changes your teammates might notice: `WeaponFire.cs` (`HoldFire` and `TriggerHeld`, nothing uses them outside the prototypes), `PlayerRoster.cs` (skips unplugged gamepads), `JoinScreenController.cs` (its text can be switched off),
 `MainMenuController.cs` and the menu's `.uss`/`.uxml` (new look), `VisionConeMaskFeature.cs` (a biome can tint the darkness), `CaveDressing.cs` (biomes, one bug fix).
 Not touched: `MapScene`, `Scripts/Map/Map*`, the six existing `Layout_*` prefabs, every existing enemy prefab, packages.

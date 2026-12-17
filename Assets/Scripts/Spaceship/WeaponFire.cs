@@ -23,7 +23,7 @@ public class WeaponFire : SpaceshipModule {
 
     void Update() {
         currentTime += Time.deltaTime;
-        if (currentTime > cooldown && currentInteractInput) {
+        if (currentTime > cooldown && currentInteractInput && !HoldFire) {
             if (bullet != null && bullet.TryGetComponent(out Projectile shotPrefab)) {
                 FireProjectile(shotPrefab);
             } else {
@@ -99,6 +99,10 @@ public class WeaponFire : SpaceshipModule {
     [SerializeField] float muzzleDistance = 2.8f;
 
     public static event System.Action<WeaponFire, Projectile> AnyFired;
+
+    // For another weapon on the same turret (TurretVariant): the normal gun stays silent, aiming still works
+    public bool HoldFire { get; set; }
+    public bool TriggerHeld => currentInteractInput;
 
     public Transform Muzzle => centerPoint;
     public Vector2 AimDirection => -(Vector2)centerPoint.right;

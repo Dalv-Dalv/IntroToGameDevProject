@@ -73,3 +73,31 @@ In this order, from the list in the design bible:
 1. **Sonar: keep**, once it has a price.
 2. **Overcharge: keep**, tune with real players.
 3. **Weld: keep** for the visual. The canister itself is an ordinary health pack, and that's fine.
+
+---
+
+## Two more turret weapons
+Prototype scene, **F9** switches all four turrets: bolts, flak, plasma lance. Pictures: `img/turret_flak.jpg`, `img/turret_lance.jpg`, `img/turret_lance_charge.jpg`.
+
+- **Flak:** slow shells that burst by themselves next to an enemy. The ring shows exactly what gets hurt. Forgives bad aim.
+- **Plasma lance:** hold to charge (1.25 s), then one beam goes through everything in line until it hits rock. **It pushes the whole ship back** (3 u/s), so the
+  gunner can ruin the pilot's parking, or save it.
+
+### Seconds until everything is dead
+One turret, perfect aim, targets that don't move, one run each:
+
+| Target | Bolts | Flak | Lance |
+|---|---|---|---|
+| 6 chasers in a clump | 2.6 | **2.1** | 4.6 |
+| 4 chasers in a row | 1.7 | 4.4 | **1.3** |
+| 5 chasers spread out | **4.0** | 5.4 | 7.9 |
+| One big target, 200 HP | **2.6** | 5.2 | 2.9 |
+| A shellback (moves) | **4.4** | 6.1 | never: its armor faces the ship |
+
+So they're side-grades, not upgrades: the normal gun stays the best all-rounder. That's what makes a "swap a weapon" node a real choice.
+
+**The table flatters bolts.** They need good aim, and flak doesn't. I haven't measured that: try both with friends before changing any number.
+My first version of this test was wrong (targets got knocked out of range) and I balanced on it for a while. The table is from the fixed test.
+
+**Verdict:** lance **Keep**, the recoil makes it a co-op weapon. Flak **Tweak**, it needs real players to prove itself.
+**To use one in a run:** `TurretVariant.Fit(weapon, 1 or 2)` on one turret. One special turret out of four is more interesting than four: somebody has to run to it.
