@@ -94,6 +94,7 @@ The prototype and mockup scenes aren't in Build Settings, The Long Descent isn't
 | `224b276` | Map mockup scene |
 | `7543291` | Playtest bot (its data is corrected by the next one) |
 | `e04d9bd` | The Long Descent, fixed bot, new data |
+| `5d8bcee` | New look for `Enemy_Chaser` (off) |
 
 ## Documents
 | File | In one line |
