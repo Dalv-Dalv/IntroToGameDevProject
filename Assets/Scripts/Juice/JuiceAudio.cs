@@ -83,7 +83,7 @@ public class JuiceAudio : MonoBehaviour {
     public static bool IsLoop(Sfx s) => s == Sfx.ShieldHum || s == Sfx.Thruster || s == Sfx.Alarm || s == Sfx.Ambience;
     public static bool Ready => instance != null && instance.rendering == null;
     public static float LastRenderMs { get; private set; }
-    public static float MasterVolume => instance != null ? instance.masterVolume : 0f;
+    public static float MasterVolume => instance != null ? instance.masterVolume * JuiceSettings.Gain(JuiceSettings.Channel.Master) : 0f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() {
@@ -206,13 +206,14 @@ public class JuiceAudio : MonoBehaviour {
     AudioListener listener;
     AudioLowPassFilter muffler;
     float muffle; // 0 = open, 1 = muffled
+    float pauseFade; // 1 = paused, gameplay loops silent
 
     // Keep-alive: call every frame while everything should sound muffled
     public static void Muffle() => muffledFrame = Time.frameCount;
 
     void UpdateMuffle(float dt) {
-        bool on = JuiceCoordinator.LowHullMuffleOn && Time.frameCount - muffledFrame is >= 0 and <= 1;
-        muffle = Mathf.MoveTowards(muffle, on ? 1f : 0f, dt / 0.8f);
+        bool on = JuiceTime.Paused || JuiceCoordinator.LowHullMuffleOn && Time.frameCount - muffledFrame is >= 0 and <= 1;
+        muffle = Mathf.MoveTowards(muffle, on ? 1f : 0f, dt / (JuiceTime.Paused ? 0.25f : 0.8f));
         if (muffler == null) {
             if (muffle <= 0f || listener == null) return;
             if (!listener.TryGetComponent(out muffler)) muffler = listener.gameObject.AddComponent<AudioLowPassFilter>();
@@ -345,7 +346,9 @@ public class JuiceAudio : MonoBehaviour {
     static float SlowPitch => Mathf.Lerp(0.55f, 1f, JuiceTime.SlowMoFactor);
 
     void Apply(Voice v) {
-        v.source.volume = Mathf.Clamp01(v.volume * v.gain * masterVolume * (v.isLoop ? DuckGain : 1f));
+        // Engine, shield and alarm loops go quiet while paused; the ambience stays
+        float loop = !v.isLoop ? 1f : v.steadyPitch ? DuckGain : DuckGain * (1f - pauseFade);
+        v.source.volume = Mathf.Clamp01(v.volume * v.gain * loop * MasterVolume * JuiceSettings.Gain(JuiceSettings.Channel.Effects));
         v.source.pitch = v.pitch * (v.steadyPitch ? 1f : SlowPitch);
     }
 
@@ -354,6 +357,7 @@ public class JuiceAudio : MonoBehaviour {
         float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f); // a scene-load hitch can't skip a fade
         UpdateDuck(dt);
         UpdateMuffle(dt);
+        pauseFade = Mathf.MoveTowards(pauseFade, JuiceTime.Paused ? 1f : 0f, dt / 0.15f);
         foreach (var v in voices) {
             if (v.isLoop) {
                 bool alive = Time.frameCount - v.lastKeepAliveFrame <= 1;

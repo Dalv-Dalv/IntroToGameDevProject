@@ -1,0 +1,99 @@
+/* Pause menu: dark glass with a thin glowing edge, same palette as ShipHud.uss.
+   abyss #04101c, turquoise #26ffd9, danger #ff3355 */
+
+.pause {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    align-items: center; justify-content: center;
+    background-color: rgba(1, 7, 14, 0.66);
+    transition-property: opacity;
+    transition-duration: 0.14s;
+}
+.pause--closed { opacity: 0; }
+
+.pause-title, .pause-who, .pause-item, .volume__name, .volume__value {
+    -unity-font-definition: url("../MainMenu/Fonts/RussoOne-Regular.ttf");
+}
+
+.pause-card {
+    width: 640px;
+    padding: 34px 44px 30px 44px;
+    border-radius: 22px;
+    border-width: 2px;
+    border-color: rgba(38, 255, 217, 0.45);
+    background-color: rgba(3, 17, 28, 0.97);
+    transition-property: translate, scale;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-out-back;
+}
+.pause--closed .pause-card { translate: 0 26px; scale: 0.96 0.96; }
+
+.pause-title {
+    margin: 0; padding: 0;
+    font-size: 70px;
+    letter-spacing: 16px;
+    color: #ffffff;
+    -unity-text-align: middle-center;
+    text-shadow: 0 0 22px rgba(38, 255, 217, 0.85);
+}
+.pause-who {
+    margin: 0; padding: 0;
+    font-size: 18px;
+    letter-spacing: 6px;
+    color: #bff8f0;
+    -unity-text-align: middle-center;
+}
+.pause-rule { height: 2px; margin: 18px 0 14px 0; background-color: rgba(38, 255, 217, 0.16); }
+
+.pause-item {
+    height: 54px;
+    margin: 0 0 6px 0; padding: 2px 0 0 22px;
+    border-width: 0; border-left-width: 5px;
+    border-radius: 8px;
+    border-color: rgba(38, 255, 217, 0);
+    background-color: rgba(38, 255, 217, 0);
+    color: #7fb3b5;
+    font-size: 26px;
+    letter-spacing: 4px;
+    -unity-text-align: middle-left;
+    transition-property: translate, color, border-color, background-color;
+    transition-duration: 0.1s;
+}
+.pause-item:focus {
+    color: #ffffff;
+    border-left-color: #26ffd9;
+    background-color: rgba(38, 255, 217, 0.13);
+    translate: 8px 0;
+}
+.pause-item--danger, .pause-item--danger:focus {
+    color: #ffc2cd;
+    border-left-color: #ff3355;
+    background-color: rgba(255, 51, 85, 0.2);
+}
+
+.volume {
+    flex-direction: row; align-items: center;
+    height: 46px;
+    padding: 0 14px 0 22px;
+    border-radius: 8px;
+    border-width: 0; border-left-width: 5px;
+    border-color: rgba(38, 255, 217, 0);
+}
+.volume:focus { background-color: rgba(38, 255, 217, 0.1); border-left-color: #26ffd9; }
+.volume__name { width: 140px; margin: 0; padding: 0; font-size: 20px; letter-spacing: 3px; color: #7fb3b5; }
+.volume:focus .volume__name, .volume:focus .volume__value { color: #ffffff; }
+.volume__track {
+    flex-grow: 1; height: 16px;
+    border-radius: 8px;
+    border-width: 2px;
+    border-color: rgba(38, 255, 217, 0.4);
+    background-color: rgba(2, 10, 20, 0.9);
+}
+.volume__fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background-color: #1fc9ad; }
+.volume:focus .volume__fill { background-color: #26ffd9; }
+.volume__knob {
+    position: absolute; top: -8px;
+    width: 12px; height: 28px; margin-left: -6px;
+    border-radius: 6px;
+    background-color: #e9fffb;
+}
+.volume__value { width: 72px; margin: 0; padding: 0; font-size: 20px; color: #7fb3b5; -unity-text-align: middle-right; }

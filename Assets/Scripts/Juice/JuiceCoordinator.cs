@@ -113,6 +113,16 @@ public class JuiceCoordinator : MonoBehaviour {
     public static bool LowHullMuffleOn => Enabled && Instance != null && Instance.enableLowHullMuffle;
     public static float MusicVolume => Enabled && Instance != null && Instance.enableMusic ? Instance.musicVolume : 0f;
 
+    [Header("Pause menu and first-level help")]
+    [Tooltip("Esc / Start in a level: resume, restart, map, volumes, quit (UI/Juice/PauseMenu.uxml)")]
+    [SerializeField] bool enablePauseMenu = true;
+    [Tooltip("Keys beside the hull bar in the first level of a run; each one goes away once somebody has used it")]
+    [SerializeField] bool enableControlsHint = true;
+    [SerializeField] UnityEngine.UIElements.VisualTreeAsset pauseLayout;
+
+    public static bool PauseMenuOn => Instance != null && Instance.enablePauseMenu;
+    public static bool ControlsHintOn => Enabled && Instance != null && Instance.enableControlsHint;
+
     public static HullSprites HullArt => Instance != null ? Instance.hullSprites : null;
 
     [Header("Gameplay-affecting (documented in MERGE_GUIDE.md)")]
@@ -206,6 +216,7 @@ public class JuiceCoordinator : MonoBehaviour {
         ProjectileLauncher.DefaultWindup = enemyWindup;
         PushToggles();
         JuiceFade.Create(transform, hudPanel);
+        PauseMenu.Create(transform, hudPanel, pauseLayout);
         JuiceSprites.Get(JuiceSprites.Shape.Helm); // builds the atlas now, not in the middle of a level load
     }
 
@@ -357,7 +368,10 @@ public class JuiceCoordinator : MonoBehaviour {
         doc.visualTreeAsset = hudLayout;
         var hud = go.AddComponent<ShipHud>();
         hud.Init(level.Ship != null ? level.Ship.GetComponent<Damageable>() : null);
-        if (!sandbox) hud.TrackGoal(level.Ship, FindAnyObjectByType<GoalZone>());
+        if (sandbox) return;
+        hud.TrackGoal(level.Ship, FindAnyObjectByType<GoalZone>());
+        bool firstLevel = RunManager.State == null || RunManager.State.visitedNodeIds.Count == 0;
+        if (firstLevel && enableControlsHint) go.AddComponent<ControlsHint>();
     }
 
     void ClearSceneState() {

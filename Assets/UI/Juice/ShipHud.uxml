@@ -39,6 +39,32 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
+        <!-- First-level controls (ControlsHint.cs), on both sides of the hull bar -->
+        <ui:VisualElement name="hint-crew" class="hint-side hint-side--left" picking-mode="Ignore" />
+        <ui:VisualElement name="hint-stations" class="hint-side hint-side--right" picking-mode="Ignore">
+            <ui:VisualElement name="hint-boost" class="hint hint--station" picking-mode="Ignore">
+                <ui:VisualElement class="hint__icon" picking-mode="Ignore" />
+                <ui:Label text="MOVE" class="hint__key" picking-mode="Ignore" />
+                <ui:Label text="STEER" class="hint__verb" picking-mode="Ignore" />
+                <ui:Label text="USE" class="hint__key hint__key--second" picking-mode="Ignore" />
+                <ui:Label text="BOOST" class="hint__verb" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:VisualElement name="hint-pulse" class="hint hint--station" picking-mode="Ignore">
+                <ui:VisualElement class="hint__icon" picking-mode="Ignore" />
+                <ui:Label text="MOVE" class="hint__key" picking-mode="Ignore" />
+                <ui:Label text="AIM" class="hint__verb" picking-mode="Ignore" />
+                <ui:Label text="USE" class="hint__key hint__key--second" picking-mode="Ignore" />
+                <ui:Label text="REFLECT" class="hint__verb" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:VisualElement name="hint-fire" class="hint hint--station" picking-mode="Ignore">
+                <ui:VisualElement class="hint__icon" picking-mode="Ignore" />
+                <ui:Label text="MOVE" class="hint__key" picking-mode="Ignore" />
+                <ui:Label text="AIM" class="hint__verb" picking-mode="Ignore" />
+                <ui:Label text="HOLD USE" class="hint__key hint__key--second" picking-mode="Ignore" />
+                <ui:Label text="FIRE" class="hint__verb" picking-mode="Ignore" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
         <ui:VisualElement name="banner" class="banner banner--hidden" picking-mode="Ignore">
             <ui:VisualElement name="banner-band" class="banner__band" picking-mode="Ignore" />
             <ui:VisualElement name="banner-content" class="banner__content" picking-mode="Ignore">

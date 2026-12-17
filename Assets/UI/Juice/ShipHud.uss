@@ -14,7 +14,7 @@
     display: none;
 }
 
-.hull__title, .hull__value, .banner__title, .banner__sub, .prompt__key, .prompt__verb {
+.hull__title, .hull__value, .banner__title, .banner__sub, .prompt__key, .prompt__verb, .hint__key, .hint__verb {
     -unity-font-definition: url("../MainMenu/Fonts/RussoOne-Regular.ttf");
 }
 
@@ -142,6 +142,35 @@
     border-top-width: 6px; border-right-width: 6px;
     border-color: rgba(255, 209, 102, 0.9);
 }
+
+/* ---- First-level controls, left and right of the hull bar (ControlsHint.cs) ---- */
+.hint-side { position: absolute; bottom: 30px; justify-content: flex-end; }
+.hint-side--left { left: 44px; align-items: flex-start; }
+.hint-side--right { right: 44px; align-items: flex-end; }
+.hint-row { flex-direction: row; align-items: center; height: 46px; }
+.hint-dot { width: 12px; height: 12px; margin-right: 14px; border-radius: 6px; }
+.hint { flex-direction: row; align-items: center; height: 40px; margin-right: 20px; }
+.hint--station {
+    margin: 6px 0 0 0; padding: 0 16px 0 8px;
+    border-radius: 10px;
+    background-color: rgba(2, 10, 20, 0.6);
+}
+.hint__icon { width: 30px; height: 30px; margin-right: 12px; -unity-background-image-tint-color: #26ffd9; }
+.hint__key {
+    min-width: 38px; height: 34px;
+    margin: 0 9px 0 0; padding: 2px 9px 0 9px;
+    border-radius: 8px;
+    border-width: 2px;
+    background-color: rgba(2, 10, 20, 0.85);
+    color: #ffffff;
+    font-size: 18px;
+    letter-spacing: 1px;
+    -unity-text-align: middle-center;
+}
+.hint__verb { margin: 0; padding: 0; font-size: 18px; letter-spacing: 3px; color: #d8fffa; text-shadow: 0 0 8px rgba(2, 10, 20, 1); }
+.hint--station .hint__key { min-width: 0; height: 28px; font-size: 14px; border-width: 1px; border-color: rgba(38, 255, 217, 0.6); color: #bff8f0; }
+.hint--station .hint__verb { font-size: 16px; }
+.hint--station .hint__key--second { margin-left: 18px; }
 
 /* ---- Win / lose banner ---- */
 .banner {

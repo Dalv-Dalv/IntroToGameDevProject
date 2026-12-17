@@ -87,6 +87,9 @@ MonoBehaviour:
   musicVolume: 0.35
   enableDucking: 1
   enableLowHullMuffle: 1
+  enablePauseMenu: 1
+  enableControlsHint: 1
+  pauseLayout: {fileID: 9197481963319205126, guid: 8667f49b1d48f5041ab628d069356030, type: 3}
   enemyWindup: 0.35
   boltGlow: 3
   shipTrailTime: 0.08
