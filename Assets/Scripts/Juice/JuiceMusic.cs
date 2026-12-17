@@ -68,7 +68,7 @@ public class JuiceMusic : MonoBehaviour {
         }
 
         float k = Mathf.SmoothStep(0f, 1f, fight);
-        float gain = level * level * volume * JuiceAudio.DuckGain * JuiceAudio.MasterVolume;
+        float gain = level * level * volume * JuiceAudio.DuckGain * JuiceAudio.MasterVolume * JuiceSettings.Gain(JuiceSettings.Channel.Music);
         calm.volume = gain * calmLevel * Mathf.Lerp(1f, calmInCombat, k);
         combat.volume = gain * combatLevel * Mathf.Sin(k * Mathf.PI * 0.5f); // equal power, so the middle of the fade doesn't sag
     }
