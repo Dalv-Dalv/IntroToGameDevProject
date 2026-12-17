@@ -113,6 +113,26 @@ public class JuiceCoordinator : MonoBehaviour {
     public static bool LowHullMuffleOn => Enabled && Instance != null && Instance.enableLowHullMuffle;
     public static float MusicVolume => Enabled && Instance != null && Instance.enableMusic ? Instance.musicVolume : 0f;
 
+    [Header("Depth biomes (CaveBiome, looks only)")]
+    [Tooltip("The map row picks the biome, in even parts from the first row to the boss. Off = every level looks the same")]
+    [SerializeField] bool enableDepthBiomes = false;
+    [Tooltip("Shows this one in every level, also live in Play Mode. Empty = the setting above decides")]
+    [SerializeField] CaveBiome previewBiome;
+    [SerializeField] CaveBiome[] depthBiomes = System.Array.Empty<CaveBiome>(); // top to bottom
+
+    CaveBiome shownPreview;
+
+    // Before the rocks' Start, so they are dressed once
+    void ApplyBiome() {
+        shownPreview = previewBiome;
+        CaveBiome biome = previewBiome;
+        if (biome == null && enableDepthBiomes && depthBiomes.Length > 0 && RunManager.State?.PendingNode is { } node) {
+            int rows = Mathf.Max(1, RunManager.State.map.RowCount);
+            biome = depthBiomes[Mathf.Min(node.row * depthBiomes.Length / rows, depthBiomes.Length - 1)];
+        }
+        CaveBiome.Switch(biome);
+    }
+
     [Header("Main menu and join screen")]
     [Tooltip("The real ship, cave and water behind both screens, and the diver cards (MenuStage). Off = the old screens")]
     [SerializeField] bool enableMenuStage = true;
@@ -229,6 +249,7 @@ public class JuiceCoordinator : MonoBehaviour {
 
     void Update() {
         PushToggles();
+        if (previewBiome != shownPreview && LevelManager.Instance != null) ApplyBiome();
         // Keep-alive loop: it fades out by itself when the gameplay scene (or the toggle) goes away
         if (Enabled && enableUnderwaterAmbience && (LevelManager.Instance != null || MenuStage.Active)) JuiceAudio.LoopAmbient(Sfx.Ambience, this, ambienceVolume);
     }
@@ -347,9 +368,11 @@ public class JuiceCoordinator : MonoBehaviour {
         joinManager = join;
 
         // Scenes with a ship (sandbox, level, menus): backdrop, ship, turrets, shields
+        if (level == null) CaveBiome.Switch(null); // menus and the map
         if (level == null && !MenuStage.Active) return;
         // The sandbox gets an opaque backdrop, real levels a see-through one in front of the team's Background
         bool sandbox = SceneManager.GetActiveScene().name == SandboxSceneName;
+        if (level != null && !sandbox) ApplyBiome(); else CaveBiome.Switch(null);
         if (cam != null) JuiceAbyss.Attach(cam, sandbox, enableAmbientParticles);
 
         var ship = level == null ? MenuStage.Ship : level.Ship != null ? level.Ship.transform : null;

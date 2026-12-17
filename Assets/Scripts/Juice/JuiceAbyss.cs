@@ -134,26 +134,31 @@ public class JuiceAbyss : MonoBehaviour {
             BuildGradient(bottom, middle, top, 1f, SortingOrder);
             BuildShafts(SortingOrder + 1);
         } else {
+            if (CaveBiome.Current != null) UseBiome(CaveBiome.Current);
             BuildGradient(levelBottom, levelMiddle, levelTop, waterOpacity, LevelBackdropOrder);
             BuildShafts(LevelBackdropOrder + 2);
             BuildSilhouettes();
+            BuildUnderGlow();
             FindDepthRange();
+            CaveBiome.Changed += Rebuild;
         }
         if (!ambient) return;
 
         // Note: tile must exist before Seed places particles inside it
         tile = ViewSize() * 1.25f;
         int order = sandbox ? SortingOrder + 2 : LevelAmbientOrder;
-        snow = BuildLayer("MarineSnow", JuiceVfx.GlowMaterial(JuiceVfx.HaloTexture, 1f), snowCount, snowParallax, order, false);
+        snow = BuildLayer("MarineSnow", JuiceVfx.GlowMaterial(JuiceVfx.HaloTexture, sandbox ? 1f : Look.snowGlow), snowCount, snowParallax, order, false);
         plankton = BuildLayer("Plankton", JuiceVfx.GlowMaterial(PlanktonTexture(), 1f), planktonCount, planktonParallax, order + 1, false);
         near = BuildLayer("NearBubbles", JuiceVfx.GlowMaterial(JuiceVfx.BubbleTexture, 1f), nearCount, nearParallax, order + 2, false);
         grit = BuildLayer("NearGrit", JuiceVfx.GlowMaterial(JuiceVfx.HaloTexture, 1f), gritCount, gritParallax, order + 2, true);
         UseShapes(plankton.ps);
         Seed(snow, i => {
-            snow.size[i] = Random.Range(0.12f, 0.3f);
-            snow.drift[i] = new Vector2(Random.Range(-0.15f, 0.15f), Random.Range(-0.5f, -0.15f)); // sinks slowly
+            snow.size[i] = Random.Range(0.12f, 0.3f) * (sandbox ? 1f : Look.snowSize);
+            float rise = sandbox ? -0.3f : Look.snowRise;
+            snow.drift[i] = new Vector2(Random.Range(-0.15f, 0.15f) * Mathf.Max(1f, Mathf.Abs(rise)), rise * Random.Range(0.5f, 1.6f)); // sinks slowly
             float g = Random.Range(0.35f, 0.7f);
-            snow.color[i] = new Color(0.7f * g, 0.85f * g, 0.95f * g, Random.Range(0.2f, 0.4f));
+            Color flake = sandbox ? new Color(0.7f, 0.85f, 0.95f) : Look.snow;
+            snow.color[i] = new Color(flake.r * g, flake.g * g, flake.b * g, Mathf.Clamp01(Random.Range(0.2f, 0.4f) * (sandbox ? 1f : Look.snowStrength)));
         });
 
         // Loose clouds carried by one shared current, so they stay together; each cloud is one kind of creature
@@ -166,15 +171,15 @@ public class JuiceAbyss : MonoBehaviour {
             plankton.drift[i] = new Vector2(0.55f, 0.12f);
             plankton.size[i] = Random.Range(0.3f, 0.95f);
             plankton.spin[i] = Random.Range(-18f, 18f);
-            Color c = cloud % 4 == 3 ? JuiceVfx.Violet : cloud % 2 == 0 ? JuiceVfx.Turquoise : JuiceVfx.Aqua;
-            c = Color.Lerp(c, new Color(0.45f, 0.75f, 0.75f), 0.45f); // muted: the neon is for gameplay
+            Color c = cloud % 4 == 3 ? Look.planktonC : cloud % 2 == 0 ? Look.planktonA : Look.planktonB;
+            c = Color.Lerp(new Color(0.45f, 0.75f, 0.75f), c, Look.planktonVivid); // muted: the neon is for gameplay
             plankton.color[i] = new Color(c.r, c.g, c.b, Random.Range(0.18f, 0.5f));
             plankton.twinkle[i] = Random.Range(0.3f, 0.8f);
         });
         Seed(near, i => {
             near.size[i] = Random.Range(0.3f, 0.85f);
             near.drift[i] = new Vector2(Random.Range(-0.3f, 0.3f), Random.Range(1.2f, 3f));
-            near.color[i] = new Color(0.65f, 0.9f, 1f, Random.Range(0.2f, 0.45f));
+            near.color[i] = new Color(Look.bubbles.r, Look.bubbles.g, Look.bubbles.b, Random.Range(0.2f, 0.45f));
         });
         Seed(grit, i => {
             grit.size[i] = Random.Range(0.14f, 0.32f);
@@ -183,7 +188,37 @@ public class JuiceAbyss : MonoBehaviour {
         });
     }
 
+    // ---------- Biomes ----------
+
+    static CaveBiome Look => CaveBiome.Look;
+    SpriteRenderer underGlow;
+
+    void UseBiome(CaveBiome b) {
+        levelTop = b.waterTop;
+        levelMiddle = b.waterMiddle;
+        levelBottom = b.waterBottom;
+        waterOpacity = b.waterOpacity;
+    }
+
+    // A wide glow just below the view, as if something molten lay under the level
+    void BuildUnderGlow() {
+        if (Look.underGlow.a <= 0f) return;
+        underGlow = MakeSprite("UnderGlow", JuiceVfx.HaloSprite, LevelBackdropOrder + 5);
+    }
+
+    // The biome changed while the level runs: start over
+    void Rebuild() {
+        if (cam == null) return;
+        var camera = cam;
+        bool particles = ambient;
+        gameObject.SetActive(false);
+        transform.SetParent(null); // so Attach doesn't find this one
+        Destroy(gameObject);
+        Attach(camera, false, particles);
+    }
+
     void OnDestroy() {
+        CaveBiome.Changed -= Rebuild;
         foreach (var o in owned) if (o != null) Destroy(o);
     }
 
@@ -463,6 +498,16 @@ public class JuiceAbyss : MonoBehaviour {
         UpdateTiled(midRock, view, camPos * midParallax, Tint(water * 0.16f + levelBottom * 0.5f, midSilhouette));
         UpdateTiled(mistLayer, view, camPos * ((farParallax + midParallax) * 0.5f) + new Vector2(-0.9f, 0.15f) * t, Tint(water * 2.2f + new Color(0.01f, 0.03f, 0.03f), mist));
 
+        if (underGlow != null) {
+            Vector2 size = underGlow.sprite.bounds.size;
+            float breathe = 1f + 0.12f * Mathf.Sin(t * 0.55f) + 0.05f * Mathf.Sin(t * 1.7f);
+            underGlow.transform.localScale = new Vector3(view.x * 1.7f / size.x, view.y * 1.05f * breathe / size.y, 1f);
+            underGlow.transform.localPosition = new Vector3(Mathf.Sin(t * 0.07f) * view.x * 0.12f, -view.y * 0.56f, 0f);
+            Color glow = Look.underGlow;
+            glow.a *= breathe * Mathf.Lerp(1f, 0.55f, height01);
+            underGlow.color = glow;
+        }
+
         static Color Tint(Color linear, float alpha) { // sprite tints are gamma, the water colors linear
             Color c = linear.gamma;
             c.a = alpha;
@@ -535,7 +580,8 @@ public class JuiceAbyss : MonoBehaviour {
             tr.localScale = new Vector3(width / (shaftSprite.rect.width / shaftSprite.pixelsPerUnit) * (1f + 0.1f * Mathf.Sin(t * 0.3f + s)),
                                         view.y * 1.35f / (shaftSprite.rect.height / shaftSprite.pixelsPerUnit), 1f);
             float a = 0.05f + 0.035f * (0.5f + 0.5f * Mathf.Sin(t * 0.25f + s * 1.3f));
-            shafts[i].color = new Color(0.45f, 0.95f, 0.9f, a * strength);
+            Color beam = sandbox ? new Color(0.45f, 0.95f, 0.9f) : Look.lightShafts;
+            shafts[i].color = new Color(beam.r, beam.g, beam.b, a * strength * (sandbox ? 1f : Look.shaftStrength));
         }
     }
 

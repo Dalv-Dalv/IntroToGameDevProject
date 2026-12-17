@@ -79,6 +79,7 @@ public class CaveDressing : MonoBehaviour {
 
     void OnEnable() {
         all.Add(this);
+        CaveBiome.Changed += Rebuild;
         if (started) Build();
     }
 
@@ -90,6 +91,18 @@ public class CaveDressing : MonoBehaviour {
 
     void OnDisable() {
         all.Remove(this);
+        CaveBiome.Changed -= Rebuild;
+        Clear();
+    }
+
+    // The biome changed while the level runs
+    void Rebuild() {
+        if (!started) return;
+        Clear();
+        Build();
+    }
+
+    void Clear() {
         foreach (var o in owned) if (o != null) Destroy(o);
         owned.Clear();
         renderers.Clear();
@@ -114,6 +127,9 @@ public class CaveDressing : MonoBehaviour {
         }
         if (area < 0f) System.Array.Reverse(corners); // counter-clockwise, so outward is always to the right
 
+        look = CaveBiome.Look;
+        Kelp = look.kelp; Grass = look.grass; Vine = look.vine; Stem = look.stem; Aqua = look.glowA; Violet = look.glowB;
+        TintRock();
         SampleOutline();
         BuildEdge();
         BuildFlora();
@@ -310,6 +326,22 @@ public class CaveDressing : MonoBehaviour {
         }
     }
 
+    static readonly int ColorId = Shader.PropertyToID("_Color"), RimId = Shader.PropertyToID("_RimColor"), MossId = Shader.PropertyToID("_MossColor");
+
+    // Only with a biome, so without one the shared materials stay in charge
+    MaterialPropertyBlock RockBlock() {
+        if (CaveBiome.Current == null) return null;
+        var block = new MaterialPropertyBlock();
+        block.SetColor(ColorId, look.rockTint);
+        block.SetColor(RimId, look.rim);
+        block.SetColor(MossId, look.moss);
+        return block;
+    }
+
+    void TintRock() {
+        if (TryGetComponent(out MeshRenderer face)) face.SetPropertyBlock(RockBlock());
+    }
+
     Mesh NewMesh(string meshName, int vertexCount) {
         var mesh = new Mesh { name = meshName, hideFlags = HideFlags.DontSave };
         if (vertexCount > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
@@ -330,6 +362,7 @@ public class CaveDressing : MonoBehaviour {
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
         var r = go.AddComponent<MeshRenderer>();
         r.sharedMaterial = material;
+        if (order == EdgeOrder) r.SetPropertyBlock(RockBlock());
         r.sortingOrder = order;
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         r.receiveShadows = false;
@@ -341,8 +374,9 @@ public class CaveDressing : MonoBehaviour {
     // Plants
     // =================================================================================================
 
-    static readonly Color Kelp = new(0.4f, 0.78f, 0.46f), Grass = new(0.3f, 0.75f, 0.52f), Vine = new(0.26f, 0.62f, 0.55f);
-    static readonly Color Stem = new(0.42f, 0.46f, 0.56f), Aqua = new(0.2f, 0.85f, 0.9f), Violet = new(0.55f, 0.35f, 1f);
+    // Read from the biome in Build
+    Color Kelp, Grass, Vine, Stem, Aqua, Violet;
+    CaveBiome look;
 
     readonly List<Vector3> fVerts = new();
     readonly List<Color> fColors = new();
@@ -391,6 +425,8 @@ public class CaveDressing : MonoBehaviour {
     void Plant(in Sample s) {
         float patch = Mathf.PerlinNoise(s.p.x * 0.09f + 31.7f, s.p.y * 0.09f + 12.3f);
         float other = Mathf.PerlinNoise(s.p.x * 0.07f + 5.1f, s.p.y * 0.07f + 77.9f);
+        if (look.growth == CaveBiome.Growth.Crystal) { PlantCrystals(s, patch, other); return; }
+        if (look.growth == CaveBiome.Growth.Ember) { PlantEmbers(s, patch, other); return; }
         if (s.n.y > 0.5f) {
             if (patch > 0.52f) KelpPlant(s.p, s.n, Rand(2.8f, 5f) + 5f * (patch - 0.5f));
             else if (other > 0.56f) TubeWorms(s.p, s.n);
@@ -401,6 +437,82 @@ public class CaveDressing : MonoBehaviour {
         } else {
             if (other > 0.58f && rng.NextDouble() < 0.6) Polyp(s.p, s.n, Rand(0.4f, 1.1f), Rand(0.5f, 1f), patch > 0.5f ? Violet : Aqua, 0.9f);
             else if (patch > 0.45f) GrassTuft(s.p, (s.n + Vector2.up * 0.8f).normalized, Rand(0.4f, 1f));
+        }
+    }
+
+    // Crystal reef: shard clusters on every side, a little luminous grass between them, drops of light under the ceilings
+    void PlantCrystals(in Sample s, float patch, float other) {
+        bool floor = s.n.y > 0.5f, ceiling = s.n.y < -0.45f;
+        if (patch > 0.47f && rng.NextDouble() < 0.62) CrystalCluster(s.p, s.n, (floor ? 1.5f : ceiling ? 1.25f : 1.05f) + 3.4f * (patch - 0.47f), other > 0.55f ? Violet : Aqua);
+        else if (floor && patch > 0.34f) GrassTuft(s.p, s.n, Rand(0.6f, 1.3f));
+        else if (ceiling && other > 0.45f) HangingVine(s.p, Rand(1.4f, 3.4f));
+        else if (other > 0.6f && rng.NextDouble() < 0.5) Polyp(s.p, s.n, Rand(0.3f, 0.9f), Rand(0.45f, 0.8f), Aqua, 0.9f);
+    }
+
+    // Volcanic rift: black spires with glowing tips, red-plumed worms, molten drops
+    void PlantEmbers(in Sample s, float patch, float other) {
+        bool floor = s.n.y > 0.5f, ceiling = s.n.y < -0.45f;
+        if (floor) {
+            if (patch > 0.5f && rng.NextDouble() < 0.5) Spire(s.p, s.n, Rand(1.6f, 3.2f) + 4f * (patch - 0.5f), 1f);
+            else if (other > 0.5f) TubeWorms(s.p, s.n);
+        } else if (ceiling) {
+            if (patch > 0.45f && rng.NextDouble() < 0.5) Spire(s.p, s.n, Rand(1f, 2.6f), 0.7f);
+        } else if (other > 0.6f && rng.NextDouble() < 0.4) Polyp(s.p, s.n, Rand(0.2f, 0.6f), Rand(0.4f, 0.8f), Aqua, 0.9f);
+    }
+
+    void CrystalCluster(Vector2 p, Vector2 n, float size, Color color) {
+        bool hero = rng.NextDouble() < 0.16; // now and then a really big one
+        if (hero) size *= 1.9f;
+        int shards = rng.Next(3, 7);
+        for (int i = 0; i < shards; i++) {
+            float lean = (i - (shards - 1) * 0.5f) / shards * 95f + Rand(-9f, 9f);
+            Vector2 dir = Quaternion.Euler(0f, 0f, lean) * n;
+            float length = Fit(p, dir, size * Rand(0.65f, 1.25f) * Mathf.Lerp(1.15f, 0.6f, Mathf.Abs(lean) / 55f));
+            if (length <= 0f) continue;
+            Shard(p - n * 0.45f, dir, length + 0.45f, length * Rand(0.1f, 0.16f) + 0.05f, Color.Lerp(color, Violet == color ? Aqua : Violet, Rand(0f, 0.18f)), Rand(0.45f, 0.85f));
+        }
+        if (rng.NextDouble() < 0.5) Orb(p + n * 0.35f, size * 0.9f, color, 0f, p.x, 0.5f); // light at its foot
+    }
+
+    void Spire(Vector2 p, Vector2 n, float length, float glow) {
+        Vector2 dir = (n * 1.4f + (n.y >= 0f ? Vector2.up : Vector2.down) + Vector2.right * Rand(-0.3f, 0.3f)).normalized;
+        length = Fit(p, dir, length);
+        if (length <= 0f) return;
+        Color rock = new Color(0.16f, 0.12f, 0.13f) * Rand(0.8f, 1.3f);
+        rock.a = 1f;
+        float width = length * Rand(0.13f, 0.2f) + 0.12f;
+        Shard(p - n * 0.5f, dir, length + 0.5f, width, rock, 0f);
+        if (rng.NextDouble() < 0.6) Shard(p - n * 0.5f + new Vector2(width * Rand(-1.6f, 1.6f), 0f), Quaternion.Euler(0f, 0f, Rand(-18f, 18f)) * dir, length * Rand(0.4f, 0.7f) + 0.5f, width * 0.7f, rock * 0.85f + Color.black * 0.15f, 0f);
+        Orb(p - n * 0.5f + dir * (length + 0.42f), Rand(0.45f, 0.85f), rng.NextDouble() < 0.7 ? Aqua : Violet, 0f, p.x * 2f, glow);
+    }
+
+    // A faceted crystal: a lit half, a shaded half and a pointed tip. Rigid, so it doesn't sway
+    void Shard(Vector2 root, Vector2 dir, float length, float halfWidth, Color color, float glow) {
+        Vector2 across = new(dir.y, -dir.x), origin = transform.position;
+        Vector2 shoulder = root + dir * (length * 0.72f), tip = root + dir * length + across * (halfWidth * Rand(-0.5f, 0.5f));
+        float ridge = Rand(-0.35f, 0.35f) * halfWidth;
+        Color dark = Color.Lerp(color, new Color(color.r * 0.25f, color.g * 0.25f, color.b * 0.4f), 0.75f), light = Color.Lerp(color, Color.white, glow > 0f ? 0.1f : 0.3f);
+        Half(-1f, light, 1f);
+        Half(1f, dark, 0.45f);
+
+        void Half(float side, Color c, float shine) {
+            int k = fVerts.Count;
+            Vert(root + across * (halfWidth * 0.75f * side), c * 0.35f, 0f);
+            Vert(root + across * ridge, c * 0.35f, 0f);
+            Vert(shoulder + across * (halfWidth * side), c, 0.75f * shine);
+            Vert(shoulder + across * ridge, c, 0.75f * shine);
+            Vert(tip, Color.Lerp(c, Color.white, 0.3f), shine * 1.3f);
+            fTris.Add(k); fTris.Add(k + 1); fTris.Add(k + 2);
+            fTris.Add(k + 2); fTris.Add(k + 1); fTris.Add(k + 3);
+            fTris.Add(k + 2); fTris.Add(k + 3); fTris.Add(k + 4);
+        }
+
+        void Vert(Vector2 at, Color c, float shine) {
+            c.a = 1f;
+            fVerts.Add(at - origin);
+            fColors.Add(c);
+            fShape.Add(new Vector4(0f, 0f, 0f, root.x)); // x = 0: no soft edge, no bending
+            fKind.Add(new Vector2(0f, glow * shine));
         }
     }
 

@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f0b1f920574f7b341a0d4e213b538f99, type: 3}
+  m_Name: Biome_2_CrystalReef
+  m_EditorClassIdentifier: Assembly-CSharp::CaveBiome
+  displayName: Bioluminescent Crystal Reef
+  waterTop: {r: 0.026, g: 0.056, b: 0.2, a: 1}
+  waterMiddle: {r: 0.011, g: 0.022, b: 0.1, a: 1}
+  waterBottom: {r: 0.002, g: 0.004, b: 0.034, a: 1}
+  waterOpacity: 0.8
+  lightShafts: {r: 0.45, g: 0.6, b: 1, a: 1}
+  shaftStrength: 0.85
+  underGlow: {r: 1, g: 0.3, b: 0.08, a: 0}
+  unseen: {r: 0.035, g: 0.035, b: 0.12, a: 1}
+  snow: {r: 1, g: 0.82, b: 0.45, a: 1}
+  snowRise: 0.25
+  snowGlow: 2.2
+  snowSize: 1.25
+  snowStrength: 1.6
+  planktonA: {r: 0.3, g: 0.85, b: 1, a: 1}
+  planktonB: {r: 1, g: 0.8, b: 0.35, a: 1}
+  planktonC: {r: 0.5, g: 0.5, b: 1, a: 1}
+  planktonVivid: 0.85
+  bubbles: {r: 0.7, g: 0.85, b: 1, a: 1}
+  rockTint: {r: 1.25, g: 1.3, b: 2, a: 1}
+  rim: {r: 0.5, g: 0.95, b: 1.7, a: 1}
+  moss: {r: 0.2, g: 0.3, b: 0.8, a: 1}
+  growth: 1
+  kelp: {r: 0.3, g: 0.5, b: 0.85, a: 1}
+  grass: {r: 0.25, g: 0.5, b: 0.95, a: 1}
+  vine: {r: 0.3, g: 0.45, b: 0.9, a: 1}
+  stem: {r: 0.35, g: 0.4, b: 0.7, a: 1}
+  glowA: {r: 0.2, g: 0.85, b: 1, a: 1}
+  glowB: {r: 1, g: 0.72, b: 0.28, a: 1}
+  caveLights:
+  - {r: 0.2, g: 0.62, b: 1, a: 1}
+  - {r: 1, g: 0.66, b: 0.28, a: 1}
+  shipLight: {r: 0.2, g: 0.34, b: 0.74, a: 1}

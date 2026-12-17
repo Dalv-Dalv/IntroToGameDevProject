@@ -87,6 +87,12 @@ MonoBehaviour:
   musicVolume: 0.35
   enableDucking: 1
   enableLowHullMuffle: 1
+  enableDepthBiomes: 0
+  previewBiome: {fileID: 0}
+  depthBiomes:
+  - {fileID: 11400000, guid: 45ace37be4e45b14a8f76a36540f531d, type: 2}
+  - {fileID: 11400000, guid: a6de021dc079b94408bd2802a682cabd, type: 2}
+  - {fileID: 11400000, guid: c7cc3452b1bb90d4da7c3eb9e323306d, type: 2}
   enableMenuStage: 1
   menuStage: {fileID: 8783561833949128619, guid: 099401b5c073c1041a34724e246c25df, type: 3}
   lobbyStage: {fileID: 3032516653988228, guid: faed79fc5214fd14ebe81ea016ab03ac, type: 3}
