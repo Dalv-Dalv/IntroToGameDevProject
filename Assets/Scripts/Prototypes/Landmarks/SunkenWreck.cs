@@ -71,7 +71,7 @@ public class SunkenWreck : MonoBehaviour {
         if (IsOpen) return;
         Progress = Mathf.Clamp01(Progress + (IsWinching ? 1f / holdTime : -0.5f / holdTime) * Time.fixedDeltaTime);
         if (!IsWinching) return;
-        while (wave < WaveAt.Length && wave < waves.Length && Progress >= WaveAt[wave]) Call(waves[wave++], ship);
+        while (wave < WaveAt.Length && wave < waves.Length && Progress >= WaveAt[wave]) Call(Mathf.CeilToInt(waves[wave++] * CrewSize.Share), ship);
         tick += Time.fixedDeltaTime * (1.5f + 3f * Progress);
         if (tick >= 1f) { // the winch clacks faster and higher as the cargo comes up
             tick = 0f;

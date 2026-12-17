@@ -89,6 +89,7 @@ public class PlaytestBot : MonoBehaviour {
         SceneManager.sceneLoaded -= HandleScene;
         JuiceCoordinator.Enabled = true;
         Time.timeScale = 1f;
+        CrewSize.Override = 0;
         if (instance == this) instance = null;
     }
 
@@ -105,6 +106,7 @@ public class PlaytestBot : MonoBehaviour {
             return;
         }
         plan = plans.Dequeue();
+        CrewSize.Override = plan.crew;
         RunManager.CreateRun();
         var node = RunManager.State.map.Row(0)[0];
         node.level = plan.level;

@@ -1,7 +1,8 @@
 # 07: What the bot crew says about the levels
 
 **1. The six real levels are far too short, and nothing in them can stop you.** A bot crew won 120 of 120 runs. All six together are **73 seconds** of flying.
-**2. It doesn't have to be that way.** In a test level with gates, chambers and a wreck, four divers won 9 of 10, three won 3 of 10, one or two never won.
+**2. It doesn't have to be that way.** In a test level with gates, chambers and a wreck, the same enemies that four divers beat 9 times out of 10
+never let one or two through. Once the level adapts to the crew size, everybody has a chance (Part 3).
 
 ---
 
@@ -55,7 +56,26 @@ because you can't just leave.
 - **The bot plays three-diver crews badly.** Its only gunner runs in circles when enemies come from all sides, and its pilot never leaves the wheel to help.
 - **The solo bot is dumber than a solo player.** It only leaves the wheel at gates.
 - Only crews of 3 and 4 stop at the wreck.
-- **Two divers never won.** For a two-player team this level is too hard. Enemy numbers should depend on the crew size.
+- **Two divers never won** this version. Part 3 fixes that.
+
+---
+
+## Part 3: the same level, adapted to the crew
+`CrewSize` is a tiny component: "this object is only here for 3 to 4 players". With it, small crews meet fewer enemies and thinner gates, and get one more repair kit.
+That's how The Long Descent is set up now. The table in Part 2 is from before.
+
+| Crew | Won before | Won now | Time | Hull left (all runs) |
+|---|---|---|---|---|
+| 1 | 0/10 | **10/10** | 76 s | 68 |
+| 2 | 0/10 | **4/10** | 82 s | 19 |
+| 3 | 3/10 | **8/10** | 129 s | 48 |
+| 4 | 9/10 | **8/10** | 125 s | 47 |
+
+- For four, nothing important changed. 9 and 8 out of 10 are the same result.
+- **Alone is now too easy and two is still the hardest.** Two bots are a pilot and a gunner with nobody on the shield. Two people would switch.
+- It took two rounds of tuning, again against the bot.
+
+**To use it:** add `CrewSize` to an enemy, spawner, gate or kit in a layout and set min and max. Nothing else to do.
 
 ---
 

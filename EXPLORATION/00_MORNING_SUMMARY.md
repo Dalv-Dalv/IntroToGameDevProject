@@ -10,7 +10,7 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 
 ## What I'd do with it
 
-1. **Make the levels stop the crew.** Nothing else matters as much. Try the menu **Lumens > Play The Long Descent** for what gates and a wreck do: there, four divers win 9 of 10 runs and two divers none.
+1. **Make the levels stop the crew.** Nothing else matters as much. Try the menu **Lumens > Play The Long Descent** for what gates and a wreck do.
 2. **Take the real-game part today.** Pause menu, playable lobby, new main menu, biomes (off), and the fixes. It's finished and tested.
 3. **Show the boss** (menu **Lumens > Play The Leviathan's Lair**, now a real level) **and the angler to the team** before deciding anything else. They answer "what is this game missing?" better than a document.
 4. **Show the map mockup** (`MapMockupScene`) to whoever owns the map. It's only a look, nothing in `MapScene` changed.
@@ -54,7 +54,8 @@ Everything is on the local branch `exp/overnight-lab`. Nothing was pushed, and `
 | Sunken wreck | **Keep** | Hold still, winch, defend. The best co-op moment in this branch |
 | Coral rings | **Keep** | Cheap joy for the pilot |
 | Playtest bot | **Keep** | Run it after every layout change |
-| The Long Descent (test level) | **Tweak** | Needs a crew, at last. Tuned against a bot, probably too hard for two players |
+| The Long Descent (test level) | **Keep** | Needs a crew, at last. Bots win 10, 4, 8 and 8 of 10 runs with 1 to 4 divers. Tuned against bots, so play it |
+| `CrewSize` (enemies per player count) | **Keep** | One small component, and a level works for 1 to 4 players |
 
 Nothing is rated Skip, which probably means I'm a little too close to it. If you have to cut, cut the Shellback first.
 
@@ -115,7 +116,7 @@ The prototype and mockup scenes aren't in Build Settings, The Long Descent and T
 | `04_UPGRADES_AND_COOP.md` | The three upgrades, two turret weapons with measured kill times, and what each still needs |
 | `05_AUDIO_PERF_AUDIT.md` | Frame rates, what was fixed, and the 10 sounds most worth replacing |
 | `06_MAP_MOCKUP.md` | The map as a glowing depth chart, and how to move it into the real map |
-| `07_PLAYTEST_DATA.md` | 160 bot runs: how long and how dangerous the levels really are |
+| `07_PLAYTEST_DATA.md` | 220 bot runs: how long and how dangerous the levels really are |
 
 Screenshots: `EXPLORATION/img/`. Videos: `Builds/demo_overnight_lab.mp4`, `Builds/demo_vertical_slice_discord.mp4` (9.0 MB).
 
