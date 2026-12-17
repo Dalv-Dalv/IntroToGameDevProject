@@ -7,6 +7,7 @@ Name each file exactly after the Sfx enum (Assets/Scripts/Juice/JuiceAudio.cs), 
   BoostReady     soft chime when the boost has recharged
   ShieldPulse    Hydro-Pulse blast at the shield console
   ShieldReflect  crystal ping when the pulse bounces an enemy shot back
+  Sonar  Chime  Weld   only used by the prototypes (sonar ping, overcharge, hull repair)
   Ambience       quiet deep-ocean bed in gameplay scenes (volume: JuiceRoot > JuiceCoordinator > Ambience Volume)
 e.g. Shoot.wav, ShipHit.ogg. Optional variants, picked at random: Shoot2.wav, Shoot3.wav (any sound can have them). Loops (ShieldHum, Thruster, Alarm, Ambience) should loop seamlessly.
 Mix levels per sound live in JuiceAudio.Mix; an Inspector override on JuiceRoot still wins over these files.

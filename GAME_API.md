@@ -472,7 +472,7 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - **`JuiceSprites`** — `Get(Shape)`: stations, hologram icons, diver, turret and orb parts, drawn in code into one atlas when `JuiceRoot` starts.
 - **`JuiceAudio`** — `Play(Sfx, pos?, volume, pitch)`, `PlaySteady` (ignores slow-mo pitch), `Loop(Sfx, owner, …)` (call every
   frame; stops by itself). Clip source, first match wins: Inspector override → a file in **`Resources/Juice/Sfx/`** named
-  after the `Sfx` enum (`Shoot.wav`, `ShipHit.ogg`; names in its README) → **`JuiceSynth`** (27 generated sounds; shots, hits and
+  after the `Sfx` enum (`Shoot.wav`, `ShipHit.ogg`; names in its README) → **`JuiceSynth`** (30 generated sounds; shots, hits and
   deaths have 3 variants, and your own files can too: `Shoot2.wav`, `Shoot3.wav`). `DuckGain` (music and loops dip under big impacts) ·
   `Muffle()` (call every frame: low-pass on the listener, used below 30 % hull).
 - **`JuiceMusic`** — two loops in step, in scenes with a `LevelManager`: **Calm** always, **Combat** fades in while `ThreatPings.InCombat`.
@@ -636,6 +636,7 @@ Not in the build. One big cave with the ideas from `EXPLORATION/`; code in `Scri
   A Hydro-Pulse opens it for 2.6 s, a reflected shot goes through at x4.
 - **Boss:** `Proto_AbyssalLeviathan` (`Leviathan` thinks, `LeviathanPart` per link, `LeviathanVisual`, `BossBar`). Tuning and setup: `EXPLORATION/03_BOSS_AND_ENEMIES.md`.
   Nodes and head are `Damageable`s on layer 13. Calls `LevelManager.Complete()` when it dies.
+- **Upgrades** (one component each, on the ship): `SonarPing` (`TryPing()`), `Overcharge`, `HullWeld.Begin(ship, hp)` + `Proto_WeldCanister`. Details: `EXPLORATION/04_UPGRADES_AND_COOP.md`.
 - **`ReflectedShots`** (static) — `Listen` / `Ignore`: a shot the shield reflected hit something. **`JuiceMusic.KeepFighting()`** — keeps the combat music on for fights without an `EnemyBrain`.
 - **Drawing:** `SoftShape` = animated silhouette mesh, `ProtoGlow` = glow sprites and lines. Call `ProtoGlow.Identity(root, color, radius)` on anything on layer 13 without
   a normal sprite: `JuiceCoordinator` takes hit and death effect colour **and size** from the first `SpriteRenderer` it finds.

@@ -189,6 +189,63 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 1519090030167055992, guid: 0f5287ee8a02f7744ab6c7b879073705, type: 3}
   m_PrefabInstance: {fileID: 21034442}
   m_PrefabAsset: {fileID: 0}
+--- !u!1001 &76968995
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 524088435985920666, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+      propertyPath: m_Name
+      value: WeldCanister (behind the crystal)
+      objectReference: {fileID: 0}
+    - target: {fileID: 6232987168178608888, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 114
+      objectReference: {fileID: 0}
+    - target: {fileID: 6232987168178608888, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -10
+      objectReference: {fileID: 0}
+    - target: {fileID: 6232987168178608888, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6232987168178608888, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6232987168178608888, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6232987168178608888, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6232987168178608888, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6232987168178608888, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6232987168178608888, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6232987168178608888, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
 --- !u!1 &117417775
 GameObject:
   m_ObjectHideFlags: 0
@@ -18880,6 +18937,7 @@ GameObject:
   m_Component:
   - component: {fileID: 929131627}
   - component: {fileID: 929131626}
+  - component: {fileID: 929131628}
   m_Layer: 0
   m_Name: PrototypeSandbox
   m_TagString: Untagged
@@ -18966,6 +19024,20 @@ Transform:
   - {fileID: 1440385280}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &929131628
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 929131625}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 21a2932ff638b4e4884d61526d2d9c98, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UpgradeLab
+  weldCanister: {fileID: 524088435985920666, guid: 28474f7d84453024a8ac536c02f0a4ba, type: 3}
+  overchargeOn: 1
 --- !u!1001 &936319205
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -67455,3 +67527,4 @@ SceneRoots:
   - {fileID: 254657451}
   - {fileID: 764296427}
   - {fileID: 929131627}
+  - {fileID: 76968995}

@@ -37,7 +37,15 @@ public class PrototypeSandbox : MonoBehaviour {
     [SerializeField] float restartDelay = 3f;
 
     public static PrototypeSandbox Instance { get; private set; }
-    public bool AutoFire { get; set; }
+    public bool AutoFire {
+        get => autoFire;
+        set {
+            autoFire = value;
+            if (!value) ReleaseTurrets();
+        }
+    }
+
+    bool autoFire;
     public bool GodMode { get; set; }
 
     readonly List<Command> commands = new();
@@ -65,7 +73,7 @@ public class PrototypeSandbox : MonoBehaviour {
         Add(Key.F2, "Next zone", () => GoTo((zone + 1) % Mathf.Max(1, zones.Length)));
         Add(Key.F3, "Clear enemies", ClearEnemies);
         Add(Key.F6, "Reload", Reload);
-        Add(Key.F7, "Auto-fire", () => { AutoFire = !AutoFire; if (!AutoFire) ReleaseTurrets(); }, () => AutoFire);
+        Add(Key.F7, "Auto-fire", () => AutoFire = !AutoFire, () => AutoFire);
         Add(Key.F8, "God mode", () => GodMode = !GodMode, () => GodMode);
         Add(Key.Digit0, "Next biome", NextBiome);
         for (int i = 0; i < spawnables.Length && i < 9; i++) {

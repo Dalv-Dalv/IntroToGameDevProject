@@ -186,4 +186,4 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AnglerVisual
   glow: {r: 0.25, g: 0.75, b: 0.85, a: 1}
-  effectRadius: 1.7
+  effectRadius: 1

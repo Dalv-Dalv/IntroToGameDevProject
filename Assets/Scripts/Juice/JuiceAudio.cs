@@ -8,7 +8,7 @@ using Random = UnityEngine.Random;
 public enum Sfx {
     Shoot, EnemyShoot, Hit, EnemyDie, ShipHit, ShipExplode, Latch, ConsoleIn, ConsoleOut, Win, Lose, Spawn,
     ShieldBlock, ShieldBump, ShieldScrape, ShieldHum, Thruster, Alarm, Aggro, Jump, Land, Charge,
-    Boost, BoostReady, ShieldPulse, ShieldReflect, Ambience // append only: Inspector overrides store the index
+    Boost, BoostReady, ShieldPulse, ShieldReflect, Ambience, Sonar, Chime, Weld // append only: Inspector overrides store the index
 }
 
 // All game sound. A voice pool of 2D AudioSources (stereo pan from the screen x only, so the physics-proxy
@@ -67,6 +67,7 @@ public class JuiceAudio : MonoBehaviour {
         { Sfx.Thruster, 0.35f }, { Sfx.Alarm, 0.35f }, { Sfx.Aggro, 0.5f }, { Sfx.Jump, 0.3f },
         { Sfx.Land, 0.4f }, { Sfx.Charge, 0.5f }, { Sfx.Boost, 0.85f }, { Sfx.BoostReady, 0.35f },
         { Sfx.ShieldPulse, 0.85f }, { Sfx.ShieldReflect, 0.75f }, { Sfx.Ambience, 1.6f },
+        { Sfx.Sonar, 0.75f }, { Sfx.Chime, 0.5f }, { Sfx.Weld, 0.45f },
     };
 
     readonly AudioClip[][] clips = new AudioClip[SfxCount][]; // [sfx][variant]

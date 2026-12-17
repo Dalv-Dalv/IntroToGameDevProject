@@ -50,6 +50,9 @@ public static class JuiceSynth {
             Sfx.ShieldPulse => ShieldPulse(),
             Sfx.ShieldReflect => ShieldReflect(),
             Sfx.Ambience => Ambience(),
+            Sfx.Sonar => Sonar(),
+            Sfx.Chime => Chime(),
+            Sfx.Weld => Weld(),
             _ => new float[2]
         };
         return r;
@@ -360,6 +363,34 @@ public static class JuiceSynth {
         t.Sine(0f, 0.15f, Glide(170f, 90f, 0.02f), Env(0.001f, 0.05f), 0.4f);
         t.Bubbles(0.01f, 0.2f, 6, 700f, 1600f, 0.18f);
         return Finish(t, wet: 0.8f, rt60: 1.7f, damp: 5500f, preDelayMs: 12f, lowPass: 8500f);
+    }
+
+    // The classic: one pure, slightly falling tone with a very long, dark tail, and a soft thump as it leaves the hull
+    static float[] Sonar() {
+        var t = new Track(2.2f, 41);
+        t.Sine(0f, 1.9f, f => 932f + 26f * MathF.Exp(-f / 0.05f) - 10f * f, Env(0.006f, 0.42f), 0.7f);
+        t.Sine(0f, 1.6f, C(1398f), Env(0.01f, 0.25f), 0.12f);
+        t.Fm(0f, 0.5f, C(466f), 1f, Glide(1.2f, 0f, 0.1f), Env(0.004f, 0.16f), 0.25f);
+        t.Sine(0f, 0.3f, Glide(140f, 60f, 0.04f), Env(0.002f, 0.08f), 0.5f);
+        return Finish(t, wet: 1.1f, rt60: 3.2f, damp: 2400f, preDelayMs: 45f, lowPass: 3600f);
+    }
+
+    // A struck glass bell. Short enough to play ten times a second, pitched up a scale by the caller (Overcharge)
+    static float[] Chime() {
+        var t = new Track(0.8f, 42);
+        t.Fm(0f, 0.75f, C(523.25f), 3.5f, Glide(1.6f, 0f, 0.06f), Env(0.002f, 0.2f), 0.5f);
+        t.Sine(0f, 0.7f, C(1046.5f), Env(0.002f, 0.14f), 0.22f);
+        t.Sine(0f, 0.5f, C(1570f), Env(0.003f, 0.08f), 0.1f);
+        return Finish(t, wet: 0.7f, rt60: 1.3f, damp: 5000f, preDelayMs: 10f, lowPass: 7500f);
+    }
+
+    // Underwater arc welding: a buzzing crackle in a cloud of tiny bubbles
+    static float[] Weld() {
+        var t = new Track(0.34f, 43);
+        t.Saw(0f, 0.28f, C(98f), Glide(2600f, 1500f, 0.1f), 2.2f, Ar(0.01f, 0.18f, 0.08f), 0.4f, 2, 18f);
+        t.Noise(0f, 0.28f, NoiseColor.White, Filter.BandPass, f => 2800f + 900f * MathF.Sin(f * 310f), 1.8f, Ar(0.004f, 0.2f, 0.07f), 0.5f);
+        t.Bubbles(0f, 0.28f, 16, 900f, 2400f, 0.3f);
+        return Finish(t, wet: 0.35f, rt60: 0.5f, damp: 3500f, preDelayMs: 6f, lowPass: 5500f);
     }
 
     // Loop (12 s): the open deep. Slow currents of dark noise, a warm low pad that breathes, a few far-off bubbles; all < 500 Hz.

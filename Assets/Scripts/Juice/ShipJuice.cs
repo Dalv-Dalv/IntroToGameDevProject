@@ -419,6 +419,14 @@ public class ShipJuice : MonoBehaviour {
     float lastHitAngle, lastHitTime = -10f; // ship-local degrees
     int stage;
 
+    // Where a crack is open right now (world space), for repairs. Null = none
+    public Vector2? OpenCrack {
+        get {
+            for (int i = scars.Count - 1; i >= 0; i--) if (scars[i].open && scars[i].crack != null) return scars[i].crack.transform.position;
+            return null;
+        }
+    }
+
     // Where the hull was last hit (world space): the next cracks open there
     public void HullHit(Vector2 worldPoint) {
         Vector2 local = transform.InverseTransformPoint(worldPoint);

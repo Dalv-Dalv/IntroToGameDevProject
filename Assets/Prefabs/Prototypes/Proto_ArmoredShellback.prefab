@@ -271,4 +271,4 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ShellbackVisual
   glow: {r: 0.3, g: 1, b: 0.75, a: 1}
-  effectRadius: 2.2
+  effectRadius: 1.3

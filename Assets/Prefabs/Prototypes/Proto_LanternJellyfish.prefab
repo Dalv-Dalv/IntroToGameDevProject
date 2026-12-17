@@ -205,4 +205,4 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::JellyfishVisual
   glow: {r: 0.35, g: 0.75, b: 1, a: 1}
-  effectRadius: 1.5
+  effectRadius: 1.1
