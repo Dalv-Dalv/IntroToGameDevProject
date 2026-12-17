@@ -113,6 +113,7 @@ The prototype and mockup scenes aren't in Build Settings, The Long Descent and T
 | `a5caa79` | The Leviathan's Lair, a boss level |
 | `cf0a92f` | Levels adapt to the crew size |
 | `dc7fb99` | Combat framing (off) |
+| `672afe0` | Drop-in crystal gate, tested in the real levels |
 
 ## Documents
 | File | In one line |
