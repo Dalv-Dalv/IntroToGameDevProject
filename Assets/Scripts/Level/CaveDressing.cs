@@ -155,8 +155,8 @@ public class CaveDressing : MonoBehaviour {
                 Add(b, Quaternion.Euler(0f, 0f, turn * f / (fan + 1f)) * n, near, false);
             }
         }
-        // Close the loop when no edge was skipped
-        if (outline.Count > 0 && Vector2.Distance(corners[0], corners[count - 1]) <= OuterSide) {
+        // Close the loop, unless the first or the last edge was skipped (the first sample is then somewhere else on the rock)
+        if (outline.Count > 0 && outline[0].p == corners[0] && Vector2.Distance(corners[0], corners[count - 1]) <= OuterSide) {
             var first = outline[0];
             first.gap = false;
             outline.Add(first);

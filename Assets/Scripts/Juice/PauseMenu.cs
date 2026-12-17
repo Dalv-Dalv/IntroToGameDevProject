@@ -271,5 +271,5 @@ public class PauseMenu : MonoBehaviour {
         SceneManager.LoadScene(SceneNames.Map);
     }
 
-    static void QuitToMenu() => SceneManager.LoadScene("MainMenu");
+    static void QuitToMenu() => SceneManager.LoadScene(JuiceCoordinator.MenuSceneName);
 }

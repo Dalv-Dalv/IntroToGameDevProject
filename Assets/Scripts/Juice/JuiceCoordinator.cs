@@ -11,7 +11,7 @@ using UnityEngine.SceneManagement;
 [DefaultExecutionOrder(-500)]
 public class JuiceCoordinator : MonoBehaviour {
     public const string RootResourcePath = "Juice/JuiceRoot";
-    public const string SandboxSceneName = "JuiceTestScene";
+    public const string SandboxSceneName = "JuiceTestScene", MenuSceneName = "MainMenu";
 
     // Layers (see GAME_API.md)
     const int ShipLayer = 8, EnemyLayer = 13, EnemyProjectileLayer = 14, ShipProjectileLayer = 15, ShieldLayer = 17;
@@ -112,6 +112,13 @@ public class JuiceCoordinator : MonoBehaviour {
     public static bool DuckingOn => Enabled && Instance != null && Instance.enableDucking;
     public static bool LowHullMuffleOn => Enabled && Instance != null && Instance.enableLowHullMuffle;
     public static float MusicVolume => Enabled && Instance != null && Instance.enableMusic ? Instance.musicVolume : 0f;
+
+    [Header("Main menu and join screen")]
+    [Tooltip("The real ship, cave and water behind both screens, and the diver cards (MenuStage). Off = the old screens")]
+    [SerializeField] bool enableMenuStage = true;
+    [SerializeField] GameObject menuStage, lobbyStage; // Prefabs/Juice
+
+    public static bool MenuStageOn => Enabled && Instance != null && Instance.enableMenuStage && Instance.menuStage != null;
 
     [Header("Pause menu and first-level help")]
     [Tooltip("Esc / Start in a level: resume, restart, map, volumes, quit (UI/Juice/PauseMenu.uxml)")]
@@ -223,7 +230,7 @@ public class JuiceCoordinator : MonoBehaviour {
     void Update() {
         PushToggles();
         // Keep-alive loop: it fades out by itself when the gameplay scene (or the toggle) goes away
-        if (Enabled && enableUnderwaterAmbience && LevelManager.Instance != null) JuiceAudio.LoopAmbient(Sfx.Ambience, this, ambienceVolume);
+        if (Enabled && enableUnderwaterAmbience && (LevelManager.Instance != null || MenuStage.Active)) JuiceAudio.LoopAmbient(Sfx.Ambience, this, ambienceVolume);
     }
 
     // These toggles live on their own components, which know nothing about juice
@@ -320,6 +327,15 @@ public class JuiceCoordinator : MonoBehaviour {
         ProjectileLauncher.DefaultWindup = enemyWindup;
 
         var cam = Camera.main;
+        var level = LevelManager.Instance;
+        if (level == null && enableMenuStage) {
+            string scene = SceneManager.GetActiveScene().name;
+            var stage = scene == MenuSceneName ? menuStage : scene == SceneNames.PlayerJoin ? lobbyStage : null;
+            if (stage != null) {
+                if (cam == null) cam = FindAnyObjectByType<Camera>();
+                MenuStage.Spawn(stage, cam, hudPanel);
+            }
+        }
         if (cam != null && !cam.TryGetComponent(out JuiceCamera _)) cam.gameObject.AddComponent<JuiceCamera>();
         JuiceAudio.OnSceneWired();
 
@@ -330,15 +346,15 @@ public class JuiceCoordinator : MonoBehaviour {
         }
         joinManager = join;
 
-        // Gameplay scenes only (sandbox or level): backdrop, ship, turrets, shields
-        var level = LevelManager.Instance;
-        if (level == null) return;
+        // Scenes with a ship (sandbox, level, menus): backdrop, ship, turrets, shields
+        if (level == null && !MenuStage.Active) return;
         // The sandbox gets an opaque backdrop, real levels a see-through one in front of the team's Background
         bool sandbox = SceneManager.GetActiveScene().name == SandboxSceneName;
         if (cam != null) JuiceAbyss.Attach(cam, sandbox, enableAmbientParticles);
 
-        if (level.Ship != null && !level.Ship.TryGetComponent(out ShipJuice _)) level.Ship.gameObject.AddComponent<ShipJuice>();
-        if (level.Ship != null && !level.Ship.TryGetComponent(out ThreatPings _)) level.Ship.gameObject.AddComponent<ThreatPings>();
+        var ship = level == null ? MenuStage.Ship : level.Ship != null ? level.Ship.transform : null;
+        if (ship != null && !ship.TryGetComponent(out ShipJuice _)) ship.gameObject.AddComponent<ShipJuice>();
+        if (level != null && ship != null && !ship.TryGetComponent(out ThreatPings _)) ship.gameObject.AddComponent<ThreatPings>();
         foreach (var console in FindObjectsByType<SpaceshipController>(FindObjectsInactive.Include)) {
             if (console.Module != null) consoles[console.Module] = console;
             if (!console.TryGetComponent(out ConsoleJuice _)) console.gameObject.AddComponent<ConsoleJuice>();
@@ -356,7 +372,7 @@ public class JuiceCoordinator : MonoBehaviour {
         }
         foreach (var player in FindObjectsByType<PlayerInteract>()) AddCrew(player.gameObject);
         foreach (var pickup in FindObjectsByType<Pickup>()) HandlePickupSpawned(pickup); // placed in the scene
-        SpawnHud(level, sandbox);
+        if (level != null) SpawnHud(level, sandbox);
     }
 
     void SpawnHud(LevelManager level, bool sandbox) {
@@ -407,7 +423,7 @@ public class JuiceCoordinator : MonoBehaviour {
 
     // Gameplay scenes only: the player here is the VISUAL one (PlayerAndSpaceshipSync parents it to the ship)
     void AddCrew(GameObject player) {
-        if (!Enabled || player == null || LevelManager.Instance == null) return;
+        if (!Enabled || player == null || LevelManager.Instance == null && !MenuStage.Active) return;
         if (!player.TryGetComponent(out CrewJuice _)) player.AddComponent<CrewJuice>();
     }
 

@@ -1,0 +1,19 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="Lobby.uss" />
+    <ui:VisualElement class="lobby" picking-mode="Ignore">
+        <ui:VisualElement class="lobby__head" picking-mode="Ignore">
+            <ui:Label text="ASSEMBLE THE CREW" class="lobby__title" picking-mode="Ignore" />
+            <ui:Label text="JOIN WITH THE KEYS BELOW, OR START ON A GAMEPAD" class="lobby__sub" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement class="lobby__foot" picking-mode="Ignore">
+            <ui:VisualElement class="lobby__prompt" picking-mode="Ignore">
+                <ui:VisualElement name="start" class="start" picking-mode="Ignore">
+                    <ui:VisualElement name="start-keys" class="start__keys" picking-mode="Ignore" />
+                    <ui:Label text="DIVE" class="start__verb" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label name="waiting" text="THE SHIP IS WAITING" class="lobby__waiting" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:VisualElement name="cards" class="cards" picking-mode="Ignore" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
