@@ -6,7 +6,7 @@ actual files on 2026-11-19; everything from `juice-and-shield` and `map-and-grap
 
 **Contents:** [1. Game & scene flow](#1-game--scene-flow) · [2. Layers & physics](#2-layers--physics2d) ·
 [3. Component guide](#3-component--inspector-guide) · [4. Recipes](#4-quick-recipes) ·
-[5. Gotchas & pending hooks](#5-known-integration-gotchas--pending-hooks) · [6. Static hooks](#6-static-hooks)
+[5. Gotchas & pending hooks](#5-known-integration-gotchas--pending-hooks) ([merge notes](#merge-notes-for-open-branches)) · [6. Static hooks](#6-static-hooks)
 
 **Project facts that bite:** Unity 6 (use `linearVelocity`, `linearDamping`, `FindAnyObjectByType`) · 2D gravity
 **(0, −24)** · fixed timestep **0.02** · **domain reload disabled** (Enter Play Mode Options = 1 → statics survive Play
@@ -620,6 +620,30 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 | 26 | `SampleScene`'s volume profile has Bloom on (1.24 / 0.5 / 0.7), Tonemapping and SplitToning off. MSAA is 2x, set on the **URP asset** (URP ignores the Quality settings value). | Change MSAA on the asset, not in Quality settings. |
 | 27 | Unity 6000.6: `Object.GetInstanceID()` is a compile error and `FindObjectsSortMode` overloads warn. | Key dictionaries by the object; call `FindObjectsByType<T>()`. |
 | 28 | **`ShadowCaster2D` also runs in Edit Mode.** A layout open in Prefab Mode, or loaded by a script with `PrefabUtility.LoadPrefabContents` and never unloaded, casts the shadows of its invisible rocks into the Game view (editor only, never in builds). | Close Prefab Mode before playtesting; always pair `LoadPrefabContents` with `UnloadPrefabContents` in a `finally`. |
+
+### Merge notes for open branches
+Checked on 2026-12-17 with trial merges. In shared scripts our additions sit at the end of each class: **keep both sides**.
+For scenes and prefabs, take one side and redo the smaller change in the editor.
+
+**`feat/level-objectives` (beacons).** Don't accept its layouts as they are: its beacons are placed for the old small levels.
+- Text conflicts: the 5 older `Layout_*` prefabs, `GoalZone`, `LevelDebugKeys`, `GAME_API.md`. Keep our cave layouts and place the beacons again by hand.
+  `Layout_Cavern` has no beacons yet.
+- `GoalZone`: take its version (the goal stays locked until the objectives are done), but keep the `LevelManager.Instance` null check.
+- **Top-left corner:** `ObjectiveHUD` draws there, and that corner is reserved for the Light counter. One of them has to move.
+- The goal arrow points at the exit from the start, also while the exit is locked.
+
+**`feat/gamepad-rebind`.**
+- Text conflicts: `ShipCrashDetector` (keep our wall bounce), `JoinScreenController`, `PlayerRoster` (keep our check for unplugged gamepads),
+  `MainMenu.uss`, `GAME_API.md`.
+- **Compile errors Git doesn't show:** it removes `PlayerRoster.UsesScheme` and adds a `slot` to `PlayerRoster.Add`. `LobbyCards` and `JuiceSandbox` use the old versions.
+- **Two rumble systems:** its `GamepadRumble` and our `JuiceRumble` would both fire on shots and hits. Keep one. The pause menu's rumble slider only controls `JuiceRumble`.
+
+**Light storage.** Implement `IResourceReceiver` on the ship root (#4), draw the counter in the free top-left corner, and dim the beam with `ShipSearchlight.Power` (0–1).
+
+**After any merge that touches `SampleScene`:** `LevelManager` is active, its `ship` and the camera's `SecondOrderFollower` point at the one
+`Spaceship_Juice`, and Bloom is still on.
+
+**Colour rule:** red-orange (`JuiceVfx.Danger`) means enemy shot. Don't use it for players or pickups.
 
 ### Test sandbox: `EnemyTestScene`
 Not in the build. Its ship instance has **scene-only** overrides (Spaceship.prefab is untouched): Damageable (100 HP,

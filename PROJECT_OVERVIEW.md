@@ -2,12 +2,11 @@
 
 **Game:** *Lumens in a Dangerous Space*, a local co-op 2D game for 1–4 players who crew one ship (reference for feel:
 *Lovers in a Dangerous Spacetime*). Art direction: deep sea, bioluminescent neon, dark caves.
-**Snapshot:** 2026-12-16, branch `feat/map-graphics-and-juice` @ `379a1f2` (`juice-and-shield` + `map-and-graphics`, not yet in `main`).
-Read from code and assets; the few runtime claims come from `MAP_AND_JUICE_AUDIT.md`.
-The pre-juice baseline of this file (2026-12-09) is in git history.
+**Snapshot:** 2026-12-17, `feat/map-graphics-and-juice` (`juice-and-shield` + `map-and-graphics` + `better-enemies`, plus the cave levels built on them).
+The full loop is playable: main menu → lobby → map → cave levels → boss.
 
-**Related docs:** `GAME_API.md` (components, layers, hooks, gotchas) · `MAP_AND_INTEGRATION_PLAN.md` (what's next) ·
-`MAP_AND_JUICE_AUDIT.md` (merge audit) · `MERGE_GUIDE.md` · `README.md` (controls, partly out of date).
+**Related docs:** `FEATURES_README.md` (every feature with a screenshot) · `GAME_API.md` (components, layers, hooks, gotchas, merge notes) ·
+`README.md` (controls, partly out of date).
 
 ---
 
@@ -15,14 +14,14 @@ The pre-juice baseline of this file (2026-12-09) is in git history.
 
 | Item | Value |
 |---|---|
-| Engine | **Unity 6000.6.4f1**, C#, no asmdefs. 97 scripts, about 11,500 lines |
-| Rendering | **URP 17.6.0, 2D Renderer**, HDR on. `VisionConeMaskFeature` blacks out what the ship's vision light can't see. MSAA 8x, full-resolution light textures |
-| Lighting | `Light2D`: 2 on the ship (vision mask + light), 2 red ones in `SampleScene`. Walls cast shadows through `ShadowCaster2D` |
-| Post-processing | Bloom and Tonemapping on in `JuiceTestScene`. In `SampleScene`, Bloom, Tonemapping and SplitToning are set up but **off** |
+| Engine | **Unity 6000.6.4f1**, C#, no asmdefs. 115 scripts, about 16,000 lines |
+| Rendering | **URP 17.6.0, 2D Renderer**, HDR on. `VisionConeMaskFeature` blacks out what the ship's vision light can't see. MSAA 2x |
+| Lighting | `Light2D`: 4 on the ship (vision mask, light, cabin, searchlight), a beacon on each goal. Rocks cast shadows through `ShadowCaster2D` |
+| Post-processing | Bloom on in `SampleScene` and `JuiceTestScene`. Tonemapping only in `JuiceTestScene` |
 | Physics | Physics2D, gravity (0, −24), fixed timestep 0.02. Custom layers 6–17 |
 | Input | Input System 1.20.0, `PlayerControls.inputactions` (gamepads + 4 keyboard layouts) |
-| UI | UI Toolkit for the menu, combat HUD and scene fade. IMGUI text for the lobby, level name and run result |
-| Audio | Generated in code at startup (`JuiceSynth`, 27 sounds). Real files can be dropped into `Resources/Juice/Sfx/`. No mixer |
+| UI | UI Toolkit for the menu, lobby cards, combat HUD, pause menu and scene fade. IMGUI text for the level name and run result |
+| Audio | Generated in code (`JuiceSynth`): 27 sounds and two music loops. Real files can be dropped into `Resources/Juice/Sfx/` and `Music/`. No mixer; a limiter prevents clipping |
 | Particles / VFX | Particle Systems and pooled sprites built in code. No VFX Graph, no `Animator` |
 | Third-party packages | None: no tweening, no Cinemachine |
 | Play Mode | Domain reload disabled, so statics must be reset by hand |
@@ -30,18 +29,20 @@ The pre-juice baseline of this file (2026-12-09) is in git history.
 ```
 Assets/
 ├─ Scripts/
-│  ├─ Combat/  Enemy/  Pickups/  Player/  Level/  Run/  Utilities/  Editor/
+│  ├─ Combat/  Enemy/  Pickups/  Player/  Run/  Utilities/  Editor/
 │  ├─ Spaceship/   movement + boost, turrets, consoles, Shield/ShieldModule
+│  ├─ Level/       levels, goal, wall bounce, CaveDressing, CaveBiome
 │  ├─ Map/         run map, plus ParallaxLayer2D and PolygonTextureClipper2D (level graphics)
-│  └─ Juice/       JuiceCoordinator + audio, VFX, camera, time, rumble, HUD, pings; Sandbox/
-├─ Rendering/      vision mask feature, 3 shaders, 2 materials, cliff rock textures
+│  └─ Juice/       JuiceCoordinator + audio, VFX, camera, time, rumble, HUD, pings, menus, music; Sandbox/
+├─ Rendering/      vision mask feature, shaders, materials, cliff rock textures
 ├─ Prefabs/        Spaceship, ShipTurret, Bullet, Player; Enemies/ Levels/ Pickups/ Projectiles/
-│  └─ Juice/       Spaceship_Juice (variant), ShipShield, ShieldConsole
-├─ Resources/      RunConfig; Juice/JuiceRoot + Sfx/
-├─ UI/             MainMenu/, Juice/ (HUD)
-├─ Art/Juice/      glow + particle materials
+│  └─ Juice/       Spaceship_Juice (variant), ShipShield, ShieldConsole, MenuStage, LobbyStage
+├─ Resources/      RunConfig; Juice/JuiceRoot + Sfx/ + Music/
+├─ UI/             MainMenu/, Juice/ (HUD, lobby, pause menu)
+├─ Art/            Juice/ (glow + particle materials), Ship/ (hull overlays), Levels/ (goal beacon)
+├─ Data/           Levels/  Biomes/  Map/
 ├─ Scenes/         MainMenu → PlayerJoinScreen → MapScene ⇄ SampleScene; sandboxes: JuiceTestScene, EnemyTestScene
-└─ Settings/  Data/  Sprites/
+└─ Settings/  Sprites/
 ```
 
 ---
@@ -53,36 +54,37 @@ Assets/
 | System | State | Notes |
 |---|---|---|
 | **Game flow** | | |
-| Main menu, keyboard rebinding | 🟢 | Animated backdrop |
-| Join lobby | 🟡 | Up to 4 players; text-only UI |
-| Run map | 🔴 | Map generation and travel work, but the vision mask currently **renders `MapScene` black**. Items and Discard nodes have no content |
-| Level loading, win / lose | 🔴 | `LevelBootstrap` and `LevelManager` work, but `LevelManager` is **saved inactive in `SampleScene`**, so levels don't start |
-| Pause menu | 🔴 | None |
+| Main menu, keyboard rebinding | 🟢 | The real submarine in a cave behind the title |
+| Join lobby | 🟢 | Up to 4 players run around the real ship; one card per diver with their keys |
+| Run map | 🟡 | Generation and travel work, fully visible. Items and Discard nodes have no content |
+| Level loading, win / lose | 🟢 | The picked map node's layout loads in `SampleScene`; the result goes back to the map |
+| Pause menu | 🟢 | Esc / Start: volume, shake, flashes and rumble sliders, Abandon Run, Quit |
 | **Crew** | | |
 | Platforming, ladders, moving-ship interior | 🟢 | Physics run in a hidden static copy of the interior |
-| Consoles | 🟢 | Steering + 4 turrets; `Spaceship_Juice` adds a shield console |
+| Consoles | 🟢 | Steering, 4 turrets and a shield station, with icons and cooldown rings |
 | **Ship** | | |
 | Steering + Hydro-Boost | 🟢 | Interact at the helm: speed burst, 2.5 s cooldown |
 | Turrets ×4 | 🟢 | `Bullet` is a real projectile: 10 damage, hits enemies, ignores the hull |
 | Rotating shield | 🟢 | Blocks shots, bumps enemies, scrapes off latchers, cushions walls. Hydro-Pulse reflects shots and blasts enemies |
-| Ship HP + wall bounce | 🟢 | `Spaceship_Juice` only: 100 HP, 15–25 damage per wall hit. The plain `Spaceship`, still used in `SampleScene`, fails on touch |
+| Ship HP + wall bounce | 🟢 | `Spaceship_Juice` only: 100 HP, 15–25 damage per wall hit. Used in `SampleScene`. The plain `Spaceship` still fails on touch |
 | Light resource | 🔴 | Orbs drop, but nothing on the ship collects them yet |
 | **Enemies** | | |
 | Damage, AI, knockback, latching, spawners, drops | 🟢 | Modular components. Enemy shots have a 0.35 s wind-up |
-| Enemies in real levels | 🔴 | No layout has any on this branch. Only sample enemies exist |
+| Enemies in real levels | 🟡 | `Enemy_Chaser` in all 6 layouts. Shooters, latchers and rammers are only samples in the test scenes |
 | **Levels & darkness** | | |
-| Layouts | 🟡 | 5 `Layout_*` prefabs (one is the "boss"), made of red boxes |
-| Vision cone and shadows | 🟡 | Works around the ship, but the mask also blacks out scenes without a ship |
-| Cave art in `SampleScene` | 🟡 | Background and parallax work. The 5 rocks have colliders and shadows but **aren't drawn**, and it isn't a playable level |
+| Layouts | 🟢 | 6 closed caves built from `CaveRock`; the boss level is The Gauntlet (no boss enemy yet) |
+| Vision cone and shadows | 🟢 | Only runs while a ship with a `VisionConeSource` is in the scene |
+| Cave look | 🟢 | Water backdrop, plants and bubbles; three depth biomes by map row (looks only) |
 | **Feedback** | | |
 | Combat HUD | 🟢 | Hull HP, interact prompts, win/lose banners |
-| Juice | 🟢 | Explosions, muzzle flash, trails, thrusters, shake, hitstop, slow-mo, rumble, threat pings, crew colours, ambience, scene fade. One toggle per feature on `JuiceRoot` |
-| Goal guidance | 🔴 | Nothing points to the goal, which matters now that levels are dark |
+| Juice | 🟢 | Music, explosions, muzzle flash, trails, thrusters, shake, hitstop, slow-mo, rumble, threat pings, crew colours, ambience, scene fade. One toggle per feature on `JuiceRoot` |
+| Goal guidance | 🟢 | A mint arrow points to the exit while it's off screen; a light beacon marks it |
+| Controls hint | 🟢 | Everyone's keys in the first level of a run |
 
-**The shortest path to playable** is Phase 1 of `MAP_AND_INTEGRATION_PLAN.md`: mask off switch, juice ship in `SampleScene`, `LevelManager` on.
+**Still missing:** Light storage on the ship · content for Items and Discard nodes · a boss enemy · hull HP that carries over between levels.
 
-**Teammate work not on this branch yet:** `feat/better-enemies` (chaser enemy, enemies in all 5 layouts) ·
-`art/blender-enemies` (Lantern Jelly) · `feat/gamepad-rebind` (gamepad rebinding, another rumble system).
+**Open branches not included here:** `feat/level-objectives` (beacons to relight, locked exit) · `feat/gamepad-rebind` (gamepad rebinding).
+Both conflict with this work: see the merge notes in `GAME_API.md` §5.
 
 ---
 
@@ -103,13 +105,14 @@ Assets/
 |---|---|---|
 | `ShipTransparent`, `Ladders` | `Sprites/` | Yes, on `Spaceship.prefab`. `Ship` and `ShipHeight` are unused |
 | `cliff_rocks_07` (colour) | `Rendering/Textures/` | Yes, cave background |
-| `cliff_rocks_08` (colour + normal, 40 MB) | `Rendering/Textures/` | **No**, meant for the rocks |
-| Shaders: screen mask, masked sprite, masked particle | `Rendering/Shaders/` | Yes |
+| `cliff_rocks_08` (colour) | `Rendering/Textures/` | Yes, cave rocks. Its normal map is unused |
+| Hull overlays and cracks, goal beacon | `Art/Ship/`, `Art/Levels/` | Yes |
+| Shaders: screen mask, masked sprite, masked particle, cave edge, cave flora | `Rendering/Shaders/` | Yes |
 | `Glow_Additive`, `Particle_Alpha` | `Art/Juice/` | Yes, juice VFX |
 | VFX textures, shield arc, screen-edge glow, menu art | Built in code | Yes |
 | Sounds | Built in code (`JuiceSynth`) | Yes. No audio files in the project |
 | Font `RussoOne` (OFL) | `UI/MainMenu/Fonts/` | Yes |
-| Enemies, players, pickups, obstacles, goal, map nodes | Unity circles and squares | Placeholders |
+| Enemies and map nodes | Unity circles and squares | Placeholders. Divers, stations, turrets and Light orbs are drawn in code in Play Mode |
 | `enemy.jpg`, `images.jpg`, `Tree_Textures/` | `Assets/` | No, leftovers |
 
 ---
@@ -117,8 +120,8 @@ Assets/
 ## 5. Main Constraints
 Details and fixes are in `GAME_API.md` §5.
 1. The vision mask covers every camera and all world-space effects. Only UI is drawn on top of it.
-2. The mask shader is found only by name, so it's likely missing from builds (not tested).
+2. The mask shader must stay assigned on `VisionConeMaskFeature`, or builds lose the darkness.
 3. The ship is 19.3 units wide. Keep passages at 25 or more.
-4. The cave's lighting is stored on the ship instance in `SampleScene`, not in the prefab.
+4. The cave's lighting lives on `Spaceship.prefab`. Tune it there, not on a scene instance.
 5. Only one person should edit `SampleScene` at a time.
-6. Performance with the vision cone, MSAA 8x and Bloom has not been measured.
+6. Performance in the editor at 1080p on one PC: about 150 FPS in a quiet level, 87 in a fight with 8 enemies and 4 turrets firing.

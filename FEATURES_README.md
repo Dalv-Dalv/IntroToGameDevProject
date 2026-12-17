@@ -1,7 +1,7 @@
 # What's new on `feat/map-graphics-and-juice`
 
 Every feature on this branch, each with a screenshot taken from it on 2026-12-17.
-How it's wired: [GAME_API.md](GAME_API.md). How to merge it: [MERGE_GUIDE.md](MERGE_GUIDE.md).
+How it's wired: [GAME_API.md](GAME_API.md). Merging another branch: [merge notes](GAME_API.md#merge-notes-for-open-branches).
 
 1. [Main menu and lobby](#1-deep-sea-main-menu-and-playable-submarine-lobby)
 2. [Cave levels and vision cone](#2-dark-cave-levels-and-vision-cone)
