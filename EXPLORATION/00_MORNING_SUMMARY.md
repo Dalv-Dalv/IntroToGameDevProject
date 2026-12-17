@@ -121,9 +121,12 @@ Screenshots: `EXPLORATION/img/`. Videos: `Builds/demo_overnight_lab.mp4`, `Build
 
 ---
 
+## The Windows build
+`Builds/OvernightLab/Lumens.exe` has the normal game (the prototype scenes and levels only open in the editor). A temporary self-test played the same code in a build: menu,
+lobby with 2 divers, map, level, combat, pause, win, back to the map. **0 errors, 0 warnings, about 300 FPS, worst frame 10 ms.**
+
 ## What I could not check
 - **Nobody played this.** Difficulty numbers come from a bot crew. All "fun" ratings are my guess.
-- **The Windows build** starts and shows the new menu without errors. Its lobby, levels and pause menu were only tested in the editor.
 - **Real gamepads:** tested with a simulated one.
 - **Sound** was measured, never heard. Give the new sonar, chime and weld sounds a listen.
 
