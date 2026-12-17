@@ -177,6 +177,13 @@ public class ControlsHint : MonoBehaviour {
         return Short(action.GetBindingDisplayString(InputBinding.MaskByGroup(scheme)));
     }
 
+    // The button this action really uses on that pad, after rebinding and with the brand's own name: "RT", "R2", "CROSS"
+    public static string PadLabel(InputAction action, InputDevice pad) {
+        int i = action.GetBindingIndex(InputBinding.MaskByGroup("Gamepad"));
+        var control = i >= 0 && pad != null ? InputControlPath.TryFindControl(pad, action.bindings[i].effectivePath) : null;
+        return control != null ? Short(control.shortDisplayName ?? control.displayName) : "";
+    }
+
     // The four move keys in the order up, left, down, right: "WASD"
     public static string MoveKeys(InputActionAsset actions, string scheme) {
         if (IsPad(scheme)) return "L STICK";

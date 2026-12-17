@@ -141,7 +141,7 @@ public class LobbyCards : MonoBehaviour {
             var player = FindPlayer(PlayerRoster.Entries[i]);
             string scheme = PlayerRoster.Entries[i].controlScheme;
             c.move.text = player != null ? ControlsHint.MoveKeys(player.actions, scheme) : "";
-            c.use.text = player != null ? ControlsHint.KeyLabel(player.actions["Interact"], scheme, "RT") : "";
+            c.use.text = player != null ? ControlsHint.KeyLabel(player.actions["Interact"], scheme, ControlsHint.PadLabel(player.actions["Interact"], PlayerRoster.Entries[i].device)) : "";
             var cap = Text(c.use.text, "key");
             Outline(cap, color);
             startKeys.Add(cap);

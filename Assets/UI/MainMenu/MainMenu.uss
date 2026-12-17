@@ -101,7 +101,7 @@
     border-radius: 7px;
     background-color: rgba(0, 0, 0, 0);
 }
-.bind-row:hover, .bind-row:focus { background-color: rgba(38, 255, 217, 0.12); border-left-color: #26ffd9; }
+.bind-row:hover { background-color: rgba(38, 255, 217, 0.12); border-left-color: #26ffd9; }
 .bind-label { font-size: 17px; letter-spacing: 1px; color: #d8fffa; margin: 0; padding: 0; }
 .keycap {
     min-width: 58px;
@@ -116,8 +116,48 @@
     font-size: 14px;
     -unity-text-align: middle-center;
 }
-.bind-row.listening, .bind-row.listening:focus { background-color: rgba(255, 191, 64, 0.16); border-left-color: #ffbf40; }
-.bind-row.listening .keycap { border-color: #ffbf40; color: #ffdf9c; }
+
+/* Bindings table: action | keyboard | gamepad */
+.table-head { flex-direction: row; align-items: center; padding: 0 8px 0 14px; }
+.col-label, .bind-label, .group-label { flex-grow: 1; }
+.col-cell, .col-head { width: 130px; margin: 0 0 0 10px; padding: 0; flex-shrink: 0; }
+.col-head { font-size: 12px; color: #4fbfb0; -unity-text-align: middle-center; }
+.cell {
+    height: 39px;
+    border-width: 2px;
+    border-color: rgba(0, 0, 0, 0);
+    border-radius: 8px;
+    background-color: rgba(0, 0, 0, 0);
+    align-items: center;
+    justify-content: center;
+}
+.cell:hover, .cell:focus { border-color: #26ffd9; }
+.cell.listening, .cell.listening:focus { border-color: #ffbf40; background-color: rgba(255, 191, 64, 0.16); }
+.cell.listening .keycap { border-color: #ffbf40; color: #ffdf9c; }
+.fixed-cell, .glyph-pill { flex-direction: row; align-items: center; justify-content: center; }
+.glyph { width: 28px; height: 28px; }
+.glyph-sep { font-size: 14px; color: #7fb3b5; margin: 0 7px; padding: 0; }
+
+/* Gamepad buttons, shaped like the real ones */
+.pad-badge {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    border-width: 2px;
+    border-color: rgba(38, 255, 217, 0.4);
+    background-color: rgba(2, 10, 20, 0.9);
+}
+.pad-face { width: 31px; height: 31px; border-radius: 16px; }
+.pad-shoulder { height: 26px; min-width: 50px; padding: 0 10px; border-radius: 13px 13px 5px 5px; }
+.pad-trigger { height: 31px; min-width: 44px; padding: 2px 10px 0; border-radius: 16px 16px 6px 6px; }
+.pad-other { height: 26px; min-width: 46px; padding: 0 10px; border-radius: 13px; }
+.pad-badge-text { -unity-font-definition: url("Fonts/RussoOne-Regular.ttf"); font-size: 14px; margin: 0; padding: 0; -unity-text-align: middle-center; }
+.pad-badge-symbol { width: 14px; height: 14px; }
+.hint-badge { margin-right: 4px; }
+.hint-badge.pad-face { width: 24px; height: 24px; border-radius: 12px; }
+.hint-badge.pad-shoulder, .hint-badge.pad-trigger, .hint-badge.pad-other { height: 22px; min-width: 34px; padding: 0 6px; }
+.hint-badge .pad-badge-text { font-size: 12px; }
+.hint-badge .pad-badge-symbol { width: 10px; height: 10px; }
 
 .status { min-height: 24px; margin: 10px 0 0 14px; font-size: 14px; color: #8fc4c4; white-space: normal; }
 .settings-footer { flex-direction: row; justify-content: space-between; margin-top: 6px; padding: 0 6px; }

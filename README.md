@@ -27,12 +27,12 @@ Shortcut in the editor: press Play in `SampleScene` or `MapScene` and you start 
 
 ## Controls
 
-Gamepads and up to four players on one keyboard, in any mix. Keyboard keys can be changed in the main menu under **Controls**; the join keys can't.
+Gamepads and up to four players on one keyboard, in any mix. Keys and gamepad buttons can be changed per player in the main menu under **Controls**; the join keys and the gamepad's movement can't.
 
 | | Gamepad | Keyboard P1 | Keyboard P2 | Keyboard P3 | Keyboard P4 |
 |---|---|---|---|---|---|
 | **Join** | `Start` | `Space` | `Enter` | `Right Shift` | `Numpad Enter` |
-| **Move / aim** | Left stick | `W` `A` `S` `D` | Arrow keys | `Y` `G` `H` `J` | `O` `K` `L` `;` |
+| **Move / aim** | Left stick / D-pad | `W` `A` `S` `D` | Arrow keys | `Y` `G` `H` `J` | `O` `K` `L` `;` |
 | **Jump** | `A` / `Cross` | `W` | `Up` | `Y` | `O` |
 | **Interact** | `RT` / `R2` | `E` | `/` | `U` | `P` |
 | **Back** | `LT` / `L2` | `Q` | `'` | `T` | `I` |

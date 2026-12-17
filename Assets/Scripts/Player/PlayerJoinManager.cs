@@ -8,6 +8,10 @@ public class PlayerJoinManager : MonoBehaviour {
 
     public Action<GameObject> OnPlayerJoined;
 
+    // The join key of keyboard key set N (KeyboardP1 to KeyboardP4)
+    private static readonly Key[] JoinKeys = { Key.Space, Key.Enter, Key.RightShift, Key.NumpadEnter };
+    public static readonly string[] JoinKeyNames = { "Space", "Enter", "Right Shift", "Numpad Enter" };
+
     // Players from earlier scenes come back from the roster
     private void Start() {
         PlayerRoster.SpawnAll(playerPrefab, HandleSpawned);
@@ -24,22 +28,13 @@ public class PlayerJoinManager : MonoBehaviour {
 
         if (kb == null) return;
 
-        if (kb.spaceKey.wasPressedThisFrame && !PlayerRoster.UsesScheme("KeyboardP1"))
-            JoinPlayer("KeyboardP1", kb);
-
-        if (kb.enterKey.wasPressedThisFrame && !PlayerRoster.UsesScheme("KeyboardP2"))
-            JoinPlayer("KeyboardP2", kb);
-
-        if (kb.rightShiftKey.wasPressedThisFrame && !PlayerRoster.UsesScheme("KeyboardP3"))
-            JoinPlayer("KeyboardP3", kb);
-
-        if (kb.numpadEnterKey.wasPressedThisFrame && !PlayerRoster.UsesScheme("KeyboardP4"))
-            JoinPlayer("KeyboardP4", kb);
+        for (int i = 0; i < JoinKeys.Length; i++)
+            if (kb[JoinKeys[i]].wasPressedThisFrame && !PlayerRoster.UsesScheme($"KeyboardP{i + 1}"))
+                JoinPlayer($"KeyboardP{i + 1}", kb);
     }
 
     private void JoinPlayer(string schemeName, InputDevice device) {
-        PlayerRoster.Add(schemeName, device);
-        HandleSpawned(PlayerRoster.Spawn(playerPrefab, schemeName, device));
+        HandleSpawned(PlayerRoster.Spawn(playerPrefab, PlayerRoster.Add(schemeName, device)));
     }
 
     private void HandleSpawned(PlayerInput player) {

@@ -29,7 +29,7 @@ MapScene ──pick Level/Boss node──► SampleScene (gameplay) ──Comple
 
 | Scene (build order) | Key objects |
 |---|---|
-| `MainMenu` | `MainMenuController` (UI Toolkit): Play → `PlayerJoinScreen`; Controls = keyboard rebinding |
+| `MainMenu` | `MainMenuController` (UI Toolkit): Play → `PlayerJoinScreen`; Controls = keyboard + gamepad rebinding |
 | `PlayerJoinScreen` | `PlayerJoinManager` (maxPlayers 4), `JoinScreenController` |
 | `SampleScene` (= `SceneNames.Gameplay`) | Spaceship prefab, `LevelManager` + `LevelBootstrap`, `PlayerJoinManager` (maxPlayers 4), `LevelDebugKeys`, camera `SecondOrderFollower` |
 | `MapScene` | `MapView`, `MapCursor`, `MapCamera`, `MapPlayerSpawner`, `RunResultScreen`, `MapDebugView` |
@@ -40,7 +40,7 @@ MapScene ──pick Level/Boss node──► SampleScene (gameplay) ──Comple
 The cave itself comes from the level's `Layout_*` prefab, so never build level geometry in the scene.
 
 **Run state (static, survives scene loads):** `RunManager` (current `RunState`, `RunConfig` from `Resources/RunConfig`),
-`PlayerRoster` (joined device + control scheme pairs). Players are **not** kept between scenes; each scene re-spawns them
+`PlayerRoster` (joined device + control scheme + layout slot). Players are **not** kept between scenes; each scene re-spawns them
 from the roster (`PlayerJoinManager.Start` / `MapPlayerSpawner.Start`).
 
 **Gameplay scene start:** `LevelBootstrap.Awake` (order −100) instantiates `RunManager.State.PendingNode.level.layoutPrefab`
@@ -407,7 +407,7 @@ Prefabs (`Prefabs/Levels/`):
 Inspector (default → `Player.prefab`): `playerInput`, `rb` · `moveSpeed` 0 → 9 · `jumpForce` 0 → 10 · `dynamics` (2, 0.5, 2) ·
 `groundCheck` · `groundCheckRadius` 0 → 0.69 · `groundMask` → Ground · `oneWayPlatformMask` → OneWayPlatform ·
 `dropThroughDuration` 0.25 · `ladderMask` → Ladder · `climbSpeed` 5 → 8 · `ladderHorizontalMultiplier` 0.6 → 0.9 ·
-`ladderSnapSpeed` 14 · `hangTime` 0 → 0.15 · `jumpBufferDuration` 0 → 0.15.
+`ladderSnapSpeed` 14 · `verticalIntent` 0.5 (push needed to grab a ladder or drop through) · `hangTime` 0 → 0.15 · `jumpBufferDuration` 0 → 0.15.
 API: `SetUsingModule(bool)` · `SetPhysicsRigidbody(Rigidbody2D proxy)` · `bool IsGrounded`, `IsClimbing`, `float MoveInputX`.
 
 **`PlayerInteract`** — `playerInput`, `playerMovement` · `interactRadius` 1.5 → **1.96** · `interactableLayer` → Everything.
@@ -415,12 +415,12 @@ Interact = occupy the nearest free `SpaceshipController`; Back or moving beyond 
 API: `ReleaseCurrentModule()` · `PlayerInput Input` · `SpaceshipController CurrentModule`, `Focus` (the console Interact would grab).
 
 **`PlayerJoinManager`** — `playerPrefab`, `maxPlayers` (scenes: 4). Join keys: Gamepad Start, Space (P1), Enter (P2),
-Right Shift (P3), Numpad Enter (P4). API: `public Action<GameObject> OnPlayerJoined` (a field, not an `event`).
+Right Shift (P3), Numpad Enter (P4); pads and keyboard key sets never block each other. `JoinKeyNames`. API: `public Action<GameObject> OnPlayerJoined` (a field, not an `event`).
 
 **`JoinScreenController`** — any joined player's Interact → `RunManager.StartNewRun()`.
 
-**`KeyboardBindingPreferences`** (static) — `Apply(InputActionAsset)`, `Save(InputActionAsset)`; PlayerPrefs key
-`KeyboardBindingOverrides.v1`.
+**`InputBindingPreferences`** (static) — saved layouts, one per slot: `Apply(InputActionAsset, int slot)` (clears the overrides, then
+loads) · `Save(asset, slot)`. PlayerPrefs `BindingOverrides.P1–P4.v2`; the first load takes over the keys from the old `KeyboardBindingOverrides.v1`.
 
 `Player.prefab`: layer 7, PlayerInput, PlayerMovement, CircleCollider2D r 0.5 (solid), Rigidbody2D Dynamic (mass 1,
 gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0.1 / 0.15).
@@ -435,7 +435,7 @@ gravity 1, freeze rot), PlayerInteract, child `Visuals` with SquashAndStretch (0
   Visited, Available, Selected }`) · `MapEdge` · `MapSprites.Circle()/Square()` · `NodeTypeVisuals` (SO: icon + tint per
   type) · `MapCamera` (`size` 5, `smoothTime` 0.3, `lookAhead` 3; `SetTarget`).
 - **Input:** `MapCursor` (`Move(int)`, `Confirm()`) · `MapPlayerSpawner` (`mapPlayerPrefab`) · `MapPlayerInput` (on
-  `MapPlayer.prefab`: Move left/right + Interact) · `MapDebugView` (F1, debug builds).
+  `MapPlayer.prefab`: Move left/right, Interact or A / Cross) · `MapDebugView` (F1, debug builds).
 
 ### Level graphics & vision cone — `Assets/Rendering/`, `Assets/Scripts/Map/`
 - **`VisionConeMaskFeature`** (renderer feature on the URP 2D renderer) — full-screen pass after transparents, before
@@ -520,7 +520,7 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - **`RunConfig`** (SO, *Run/Run Config*): `rows` 7, `minNodesPerRow` 2, `maxNodesPerRow` 3, `columns` 4, `levelWeight` 6,
   `itemsWeight` 2, `discardWeight` 1, `seed` 0, `levels`, `bossLevel`.
 - **`PlayerRoster`** (static): `Entries`, `Count`, `Add`, `UsesDevice`, `UsesScheme`, `Spawn`, `SpawnAll`.
-  `RosterEntry` {controlScheme, device}.
+  `RosterEntry` {controlScheme, device, slot}. `Add` picks the slot (saved layout): `KeyboardP<N>` = N, gamepads count separately (first pad = 1).
 - **`SceneNames`**: `PlayerJoin` = "PlayerJoinScreen", `Map` = "MapScene", `Gameplay` = "SampleScene".
 - **`RunResultScreen`** (`showTime` 3) · **`DevBootstrap`** (editor only).
 
@@ -533,8 +533,9 @@ first scene and adds its components to the camera, ship, turrets, consoles and p
 - `SecondOrderFollower` — `target`, `dynamics` (3, 0.6, 0); smooth-follows in LateUpdate (gameplay camera → ship). Skips frames with `deltaTime` 0 (hitstop).
 - `SquashAndStretch` — `rb`, `deformationMultiplier` 0.05, `maxDeformation` 0.5, `dynamics` (5, 0.25, 0);
   `SetPhysicsRigidbody(rb)`.
-- `UI/MainMenu/MainMenuController` (RC UIDocument) — `playerControls`; Play → PlayerJoinScreen; rebinds the
-  `KeyboardP1–4` groups of the `Gameplay` action map; saves via `KeyboardBindingPreferences`. `SpaceBackdrop` only draws the background when `MenuStage` is off.
+- `UI/MainMenu/MainMenuController` (RC UIDocument) — `playerControls`; Play → PlayerJoinScreen. Controls page: tabs
+  Player 1–4, each a table action | keyboard | gamepad of the `Gameplay` map, saved via `InputBindingPreferences`. A gamepad button already in use is
+  swapped; Start or Esc cancels; LB/RB change player, Y resets. `GamepadButtonBadge` draws a button the way the pad's brand does. `SpaceBackdrop` only draws the background when `MenuStage` is off.
 
 ---
 
@@ -633,11 +634,8 @@ For scenes and prefabs, take one side and redo the smaller change in the editor.
 - **Top-left corner:** `ObjectiveHUD` draws there, and that corner is reserved for the Light counter. One of them has to move.
 - The goal arrow points at the exit from the start, also while the exit is locked.
 
-**`feat/gamepad-rebind`.**
-- Text conflicts: `ShipCrashDetector` (keep our wall bounce), `JoinScreenController`, `PlayerRoster` (keep our check for unplugged gamepads),
-  `MainMenu.uss`, `GAME_API.md`.
-- **Compile errors Git doesn't show:** it removes `PlayerRoster.UsesScheme` and adds a `slot` to `PlayerRoster.Add`. `LobbyCards` and `JuiceSandbox` use the old versions.
-- **Two rumble systems:** its `GamepadRumble` and our `JuiceRumble` would both fire on shots and hits. Keep one. The pause menu's rumble slider only controls `JuiceRumble`.
+**`feat/gamepad-rebind`.** Already brought over by hand (rebinding, D-pad, A / Cross on the map). Don't merge the branch itself: it would bring back the old
+`ShipCrashDetector` and a second rumble system. All rumble goes through `JuiceRumble`.
 
 **Light storage.** Implement `IResourceReceiver` on the ship root (#4), draw the counter in the free top-left corner, and dim the beam with `ShipSearchlight.Power` (0–1).
 
